@@ -57,3 +57,11 @@ def test_a_failed_download_says_so(engine, monkeypatch):
     monkeypatch.setattr("acestep.model_downloader.download_submodel", lambda name, **kw: (False, "no network"))
     with pytest.raises(RuntimeError, match="no network"):
         engine.install("turbo")
+
+
+def test_wav_is_the_default_output_for_every_engine():
+    from qmc import engines
+
+    for engine in engines.all_engines():
+        fmt = next(p for p in engine.params if p.key == "format")
+        assert fmt.default == "wav" and fmt.choices[0] == "wav", engine.id

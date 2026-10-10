@@ -113,8 +113,11 @@ class StableAudio:
     )
     params = (
         ParamSpec("model", "Model", "choice", "medium", choices=MODELS,
-                  help="Medium: the best quality, up to 6 minutes (about 7 GB). Small-Music: 2 minutes, smaller and "
-                       "faster. Base: Small before post-training, with guidance. The first use downloads the model."),
+                  help="The first use downloads the model.",
+                  labels={"medium": "Medium", "small-music": "Small Music", "small-music-base": "Small Music (base)"},
+                  descriptions={"medium": "the best quality, up to 6 minutes",
+                                "small-music": "2 minutes, smaller and faster",
+                                "small-music-base": "Small before post-training, with guidance"}),
         ParamSpec("steps", "Diffusion steps", "int", 8,
                   "Post-trained models are distilled for 8, more rarely helps. Base: around 50.", 1, 100, 1,
                   by_model={"medium": 8, "small-music": 8, "small-music-base": 50}),

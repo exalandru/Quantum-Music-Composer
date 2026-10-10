@@ -36,12 +36,17 @@ class ParamSpec:
     # `only_models` hides the control (and drops its value) for the others.
     by_model: dict[str, Any] = field(default_factory=dict)
     only_models: tuple[str, ...] = ()
+    #: For a choice: how each is shown (`{"sft": "XL SFT"}`) and a line about it. A choice without a label is shown
+    #: as it is; the page's model picker is built from the "model" param's.
+    labels: dict[str, str] = field(default_factory=dict)
+    descriptions: dict[str, str] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         return {
             "key": self.key, "label": self.label, "kind": self.kind, "default": self.default,
             "help": self.help, "min": self.min, "max": self.max, "step": self.step,
             "choices": list(self.choices), "by_model": self.by_model, "only_models": list(self.only_models),
+            "labels": self.labels, "descriptions": self.descriptions,
         }
 
 

@@ -85,8 +85,10 @@ class HeartMuLa:
     )
     params = (
         ParamSpec("model", "Model", "choice", "3B", choices=tuple(MODELS),
-                  help="3B: best lyrics control and quality. 3B-RL: follows styles and tags more closely. "
-                       "The first use of either downloads about 16 GB."),
+                  help="The first use of either downloads about 16 GB.",
+                  labels={"3B": "3B", "3B-RL": "3B RL"},
+                  descriptions={"3B": "best lyrics control and quality",
+                                "3B-RL": "follows styles and tags more closely"}),
         ParamSpec("temperature", "Temperature", "float", 1.0, "Variety of the composition.", 0.1, 2, 0.05),
         ParamSpec("topk", "Top-k", "int", 50, "Sampling pool at each step: lower is safer, higher is stranger.",
                   1, 200, 1),

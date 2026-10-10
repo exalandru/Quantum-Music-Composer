@@ -99,6 +99,9 @@ class MiniMaxMusic:
         "of music takes about six."
     )
     params = (
+        ParamSpec("model", "Model", "choice", "music-3", choices=("music-3",),
+                  labels={"music-3": "Music 3 (Q8)"},
+                  descriptions={"music-3": "the best quality we have measured, and the slowest"}),
         ParamSpec("steps", "Diffusion steps", "int", 30, "Per eight-second window. Fewer is faster and rougher.",
                   4, 60, 1),
         ParamSpec("lm_cfg", "Planner guidance", "float", 1.5, "How strictly the planner follows the description.",

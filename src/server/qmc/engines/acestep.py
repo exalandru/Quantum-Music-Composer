@@ -56,8 +56,10 @@ class AceStep:
     prompt_help = ""
     params = (
         ParamSpec("model", "Model", "choice", DEFAULT_MODEL, choices=tuple(DIT_MODELS),
-                  help="All three are the XL (4B) model. SFT: the best sound, 50 steps. Turbo: fastest, 8 steps. "
-                       "Base: slowest, most controllable. The first use of one downloads about 20 GB."),
+                  help="All three are the XL (4B) model. The first use of one downloads about 20 GB.",
+                  labels={"turbo": "XL Turbo", "sft": "XL SFT", "base": "XL Base"},
+                  descriptions={"turbo": "8 steps: the fastest", "sft": "50 steps: the best sound",
+                                "base": "50 steps: the most controllable"}),
         ParamSpec("steps", "Diffusion steps", "int", 50, "Turbo is distilled for 8; SFT and Base want 30–60.",
                   1, 100, 1, by_model={"turbo": 8, "sft": 50, "base": 50}),
         ParamSpec("guidance", "Guidance (CFG)", "float", 7.0, "How strictly the prompt is followed. Turbo has none.",
@@ -69,7 +71,7 @@ class AceStep:
         ParamSpec("thinking", "Plan with the language model", "bool", True,
                   "The LM drafts the song's structure first. Slower, usually better."),
         ParamSpec("lm_temperature", "LM temperature", "float", 0.85, "Variety of the plan.", 0, 2, 0.05),
-        ParamSpec("format", "Output format", "choice", "flac", choices=("flac", "wav", "mp3")),
+        ParamSpec("format", "Output format", "choice", "wav", choices=("wav", "flac", "mp3")),
     )
 
     def __init__(self) -> None:
@@ -239,7 +241,7 @@ class AceStep:
             )
             config = GenerationConfig(
                 batch_size=1, use_random_seed=False, seeds=[request.seed],
-                audio_format=str(p.get("format", "flac")),
+                audio_format=str(p.get("format", "wav")),
             )
             run.stage("Composing")
             acestep_patches.active_run = run

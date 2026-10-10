@@ -30,6 +30,7 @@ from qmc.enhance.prompt import LIMIT as PROMPT_LIMIT
 from qmc.jobs import SEED_MAX, Jobs, NothingToCancel, draw_seed
 from qmc.logbuffer import LogBuffer
 from qmc.logs import SERVER_LOGGER
+from qmc.projects import NoSuchProject, ProjectError, Projects
 from qmc.session import SessionStore
 from qmc.settings import Settings
 from qmc.store import Store
@@ -52,6 +53,8 @@ CSP = (
 
 class GenerateBody(BaseModel):
     engine: str = "acestep-1.5"
+    #: Where the song goes; the project most recently worked in when it is not given.
+    project_id: str | None = None
     prompt: str = Field("", max_length=PROMPT_LIMIT)
     lyrics: str = Field("", max_length=4096)
     instrumental: bool = False
@@ -62,6 +65,14 @@ class GenerateBody(BaseModel):
     language: str = "unknown"
     seed: int | None = Field(None, ge=0, le=SEED_MAX)  # None = random
     params: dict[str, Any] = {}
+
+
+class ProjectBody(BaseModel):
+    title: str = Field(max_length=200)
+
+
+class FavoriteBody(BaseModel):
+    favorite: bool
 
 
 class EnhanceBody(BaseModel):
@@ -130,6 +141,7 @@ def create_app(
     settings = settings or settings_module.current()
     store = store or Store(settings.tracks_root)
     jobs = jobs or Jobs(store, settings.server.idle_unload_s)
+    projects = Projects(store)
     downloads = downloads or Downloads()
     log_buffer = log_buffer or LogBuffer()
     sessions = SessionStore()
@@ -212,11 +224,46 @@ def create_app(
             key=body.key, time_signature=body.time_signature, duration=body.duration, language=body.language,
             seed=draw_seed() if body.seed is None else body.seed, params=body.params,
         )
-        return jobs.submit(body.engine, request)
+        try:
+            project_id = body.project_id or projects.default()
+            projects.get(project_id)
+        except NoSuchProject:
+            raise HTTPException(404, "No such project") from None
+        return jobs.submit(body.engine, request, project_id)
 
     @api.get("/generations")
-    def list_generations() -> list[dict[str, Any]]:
-        return store.list()
+    def list_generations(project: str | None = None) -> list[dict[str, Any]]:
+        tracks = store.list()
+        return tracks if project is None else [t for t in tracks if t.get("project_id") == project]
+
+    @api.get("/projects")
+    def list_projects() -> list[dict[str, Any]]:
+        return projects.list()
+
+    @api.post("/projects", status_code=201)
+    def create_project(body: ProjectBody) -> dict[str, Any]:
+        try:
+            return projects.create(body.title)
+        except ProjectError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @api.patch("/projects/{project_id}")
+    def rename_project(project_id: str, body: ProjectBody) -> dict[str, Any]:
+        try:
+            return projects.rename(project_id, body.title)
+        except ProjectError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except NoSuchProject:
+            raise HTTPException(404, "No such project") from None
+
+    @api.delete("/projects/{project_id}")
+    def delete_project(project_id: str) -> dict[str, int]:
+        try:
+            return {"deleted": projects.delete(project_id)}
+        except ProjectError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except NoSuchProject:
+            raise HTTPException(404, "No such project") from None
 
     @api.get("/generations/{track_id}")
     def get_generation(track_id: str) -> dict[str, Any]:
@@ -231,6 +278,13 @@ def create_app(
             return jobs.cancel(track_id)
         except NothingToCancel:
             raise HTTPException(409, "That track is not generating") from None
+
+    @api.put("/generations/{track_id}/favorite")
+    def set_favorite(track_id: str, body: FavoriteBody) -> dict[str, Any]:
+        track = jobs.set_favorite(track_id, body.favorite)
+        if track is None:
+            raise HTTPException(404, "No such track")
+        return track
 
     @api.get("/generations/{track_id}/peaks")
     def get_peaks(track_id: str) -> dict[str, Any]:

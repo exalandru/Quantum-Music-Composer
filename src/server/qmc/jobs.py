@@ -73,11 +73,12 @@ class Jobs:
 
     # ── Submitting and reading ──────────────────────────────────────────────
 
-    def submit(self, engine_id: str, request: Request) -> dict[str, Any]:
+    def submit(self, engine_id: str, request: Request, project_id: str | None = None) -> dict[str, Any]:
         engines.get(engine_id)  # KeyError for an unknown engine, before anything is queued
         track = {
             "id": new_id(), "engine": engine_id, "status": "queued", "progress": "Waiting",
             "created_at": time.time(), "request": asdict(request), "audio": None, "meta": {}, "error": None,
+            "favorite": False, "project_id": project_id,
         }
         with self._mu:
             self._tracks[track["id"]] = track
@@ -92,6 +93,23 @@ class Jobs:
             if live:
                 return dict(live)
         return self.store.get(track_id)
+
+    def set_favorite(self, track_id: str, value: bool) -> dict[str, Any] | None:
+        """Mark or unmark a track. None when there is no such track."""
+        with self._mu:
+            live = self._tracks.get(track_id)
+            if live is not None:
+                live["favorite"] = value
+                snapshot = dict(live)
+        if live is not None:
+            self.store.save(snapshot)
+            return snapshot
+        track = self.store.get(track_id)
+        if track is None:
+            return None
+        track["favorite"] = value
+        self.store.save(track)
+        return track
 
     def status(self) -> dict[str, Any]:
         """The server's answer to "what are you doing?", for the dashboard and the menubar app."""
