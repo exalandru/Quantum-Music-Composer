@@ -16,7 +16,7 @@ import uuid
 from dataclasses import asdict
 from typing import Any
 
-from qmc import engines
+from qmc import engines, peaks
 from qmc.engines.base import Cancelled, Request, Run
 from qmc.logs import SERVER_LOGGER
 from qmc.store import Store
@@ -202,6 +202,10 @@ class Jobs:
         self._update(track_id, status="running", progress="Starting")
         try:
             result = engine.generate(request, self.store.folder(track_id), run)
+            try:
+                peaks.load_or_compute(self.store.folder(track_id), result.audio.name)
+            except Exception:  # a song without a picture is still a song: the page draws a flat one
+                logger.warning("no waveform for track %s", track_id, exc_info=True)
             self._update(track_id, status="done", progress="Done", audio=result.audio.name, meta=result.meta)
         except Cancelled:
             logger.info("track %s cancelled", track_id)

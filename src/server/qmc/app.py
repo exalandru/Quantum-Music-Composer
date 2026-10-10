@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from qmc import __version__, engines, hosts, sources
+from qmc import __version__, engines, hosts, peaks, sources
 from qmc import settings as settings_module
 from qmc.admin import (
     HostGuard,
@@ -231,6 +231,16 @@ def create_app(
             return jobs.cancel(track_id)
         except NothingToCancel:
             raise HTTPException(409, "That track is not generating") from None
+
+    @api.get("/generations/{track_id}/peaks")
+    def get_peaks(track_id: str) -> dict[str, Any]:
+        track = store.get(track_id)
+        if not track or not track.get("audio"):
+            raise HTTPException(404, "No audio")
+        try:
+            return peaks.load_or_compute(store.folder(track_id), track["audio"])
+        except Exception as exc:  # unreadable audio: the page falls back to a flat waveform
+            raise HTTPException(404, f"No waveform: {exc}") from None
 
     @api.get("/generations/{track_id}/audio")
     def get_audio(track_id: str) -> FileResponse:

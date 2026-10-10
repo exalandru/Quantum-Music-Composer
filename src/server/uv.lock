@@ -2432,7 +2432,10 @@ dependencies = [
     { name = "ace-step" },
     { name = "fastapi" },
     { name = "mlx-lm", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pydantic" },
+    { name = "soundfile" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -2448,7 +2451,9 @@ requires-dist = [
     { name = "ace-step", git = "https://github.com/ace-step/ACE-Step-1.5.git?rev=ca1e85fe9430179831e6bc6be790c332190a3866" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "mlx-lm", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = ">=0.29" },
+    { name = "numpy" },
     { name = "pydantic", specifier = ">=2.10" },
+    { name = "soundfile" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34" },
 ]
 

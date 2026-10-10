@@ -98,6 +98,140 @@ $("form").addEventListener("submit", async (e) => {
 $("dice").onclick = () => { $("seed").value = ""; };
 
 
+// ── The player: one <audio> for every track, so starting one replaces the other ─────────────────────────
+const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+const audio = new Audio();
+audio.preload = "metadata";
+const player = { id: null, peaks: [], seeking: false };
+let trackById = new Map();
+
+const clock = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
+
+// A gradient from the seed: the same song always has the same colours, and two seeds rarely look alike.
+function gradient(seed) {
+  const n = Math.abs(Math.imul(Number(seed) || 0, 2654435761)) >>> 0;
+  const a = n % 360, b = (a + 40 + ((n >>> 9) % 90)) % 360;
+  return `linear-gradient(135deg, hsl(${a} 60% 38%), hsl(${b} 65% 24%))`;
+}
+
+// What a track is called: its description, or for a structured caption the line that says what the music is.
+function titleOf(prompt) {
+  const text = (prompt || "").trim();
+  const line = text.match(/^Basic Attributes:\s*(.+)$/m)?.[1] || text.split("\n")[0] || "Lyrics only";
+  return line.length > 110 ? line.slice(0, 107) + "…" : line;
+}
+
+function drawWave(progress) {
+  const bars = $("wave").children;
+  const done = Math.floor(progress * (bars.length - 1));  // the hover label is child 0
+  for (let i = 1; i < bars.length; i++) bars[i].classList.toggle("done", i <= done);
+}
+
+function buildWave(peaks) {
+  player.peaks = peaks;
+  const bars = peaks.map((v) => `<div class="bar" style="height:${Math.round(Math.max(0.06, v) * 100)}%"></div>`);
+  $("wave").innerHTML = `<span class="hover" id="wave-hover">0:00</span>` + bars.join("");
+  drawWave(position());
+}
+
+const length = () => (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : trackById.get(player.id)?.meta?.duration || 0);
+const position = () => (length() ? Math.min(1, audio.currentTime / length()) : 0);
+
+function syncPlayer() {
+  const playing = player.id !== null && !audio.paused;
+  for (const card of $("tracks").children) {
+    const mine = card.dataset.id === player.id;
+    card.classList.toggle("playing", mine);
+    card.classList.toggle("sounding", mine && playing);
+    const icon = card.querySelector(".thumb .play span");
+    if (icon) icon.innerHTML = mine && playing ? ICON_PAUSE : ICON_PLAY;
+  }
+  $("player-play").innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  document.body.classList.toggle("has-player", player.id !== null);
+}
+
+function paintTime() {
+  $("player-cur").textContent = clock(audio.currentTime);
+  $("player-total").textContent = clock(length());
+  drawWave(position());
+}
+
+function togglePlay(id) {
+  if (id === player.id) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); return; }
+  const t = trackById.get(id);
+  if (!t) return;
+  audio.pause();  // the previous track is replaced, never played over
+  player.id = id;
+  audio.src = `/api/generations/${id}/audio`;
+  audio.currentTime = 0;
+  $("player").hidden = false;
+  $("player-art").style.background = gradient(t.request.seed);
+  $("player-title").textContent = titleOf(t.request.prompt);
+  $("player-sub").textContent = [allEngines.find((e) => e.id === t.engine)?.label, t.request.params.model,
+    t.meta?.bpm && t.meta.bpm + " bpm", t.meta?.keyscale].filter(Boolean).join(" · ");
+  buildWave(Array(200).fill(0.12));  // a flat one until the real one arrives
+  paintTime();
+  audio.play().catch(() => {});
+  api(`/generations/${id}/peaks`).then((r) => { if (player.id === id) buildWave(r.peaks); }).catch(() => {});
+  syncPlayer();
+}
+
+function closePlayer() {
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+  player.id = null;
+  $("player").hidden = true;
+  syncPlayer();
+}
+
+function seekTo(event) {
+  if (player.id === null || !length()) return;
+  const box = $("wave").getBoundingClientRect();
+  audio.currentTime = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * length();
+  paintTime();
+}
+
+$("wave").addEventListener("pointerdown", (e) => { player.seeking = true; $("wave").setPointerCapture(e.pointerId); seekTo(e); });
+$("wave").addEventListener("pointermove", (e) => {
+  if (player.seeking) seekTo(e);
+  const box = $("wave").getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+  const tip = $("wave-hover");
+  if (tip) { tip.style.left = e.clientX - box.left + "px"; tip.textContent = clock(f * length()); }
+});
+$("wave").addEventListener("pointerup", () => { player.seeking = false; });
+$("wave").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { audio.currentTime = Math.max(0, audio.currentTime + (e.key === "ArrowRight" ? 5 : -5)); paintTime(); e.preventDefault(); }
+});
+$("player-play").addEventListener("click", () => player.id !== null && togglePlay(player.id));
+$("player-close").addEventListener("click", closePlayer);
+$("player-loop").addEventListener("click", () => {
+  audio.loop = !audio.loop;
+  $("player-loop").setAttribute("aria-pressed", String(audio.loop));
+  localStorage.setItem("qmc-loop", audio.loop ? "1" : "0");
+});
+$("player-vol").addEventListener("input", () => {
+  audio.volume = $("player-vol").value / 100;
+  localStorage.setItem("qmc-volume", $("player-vol").value);
+});
+audio.loop = localStorage.getItem("qmc-loop") === "1";
+$("player-loop").setAttribute("aria-pressed", String(audio.loop));
+$("player-vol").value = localStorage.getItem("qmc-volume") ?? 80;
+audio.volume = $("player-vol").value / 100;
+for (const event of ["play", "pause", "ended"]) audio.addEventListener(event, syncPlayer);
+audio.addEventListener("loadedmetadata", paintTime);
+audio.addEventListener("seeked", paintTime);
+audio.addEventListener("error", () => { if (player.id !== null) $("player-sub").textContent = "This track's audio could not be played"; });
+// The bar follows the sound once per frame while it plays; an event every 250 ms would draw it in steps.
+(function frame() { if (player.id !== null && !audio.paused) paintTime(); requestAnimationFrame(frame); })();
+document.addEventListener("keydown", (e) => {
+  const from = e.target instanceof Element ? e.target : document.body;
+  if (e.code !== "Space" || player.id === null || from.closest("input, textarea, select, button, [contenteditable]")) return;
+  e.preventDefault();
+  togglePlay(player.id);
+});
+
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 // What the user typed, else what the language model wrote for them. Instrumentals have none to show.
@@ -122,7 +256,8 @@ function promptBlock(text) {
 function render(tracks) {
   $("count").textContent = tracks.length ? `${tracks.length} track${tracks.length > 1 ? "s" : ""}` : "";
   if (!tracks.length) { $("tracks").innerHTML = `<div class="empty">Nothing yet. Describe a song on the left.</div>`; return; }
-  // Rebuild only what changed: re-rendering an <audio> mid-playback would cut it off.
+  trackById = new Map(tracks.map((t) => [t.id, t]));
+  // Rebuild only what changed: a card that is playing keeps its place and its state until its own status changes.
   const existing = new Map([...$("tracks").children].map((n) => [n.dataset.id, n]));
   const frag = [];
   for (const t of tracks) {
@@ -138,28 +273,37 @@ function render(tracks) {
         ["bpm", m.bpm ?? r.bpm], ["key", m.keyscale || r.key], ["length", m.duration ? Math.round(m.duration) + "s" : r.duration && r.duration + "s"],
         ["lang", r.language !== "unknown" && r.language], [null, r.instrumental && "instrumental"],
       ].filter(([, v]) => v).map(([k, v]) => `<span class="tag">${k ? k + " " : ""}${esc(v)}</span>`).join("");
+      const length = t.meta?.duration || r.duration;
       node.innerHTML = `
-        <div class="top">${promptBlock(r.prompt)}</div>
-        <div class="tags">${tags}<span class="tag seed" title="Click to reuse this seed" data-seed="${r.seed}">seed ${r.seed}</span></div>
-        ${t.status === "done" ? `<audio controls preload="metadata" src="/api/generations/${t.id}/audio"></audio>` :
-          `<div class="status"><span class="dot"></span>${esc(t.progress)}</div>`}
-        ${t.error ? `<div class="err">${esc(t.error)}</div>` : ""}
-        ${lyricsBlock(t)}
-        <div class="actions">
-          <button type="button" data-reuse="${t.id}">Reuse settings</button>
-          ${t.status === "done" ? `<a href="/api/generations/${t.id}/audio" download>Download</a>` : ""}
-          ${t.status === "queued" || t.status === "running" ? `<button type="button" data-cancel="${t.id}">Cancel</button>` : ""}
-          ${t.status === "done" || t.status === "failed" || t.status === "cancelled" ? `<button type="button" class="danger" data-del="${t.id}">Delete</button>` : ""}
+        <div class="thumb" style="background:${gradient(r.seed)}">
+          ${t.status === "done" ? `<div class="play"><span>${ICON_PLAY}</span></div><div class="eq"><i></i><i></i><i></i></div>` : ""}
+          ${length ? `<span class="dur">${clock(length)}</span>` : ""}
+        </div>
+        <div class="body">
+          <div class="top">${promptBlock(r.prompt)}</div>
+          <div class="tags">${tags}<span class="tag seed" title="Click to reuse this seed" data-seed="${r.seed}">seed ${r.seed}</span></div>
+          ${t.status === "done" ? "" : `<div class="status"><span class="dot"></span>${esc(t.progress)}</div>`}
+          ${t.error ? `<div class="err">${esc(t.error)}</div>` : ""}
+          ${lyricsBlock(t)}
+          <div class="actions">
+            <button type="button" data-reuse="${t.id}">Reuse settings</button>
+            ${t.status === "done" ? `<a href="/api/generations/${t.id}/audio" download>Download</a>` : ""}
+            ${t.status === "queued" || t.status === "running" ? `<button type="button" data-cancel="${t.id}">Cancel</button>` : ""}
+            ${t.status === "done" || t.status === "failed" || t.status === "cancelled" ? `<button type="button" class="danger" data-del="${t.id}">Delete</button>` : ""}
+          </div>
         </div>`;
     }
     frag.push(node);
   }
   $("tracks").replaceChildren(...frag);
+  syncPlayer();
 }
 
 $("tracks").addEventListener("click", async (e) => {
   const seed = e.target.closest("[data-seed]"), reuse = e.target.closest("[data-reuse]"), del = e.target.closest("[data-del]");
   const cancel = e.target.closest("[data-cancel]");
+  const thumb = e.target.closest(".track.done .thumb");
+  if (thumb) togglePlay(thumb.closest(".track").dataset.id);
   if (cancel) { await api("/generations/" + cancel.dataset.cancel + "/cancel", { method: "POST" }).catch(() => {}); refresh(); }
   if (seed) $("seed").value = seed.dataset.seed;
   if (reuse) {
@@ -172,7 +316,11 @@ $("tracks").addEventListener("click", async (e) => {
     if (r.params.model && modelParam()) { $("p-model").value = r.params.model; applyModel(); }
     for (const p of engine.params) if (p.key in r.params) setParam(p, r.params[p.key]);
   }
-  if (del) { await api("/generations/" + del.dataset.del, { method: "DELETE" }); refresh(); }
+  if (del) {
+    if (player.id === del.dataset.del) closePlayer();
+    await api("/generations/" + del.dataset.del, { method: "DELETE" });
+    refresh();
+  }
 });
 
 async function refresh() {

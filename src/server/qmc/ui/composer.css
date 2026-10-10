@@ -82,7 +82,9 @@ details > div { display: grid; gap: 16px; }
 .feed { padding: 28px 40px 60px; overflow-y: auto; height: 100vh; }
 .feed header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 24px; }
 .empty { color: var(--faint); margin-top: 22vh; text-align: center; }
-.track { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow); margin-bottom: 18px; }
+.track { display: flex; gap: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 22px 18px 18px; box-shadow: var(--shadow); margin-bottom: 18px; transition: border-color .15s, box-shadow .15s; }
+.track .body { min-width: 0; flex: 1; }
+.track.playing { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-line), var(--shadow); }
 .track .top { display: flex; justify-content: space-between; gap: 16px; }
 .track .prompt { font-size: 16px; font-weight: 500; }
 .track .prompt.long summary { cursor: pointer; }
@@ -95,7 +97,6 @@ details > div { display: grid; gap: 16px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: pulse 1.2s infinite; }
 .failed .dot { background: var(--down); animation: none; }
 @keyframes pulse { 50% { opacity: .3; } }
-audio { width: 100%; margin-top: 6px; color-scheme: dark; }
 .actions { display: flex; gap: 8px; margin-top: 12px; }
 .actions button, .actions a { font-size: 12px; padding: 6px 12px; border-radius: 8px; }
 button.danger { color: var(--down); border-color: rgba(248,113,113,.45); background: rgba(248,113,113,.08); }
@@ -123,3 +124,46 @@ button.link { background: none; border: 0; padding: 0; font: inherit; font-size:
 button.link:hover { color: var(--text); }
 #enhance-note.error { color: var(--down); }
 #prompt { min-height: 150px; }
+
+/* A track's artwork: a gradient drawn from its seed, with the play control over it on hover. */
+.thumb { position: relative; width: 112px; height: 112px; flex: none; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.track:not(.done) .thumb { opacity: .45; filter: saturate(.5); box-shadow: none; }
+.track.done .thumb { cursor: pointer; }
+.thumb .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,12,18,.45); backdrop-filter: blur(2px); opacity: 0; transition: opacity .15s; }
+.track.done:hover .thumb .play, .track.playing .thumb .play { opacity: 1; }
+.thumb .play span { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.92); color: #0d1117; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.thumb svg { width: 20px; height: 20px; fill: currentColor; }
+.thumb .dur { position: absolute; right: 7px; bottom: 7px; font-size: 11px; background: rgba(8,12,18,.7); padding: 2px 7px; border-radius: 999px; color: #fff; font-variant-numeric: tabular-nums; }
+.eq { position: absolute; left: 9px; bottom: 9px; display: none; gap: 2px; align-items: flex-end; height: 14px; }
+.track.playing.sounding .eq { display: flex; }
+.eq i { width: 3px; background: #fff; border-radius: 2px; animation: eq .9s ease-in-out infinite; }
+.eq i:nth-child(2) { animation-delay: .2s; } .eq i:nth-child(3) { animation-delay: .4s; }
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 14px; } }
+
+/* The one player, fixed at the bottom. */
+body.has-player .feed { padding-bottom: 130px; }
+#player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: color-mix(in srgb, var(--raised) 88%, transparent); backdrop-filter: blur(18px); border-top: 1px solid var(--line); box-shadow: 0 -12px 40px rgba(0,0,0,.45); }
+#player[hidden] { display: none; }
+#player .in { max-width: 1280px; margin: 0 auto; padding: 14px 28px; display: grid; grid-template-columns: 250px auto 1fr auto auto; align-items: center; gap: 22px; }
+#player .now { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#player .mini { width: 48px; height: 48px; border-radius: 9px; flex: none; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+#player .t { min-width: 0; }
+#player .t b { display: block; font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player .t small { display: block; color: var(--faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player .pbtn { width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: var(--accent); color: #06121f; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+#player .pbtn svg { width: 18px; height: 18px; fill: currentColor; }
+#wave { position: relative; height: 52px; cursor: pointer; display: flex; align-items: center; gap: 1px; touch-action: none; outline: none; }
+#wave .bar { flex: 1; min-width: 1px; border-radius: 2px; background: #3a4658; }
+#wave .bar.done { background: var(--accent); }
+#wave:hover .bar:not(.done) { background: #4a586d; }
+#wave:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 4px; border-radius: 6px; }
+#wave .hover { position: absolute; top: -26px; transform: translateX(-50%); font-size: 11px; background: var(--panel); border: 1px solid var(--line); padding: 2px 7px; border-radius: 6px; display: none; font-variant-numeric: tabular-nums; pointer-events: none; }
+#wave:hover .hover { display: block; }
+#player .time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 92px; text-align: right; }
+#player .time em { color: var(--faint); font-style: normal; }
+#player .tools { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+#player .vol { width: 78px; min-height: 0; padding: 0; accent-color: var(--accent); background: none; border: 0; }
+#player .x, #player .loop { min-height: 0; padding: 4px; background: none; border: 0; color: var(--faint); cursor: pointer; line-height: 1; border-radius: 8px; }
+#player .x { font-size: 20px; }
+#player .x:hover, #player .loop:hover { color: var(--text); }
+#player .loop[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
