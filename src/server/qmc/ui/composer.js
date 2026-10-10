@@ -168,6 +168,7 @@ $("tracks").addEventListener("click", async (e) => {
     $("prompt").value = r.prompt; $("lyrics").value = r.lyrics; setOn("instrumental", r.instrumental);
     $("bpm").value = r.bpm ?? ""; $("key").value = r.key; $("duration").value = r.duration ?? "";
     $("language").value = r.language; $("seed").value = r.seed; $("lyrics").disabled = r.instrumental;
+    updateCount();
     if (r.params.model && modelParam()) { $("p-model").value = r.params.model; applyModel(); }
     for (const p of engine.params) if (p.key in r.params) setParam(p, r.params[p.key]);
   }
@@ -210,8 +211,68 @@ function selectEngine(id) {
   $("prompt").placeholder = engine.prompt.placeholder;
   $("prompt-help").textContent = engine.prompt.help;
   $("prompt-help").hidden = !engine.prompt.help;
+  enhanceNote("", false);
+  $("enhance-undo").hidden = true;
   $("banner").innerHTML = engine.unavailable ? `<div class="banner">${esc(engine.unavailable)}</div>` : "";
 }
+
+// ── The description box: length, and the enhancer ──────────────────────────
+const PROMPT_LIMIT = 1000;
+let beforeEnhance = null;
+
+function updateCount() {
+  const n = $("prompt").value.length;
+  $("prompt-count").textContent = `${n}/${PROMPT_LIMIT}`;
+  $("prompt-count").classList.toggle("full", n >= PROMPT_LIMIT);
+  $("enhance").disabled = !$("prompt").value.trim();
+}
+
+function enhanceNote(text, isError) {
+  $("enhance-note").textContent = text;
+  $("enhance-note").hidden = !text;
+  $("enhance-note").classList.toggle("error", Boolean(isError));
+}
+
+async function enhance() {
+  const button = $("enhance");
+  const original = $("prompt").value;
+  button.disabled = true;
+  button.classList.add("busy");
+  enhanceNote("Rewriting…", false);
+  try {
+    const r = await fetch("/api/enhance", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        engine: engine.id, prompt: original, instrumental: isOn("instrumental"),
+        has_lyrics: $("lyrics").value.trim().length > 0, language: $("language").value,
+      }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail || body.error?.message || `The enhancer failed (${r.status})`);
+    if (body.changed) {
+      beforeEnhance = original;
+      $("prompt").value = body.prompt;
+      $("enhance-undo").hidden = false;
+    }
+    enhanceNote(body.note || "", false);
+  } catch (e) {
+    enhanceNote(e.message, true);
+  } finally {
+    button.classList.remove("busy");
+    updateCount();
+  }
+}
+
+$("prompt").addEventListener("input", () => { updateCount(); $("enhance-undo").hidden = true; beforeEnhance = null; });
+$("enhance").addEventListener("click", enhance);
+$("enhance-undo").addEventListener("click", () => {
+  if (beforeEnhance !== null) $("prompt").value = beforeEnhance;
+  beforeEnhance = null;
+  $("enhance-undo").hidden = true;
+  enhanceNote("", false);
+  updateCount();
+});
+updateCount();
 
 (async () => {
   const [engines, keys] = await Promise.all([api("/engines"), api("/keys")]);

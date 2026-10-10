@@ -4,7 +4,7 @@ import Foundation
 struct Health: Decodable {
     var status: String
     var version: String
-    /// What is resident, e.g. `ACE-Step 1.5: turbo · LM 1.7B`; nil when nothing is loaded.
+    /// What is resident, e.g. `ACE-Step 1.5: XL sft · planner 4B`; nil when nothing is loaded.
     var loaded: String?
 }
 

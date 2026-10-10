@@ -76,7 +76,7 @@ def test_seed_defaults_to_a_recorded_random_value(client):
 
 
 def test_a_long_structured_prompt_is_accepted_whole(client):
-    long = "Global Metadata\n" + "Arrangement: layered analog synths, gated drums. " * 400  # ~19 000 characters
+    long = "Global Metadata\n" + "Arrangement: layered analog synths, gated drums. " * 19  # ~950 characters
     tid = client.post("/api/generations", json=body(prompt=long)).json()["id"]
     assert wait(client, tid)["status"] == "done" and Fake.seen.prompt == long.strip()
 

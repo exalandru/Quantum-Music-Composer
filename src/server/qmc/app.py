@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from qmc import __version__, engines, hosts
+from qmc import __version__, engines, hosts, sources
 from qmc import settings as settings_module
 from qmc.admin import (
     HostGuard,
@@ -25,6 +25,8 @@ from qmc.admin import (
 )
 from qmc.downloads import Downloads
 from qmc.engines.base import Request as EngineRequest
+from qmc.enhance import Failed, NotInstalled, context_for
+from qmc.enhance.prompt import LIMIT as PROMPT_LIMIT
 from qmc.jobs import SEED_MAX, Jobs, NothingToCancel, draw_seed
 from qmc.logbuffer import LogBuffer
 from qmc.logs import SERVER_LOGGER
@@ -50,7 +52,7 @@ CSP = (
 
 class GenerateBody(BaseModel):
     engine: str = "acestep-1.5"
-    prompt: str = ""
+    prompt: str = Field("", max_length=PROMPT_LIMIT)
     lyrics: str = Field("", max_length=4096)
     instrumental: bool = False
     bpm: int | None = Field(None, ge=30, le=300)
@@ -60,6 +62,15 @@ class GenerateBody(BaseModel):
     language: str = "unknown"
     seed: int | None = Field(None, ge=0, le=SEED_MAX)  # None = random
     params: dict[str, Any] = {}
+
+
+class EnhanceBody(BaseModel):
+    engine: str
+    prompt: str = Field(max_length=PROMPT_LIMIT)
+    instrumental: bool = False
+    #: Whether there are lyrics, not the lyrics: the description is not about them, only about whether the piece sings.
+    has_lyrics: bool = False
+    language: str = "unknown"
 
 
 def _install_error_shape(app: FastAPI) -> None:
@@ -158,6 +169,23 @@ def create_app(
             }
             for e in engines.all_engines()
         ]
+
+    @api.post("/enhance")
+    def enhance(body: EnhanceBody) -> dict[str, Any]:
+        if not body.prompt.strip():
+            raise HTTPException(422, "Write a few words first: there is nothing to build on")
+        try:
+            engine = engines.get(body.engine)
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from None
+        ctx = context_for(engine, instrumental=body.instrumental, has_lyrics=body.has_lyrics, language=body.language)
+        try:
+            result = sources.ENHANCER.enhance(body.prompt, ctx)
+        except NotInstalled as exc:
+            raise HTTPException(409, str(exc)) from None
+        except Failed as exc:
+            raise HTTPException(502, str(exc)) from None
+        return {"prompt": result.prompt, "changed": result.changed, "note": result.note}
 
     @api.get("/keys")
     def list_keys() -> list[str]:

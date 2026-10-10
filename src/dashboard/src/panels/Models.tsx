@@ -12,6 +12,7 @@ const GROUPS: { kind: ModelInfo["kind"]; heading: string; note: string }[] = [
   { kind: "diffusion", heading: "Diffusion models", note: "The model that turns the plan into sound. The first use of one downloads it." },
   { kind: "language", heading: "Language models", note: "The planner that drafts structure and lyrics before diffusion." },
   { kind: "generator", heading: "Song models", note: "The model that writes the song. The first use of one downloads it." },
+  { kind: "assistant", heading: "Prompt enhancer", note: "Rewrites a rough description for the model that will use it. Download it here, then use the wand beside the description." },
 ];
 
 /**

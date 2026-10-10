@@ -8,6 +8,8 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
     "pydantic>=2.10",
+    # The prompt enhancer (qmc.enhance). Already there through ACE-Step; named because it is imported directly.
+    "mlx-lm>=0.29; sys_platform == 'darwin' and platform_machine == 'arm64'",
     # The first engine. ACE-Step is not on PyPI; the commit is pinned so a
     # resolution can never move the model code under saved seeds.
     "ace-step @ git+https://github.com/ace-step/ACE-Step-1.5.git@ca1e85fe9430179831e6bc6be790c332190a3866",

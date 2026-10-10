@@ -26,7 +26,7 @@ from fastapi import APIRouter, Body, Cookie, Depends, Header, HTTPException, Que
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from qmc import configfile, credential, engines, hosts
+from qmc import configfile, credential, hosts, sources
 from qmc import session as session_module
 from qmc.downloads import Downloads, JobBusy, NoJobRunning
 from qmc.jobs import Busy, Jobs, NothingToCancel
@@ -288,14 +288,14 @@ def build_router(
                     "id": e.id, "label": e.label, "unavailable": e.availability(),
                     "models": [m.to_json() for m in e.models()],
                 }
-                for e in engines.all_engines()
+                for e in sources.all_sources()
             ]
         }
 
     @router.delete("/models/{engine_id}/{model_id}")
     async def remove_model(engine_id: str, model_id: str) -> dict[str, Any]:
         try:
-            engine = engines.get(engine_id)
+            engine = sources.get(engine_id)
             engine.remove(model_id)
         except (KeyError, ValueError, RuntimeError) as exc:
             raise refusal(str(exc), 409 if isinstance(exc, RuntimeError) else 404, "cannot_remove") from exc

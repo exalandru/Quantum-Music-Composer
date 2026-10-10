@@ -105,7 +105,7 @@ class Run:
 class ModelInfo:
     id: str
     label: str
-    kind: Literal["core", "diffusion", "language", "generator"]
+    kind: Literal["core", "diffusion", "language", "generator", "assistant"]
     description: str
     installed: bool
     size_bytes: int          # on disk now (0 when absent)

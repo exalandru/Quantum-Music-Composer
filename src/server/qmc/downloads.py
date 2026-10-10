@@ -19,7 +19,7 @@ import threading
 import time
 from typing import Any
 
-from qmc import engines
+from qmc import sources
 from qmc.logs import SERVER_LOGGER
 
 logger = logging.getLogger(f"{SERVER_LOGGER}.downloads")
@@ -44,14 +44,14 @@ class Downloads:
         with self._mu:
             state = dict(self._state)
         if state["state"] == "running":
-            engine = engines.get(state["engine"])
+            engine = sources.get(state["engine"])
             state["bytes"] = engine.disk_usage(state["model"])
             state["elapsedS"] = round(time.monotonic() - state.pop("_t0"), 1)
         state.pop("_t0", None)
         return state
 
     def start(self, engine_id: str, model_id: str) -> dict[str, Any]:
-        engine = engines.get(engine_id)
+        engine = sources.get(engine_id)
         info = next((m for m in engine.models() if m.id == model_id), None)
         if info is None:
             raise KeyError(f"unknown model {model_id!r}")

@@ -13,8 +13,21 @@
 
   <section class="section">
     <h2 class="section-title">Song</h2>
-    <div class="field"><label for="prompt" id="prompt-label">Style prompt</label>
-      <textarea id="prompt"></textarea><div class="help" id="prompt-help" hidden></div></div>
+    <div class="field">
+      <div class="label-row">
+        <label for="prompt" id="prompt-label">Style prompt</label>
+        <span class="label-tools">
+          <button type="button" class="link" id="enhance-undo" hidden>Undo</button>
+          <button type="button" class="wand" id="enhance" title="Enhance: rewrite this description the way the model likes it">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5M3 21l9-9"/><path d="M12.2 11.8 11 13"/></svg>
+            <span>Enhance</span>
+          </button>
+          <span class="count" id="prompt-count">0/1000</span>
+        </span>
+      </div>
+      <textarea id="prompt" maxlength="1000"></textarea>
+      <div class="help" id="enhance-note" hidden></div>
+      <div class="help" id="prompt-help" hidden></div></div>
     <div class="field" data-field="lyrics"><label for="lyrics">Lyrics</label>
       <textarea id="lyrics" class="lyrics" maxlength="4096" placeholder="[Verse 1]&#10;…&#10;&#10;[Chorus]&#10;…"></textarea></div>
     <div id="instrumental-slot" data-field="instrumental"></div>

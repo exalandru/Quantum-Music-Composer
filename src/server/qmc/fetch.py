@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sys
 
-from qmc import engines
+from qmc import sources
 
 
 def main(argv: list[str]) -> int:
@@ -17,7 +17,7 @@ def main(argv: list[str]) -> int:
         print("usage: python -m qmc.fetch ENGINE MODEL", file=sys.stderr)
         return 2
     engine_id, model_id = argv
-    engine = engines.get(engine_id)
+    engine = sources.get(engine_id)
     print(f"downloading {engine_id}/{model_id}", flush=True)
     engine.install(model_id)
     print("done", flush=True)

@@ -73,8 +73,14 @@ def caption_with_hints(prompt: str, bpm: int | None, key: str, instrumental: boo
     if key and not re.search(r"\bkey\b", prompt, re.I):
         tonic, _, scale = key.partition(" ")
         parts.append(f"key is {tonic}, and scale is {scale or 'major'}.")
-    # A structured caption is lines; keep it that way, and append to it as a line.
-    return ("\n" if "\n" in prompt else " ").join(p for p in parts if p)
+    hints = parts[1:]
+    if not hints:
+        return parts[0]
+    # In a structured caption they belong where the model looks for them (the "Basic Attributes" line); in prose, last.
+    attributes = re.search(r"^(Basic Attributes:[^\n]*)$", parts[0], re.M)
+    if attributes:
+        return parts[0].replace(attributes.group(1), attributes.group(1).rstrip() + " " + " ".join(hints), 1)
+    return ("\n" if "\n" in parts[0] else " ").join(parts)
 
 
 class MiniMaxMusic:
@@ -87,9 +93,10 @@ class MiniMaxMusic:
         "Global Emotional Progression: …\nArrangement\nPrimary: …"
     )
     prompt_help = (
-        "A description of the song. The trained format is a structured caption (Global Metadata, Vocal Details, "
-        "Arrangement); plain prose works too. Lyrics take section tags like [Verse] and [Chorus]. About six times "
-        "real time on this Mac: a minute of music takes about six."
+        "A description of the song, 1000 characters at most. The trained format is a structured caption (Global "
+        "Metadata, Vocal Details, Arrangement): the wand writes one from a few words. Tempo and key come from their "
+        "fields. Lyrics take section tags like [Verse] and [Chorus]. About six times real time on this Mac: a minute "
+        "of music takes about six."
     )
     params = (
         ParamSpec("steps", "Diffusion steps", "int", 30, "Per eight-second window. Fewer is faster and rougher.",

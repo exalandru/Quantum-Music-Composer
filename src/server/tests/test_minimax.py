@@ -95,7 +95,10 @@ def test_a_song_becomes_a_request_and_log_lines_become_progress(engine, tmp_path
 
     sent = json.loads((tmp_path / "job").read_text())
     job = sent["job"]
-    assert job["caption"].endswith("bpm is 100.\nkey is D, and scale is minor.") and "no vocals" in job["caption"]
+    assert job["caption"] == (
+        "Global Metadata\nBasic Attributes: synthwave Instrumental, no vocals. bpm is 100. key is D, and scale is "
+        "minor."
+    )
     assert job["lyrics"] == minimax.INSTRUMENTAL_LYRICS
     assert (job["seed"], job["lm_seed"], job["steps"], job["dit_cfg"], job["lm_cfg"]) == (5, 5, 12, 2.0, 1.5)
     assert (job["duration"], job["output_format"]) == (60.0, "wav24")

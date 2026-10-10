@@ -37,7 +37,7 @@ export type GenerationStatus = {
 export type ModelInfo = {
   id: string;
   label: string;
-  kind: "core" | "diffusion" | "language" | "generator";
+  kind: "core" | "diffusion" | "language" | "generator" | "assistant";
   description: string;
   installed: boolean;
   sizeBytes: number;
