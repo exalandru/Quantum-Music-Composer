@@ -1,0 +1,23 @@
+# ACE-Step's cache, created in the working directory
+.cache/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime data (tracks, engine checkpoints) lives in ~/Library/Application Support
+*.log
+build/
+dist/
+.build/
+.DS_Store
+
+# Node
+node_modules/
+
+# Built dashboard, shipped as package data by `make build-server`.
+src/server/qmc/_dashboard/

@@ -1,0 +1,40 @@
+# Quantum Music Composer
+
+Local music generation on Apple Silicon, in the spirit of Quantum Diffusion Server: a prompt-and-browse **composer** page, a **dashboard**, and a **menubar app**, all over models that run on your Mac. No account, nothing leaves the machine.
+
+Engines: **ACE-Step 1.5** (turbo, SFT and Base diffusion models; 0.6B, 1.7B and 4B planners; MLX) and **HeartMuLa 3B** (PyTorch MPS; conditioned on comma-separated tags and lyrics, with no tempo, key or language control; it runs in a virtual environment of its own, one worker process per song, because heartlib's pins conflict with ACE-Step's). **Stable Audio 3** (instrumental, described in prose, up to 6 minutes: **Medium** runs natively through `sa3.cpp` with Metal, built by `make sa3` into one static executable that the app carries, with GGUF weights that need no account; **Small-Music** and its base run through PyTorch, and their weights are gated on Hugging Face, so the account must have accepted the licence on the model page). Engines that cannot share ACE-Step's dependencies run in their own environment (`engines/isolated.py`). Engines are plug-ins: one module in `src/server/qmc/engines/` plus one line in its `__init__.py`. Each declares its own parameters and models, and the pages render them.
+
+## What it is
+
+- **Composer** (`/`): style prompt, lyrics or instrumental, BPM, key, length, vocal language, seed (empty = random, always recorded), and the engine's own settings. Each track keeps its prompt, lyrics and seed.
+- **Dashboard** (`/dashboard`): Dashboard (live progress, memory, Cancel, Free memory), Models (install/remove), Configuration (port, idle release, storage, admin password), Logs.
+- **Menubar app** (`QMC.app`): installs the server from the wheel it carries, starts/stops it, opens the composer and dashboard, shows status in the menu.
+
+## Commands
+
+```sh
+make install     # uv and npm dependencies; pulls ACE-Step at a pinned commit
+make sa3         # the native Stable Audio runtime (needs cmake); `make dev-server` hands it to the server
+make dev-server  # http://127.0.0.1:8870
+make test        # server, dashboard and menubar suites
+make lint
+make build       # the wheel and dist/app/QMC.app (builds the Stable Audio runtime too)
+```
+
+`make help` lists the rest.
+
+## Layout
+
+```text
+src/server/      Python package (FastAPI), tests, built dashboard (qmc/_dashboard, gitignored)
+src/dashboard/   React sources for /dashboard
+src/menubar/     Swift menubar app (SwiftPM)
+```
+
+Data (configuration, tracks, weights) lives in `~/Library/Application Support/com.exalandru.qmc` (override with `QMC_HOME`). The server listens on `127.0.0.1:8870` only.
+
+## Things worth knowing
+
+- ACE-Step's MLX guidance step differs from its PyTorch reference (SFT/Base sound metallic). `engines/acestep_patches.py` fixes it; `tests/test_apg_parity.py` fails the day upstream does.
+- Cancelling takes effect at the next diffusion step.
+- The app installs from a wheel depending on ACE-Step by git commit: first install needs network and `git`. The ~10 GB of weights download afterwards and can be skipped.

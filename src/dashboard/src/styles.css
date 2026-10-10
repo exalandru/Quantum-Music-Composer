@@ -1,0 +1,1778 @@
+/* The "Quiet Studio" visual language: a diffusion server's control plane in a
+   blue-tinted dark atelier.
+
+   It was the Quantum Codex palette and type scale, kept at Codex's literal
+   values so the two applications read as one product family. That premise no
+   longer holds: this application's subject is a picture, and Codex's operational
+   density — 13px type on a 4px spacing floor, in neutral greys — makes the
+   chrome compete with the image instead of receding behind it. The direction
+   agreed with the project owner is the opposite one: bigger type, more air,
+   fewer and bluer surfaces, and depth (shadow, glass) where something genuinely
+   floats over the canvas.
+
+   Three surfaces, back to front, and no fourth: `--bg` is the room, `--panel`
+   is what sits in it, `--raised` is what sits on that. `--sunken` stays for the
+   one thing that is neither — what you read out of or type into.
+
+   Everything below is a token because the two pages share this sheet: the
+   playground is the surface the direction was designed for, and the dashboard
+   inherits it through the cascade rather than through a second palette. */
+
+:root {
+  /* Surfaces, back to front. */
+  --bg: #0d1117;
+  /* `--bg` at zero alpha, for a gradient that fades *to* the room. Must be kept
+     in step with `--bg`: a gradient from the `transparent` keyword fades
+     through transparent black and greys its own middle. */
+  --bg-0: rgba(13, 17, 23, 0);
+  --panel: #151b24;
+  /* Above the panel: hover fills, floating chrome, the glass the composer and
+     the image tools are made of. */
+  --raised: #1c242f;
+  /* Below the panel rather than above it: inputs, code, log bodies. Things you
+     read out of or type into, as opposed to things you look at. */
+  --sunken: #10151c;
+  --line: #232c3a;
+  /* A line that separates without drawing attention: rails, section rules. */
+  --line-soft: #1a212b;
+  --fieldset: #1b2330;
+
+  --text: #e8edf5;
+  --muted: #93a1b5;
+  /* A third text register the old palette had no name for, so every label that
+     wanted to be quieter than `--muted` invented an opacity instead. */
+  --faint: #5f6d80;
+
+  --accent: #5eb8ff;
+  --accent-line: #1d6fb8;
+  --live: #4ade80;
+  --warn: #fbbf24;
+  --down: #f87171;
+
+  /* Tints for the pills. Kept as tokens because a pill and its text must move
+     together, and three panels each picking their own alpha is how a status
+     colour stops meaning one thing. */
+  --live-tint: rgba(74, 222, 128, 0.15);
+  --warn-tint: rgba(250, 204, 21, 0.15);
+  --down-tint: rgba(248, 113, 113, 0.15);
+  --accent-tint: rgba(94, 184, 255, 0.16);
+
+  /* Spacing rhythm. Everything below is a multiple of these; nothing invents an
+     11px. The floor is 6px rather than 4px: the scale is what carries the "less
+     dense" decision, so a rule written against `--s2` gets more air without
+     being rewritten. */
+  --s1: 6px;
+  --s2: 10px;
+  --s3: 16px;
+  --s4: 24px;
+  --s5: 36px;
+  --s6: 56px;
+
+  --radius: 8px;
+  --radius-lg: 12px;
+  /* What floats: the composer, the viewer's frame. A larger radius is part of
+     what says a surface is above the page rather than in it. */
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+
+  /* Type scale. The base moves 13px → 15px and everything moves with it; a
+     seventh size would be a decision nobody could defend. `--font-2xl` is the
+     one display size, for the empty studio's title and nothing else. */
+  --font-xs: 12px;
+  --font-sm: 13px;
+  --font-md: 14px;
+  --font-base: 15px;
+  --font-lg: 19px;
+  --font-xl: 20px;
+  --font-2xl: 26px;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Depth. Named rather than written at each site, because "how far off the
+     page is this" is a three-value decision and four call sites had four
+     different answers to it. */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 24px 64px -12px rgba(0, 0, 0, 0.75);
+
+  /* The room, dimmed, behind a dialog. Translucent on purpose: what is under it
+     stays legible as context, blurred so it cannot be read as content. */
+  --scrim: rgba(8, 11, 16, 0.72);
+
+  /* One control height, so a button, a select and an input sitting in the same
+     row line up without anyone measuring. */
+  --control-h: 40px;
+  --control-h-sm: 32px;
+
+  /* The scrollbar, as a pair: a thumb you can see against three dark surfaces
+     and a brighter one under the pointer. Tokens rather than literals because
+     both engines are styled below and the two must not drift apart. */
+  --scroll-thumb: #2a3442;
+  --scroll-thumb-hover: #3a4859;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: var(--font-base) / 1.5 ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Scrollbars, in both engines, everywhere.
+
+   There were none: every scroll box in this application — the rail, the feed,
+   the gallery, the filmstrip, the inspector, a dialog's body — drew the
+   platform's own bar, which on a light system theme is a pale slab across a
+   dark blue panel.
+
+   Two mechanisms, and they do not stack: `scrollbar-width`/`scrollbar-color`
+   are the standard properties, and a Chromium that understands them ignores the
+   `::-webkit-scrollbar` pseudo-elements on the same element outright. So the
+   standard pair is what Chromium and Firefox paint, and the legacy block below
+   is for the engines that have only it — WebKit before it shipped the standard
+   properties. Written to the same values, because a scrollbar that changes
+   colour with the browser is the thing this replaces.
+
+   Both are applied unqualified rather than to a list of the six scroll
+   containers: such a list is one to keep in step with the next box somebody
+   makes scrollable, and the two engines would disagree about which boxes were
+   quiet in the meantime. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+/* No track: a rail drawn down the side of a panel is chrome the picture does
+   not need. What is left is a thumb floating over the content. */
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* `background-clip: padding-box` behind a transparent border is what insets the
+   thumb inside the 10px gutter: a 6px thumb with room around it, rather than a
+   10px slab against the edge. */
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  background-clip: padding-box;
+}
+
+/* ── Shell ──────────────────────────────────────────────────────────────── */
+
+main {
+  padding: 20px 24px 32px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+/* Two stacked rows: who this is, then where you can go.
+
+   They were one row, and everything in it — the product name, the status pill,
+   four navigation tabs, the endpoint — carried the same visual weight, so the
+   tabs read as more masthead rather than as the control they are.
+
+   Still a single `header` element. `main.view-logs > header` is a direct-child
+   selector and `Logs.layout.test.ts` pins that chain; two sibling headers would
+   quietly undo the Logs pane's flex layout. */
+header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+}
+
+h1 {
+  font-size: var(--font-lg);
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: 0.2px;
+}
+
+/* Section headings: a quiet label over the content, not a title competing with
+   it. */
+h2 {
+  font-size: var(--font-xl);
+  font-weight: 600;
+  margin: 0 0 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+}
+
+h3 {
+  font-size: var(--font-md);
+  font-weight: 600;
+  margin: 0 0 var(--s2);
+  color: var(--text);
+}
+
+.endpoint {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--font-md);
+  font-family: var(--mono);
+}
+
+/* View switching. Tabs rather than a sidebar, because that is the shell Quantum
+   Codex ships and the family resemblance is the point of the slice.
+
+   A track around them, on the sunken surface: it makes the four a single
+   control with a boundary, instead of four buttons floating in the header. The
+   track is what says "this is the navigation" without a label saying it. */
+.views {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: var(--s1);
+  padding: 3px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.view-tab {
+  padding: var(--s1) var(--s3);
+  font-size: var(--font-base);
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  height: auto;
+}
+
+/* The selected tab is marked the way every other "one of N is active" control
+   in this app marks one — accent tint over an accent line, as `.variant` does.
+   Tabs used to say it with a panel fill and a neutral border, so the same
+   meaning had two vocabularies depending on which screen you were looking at. */
+.view-tab[aria-selected="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.view-tab .count {
+  margin-left: 6px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-sm);
+}
+
+/* A way off this page, not one of its tabs. Same control vocabulary as
+   `.view-tab` - sunken surface, muted label, accent on hover - but with no
+   selected state and pushed to the far edge, so it never reads as a view.
+   `a` carries no base rules in this sheet, hence the box and the reset here. */
+.shell-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: auto;
+  min-height: var(--control-h);
+  padding: var(--s1) var(--s3);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  color: var(--muted);
+  font-size: var(--font-base);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.shell-link:hover {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+/* The tab strip and the way out, on one line. */
+.view-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+/* ── Single-card pages ──────────────────────────────────────────────────── */
+
+/* The login screen and the server-not-answering notice are one card and nothing
+   else. They had no rules at all: `main.unreachable`, `.card` and `.muted` were
+   written by the components and matched by nothing, so both screens rendered as
+   unstyled text at the top of a 1100px page. */
+main.unreachable {
+  max-width: 460px;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s4);
+}
+
+main.unreachable > header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  margin-bottom: 0;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--s5);
+}
+
+.muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-md);
+  line-height: 1.6;
+}
+
+/* The form is a column so the label sits over its field and the button spans
+   the card: a password box is the only thing on this screen, and it should look
+   like the one thing to do. */
+.login-card form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin-top: var(--s4);
+}
+
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.login-card label {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+}
+
+.login-card h2 {
+  margin-bottom: var(--s2);
+}
+
+/* `?view=plugin`: the same card in an embedder's pane, which is a few hundred
+   pixels wide and has no page around it. The 460px cap above would leave the
+   card wider than the pane, so the constraint is dropped rather than reduced —
+   the pane's own width is the measurement, and this page cannot know it. */
+main.unreachable.login-embedded {
+  max-width: none;
+  padding: var(--s3);
+}
+
+.login-card-compact {
+  padding: var(--s4);
+}
+
+/* ── Surfaces ───────────────────────────────────────────────────────────── */
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  margin-bottom: var(--s4);
+}
+
+/* A panel whose content is fieldsets: sunken, like the tab strip and like an
+   input, so the groups sitting on it are the thing you look at. */
+.panel.panel-inset {
+  background: var(--panel);
+}
+
+.grid {
+  display: grid;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+  /* By measurement rather than by breakpoint, so it holds at window sizes
+     nobody screenshotted. The 1fr maximum stops a lone card on the last row
+     from stretching the full width. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+
+.grid > .panel {
+  margin-bottom: 0;
+}
+
+@media (min-width: 1000px) {
+  .grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 660px) and (max-width: 999px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 22px 0 var(--s4);
+}
+
+/* A continuous surface divided into sections, rather than several cards.
+   The dashboard's three groups are one thing read top to bottom — server, what
+   it is doing, what it is using — and three equal-height cards side by side made
+   them look like three independent readings, with the shortest padded out to
+   match the tallest. A rule between sections carries the same separation without
+   the false symmetry. */
+.section {
+  border-top: 1px solid var(--line);
+  padding: var(--s4) 0;
+}
+
+.section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.section:last-of-type {
+  padding-bottom: 0;
+}
+
+/* Readouts, laid out across rather than down: they are peers, and a column of
+   label/value pairs makes the last one look like a footnote. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+}
+
+.stat {
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 9px 11px;
+  min-width: 0;
+}
+
+.stat dt {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin: 0;
+}
+
+.stat dd {
+  margin: 3px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: left;
+  word-break: break-word;
+}
+
+.stat.wide {
+  grid-column: 1 / -1;
+}
+
+.stat.wide dd {
+  font-weight: 400;
+  font-family: var(--mono);
+  font-size: var(--font-sm);
+  color: var(--muted);
+  word-break: break-all;
+}
+
+/* ── Text ───────────────────────────────────────────────────────────────── */
+
+.prose {
+  color: var(--text);
+  line-height: 1.6;
+  margin: 0 0 var(--s4);
+}
+
+/* An explanation, not an error: the muted register is what says so. */
+.note {
+  margin: var(--s2) 0 0;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+
+.note:first-child {
+  margin-top: 0;
+}
+
+.caution {
+  margin: var(--s1) 0 0;
+  color: var(--warn);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+
+.empty {
+  color: var(--muted);
+  margin: 0;
+}
+
+.path {
+  display: block;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--font-sm);
+  word-break: break-all;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+
+/* ── Stat lists ─────────────────────────────────────────────────────────── */
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 14px;
+  margin: 0;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+dd.wrap {
+  text-align: left;
+  grid-column: 1 / -1;
+  font-size: var(--font-sm);
+  color: var(--muted);
+  word-break: break-all;
+  font-family: var(--mono);
+}
+
+/* ── Pills ──────────────────────────────────────────────────────────────── */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  background: rgba(154, 161, 173, 0.14);
+  color: var(--muted);
+}
+
+.pill-ok,
+.pill-live {
+  background: var(--live-tint);
+  color: var(--live);
+}
+
+.pill-warn {
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+
+.pill-bad,
+.pill-down {
+  background: var(--down-tint);
+  color: var(--down);
+}
+
+.pill-accent {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+/* A pill carrying a *fact* rather than a state: "1440x800", "28 steps", a model
+   name. The states above shout on purpose — uppercase, letterspaced, tinted with
+   the colour of the condition they report — and a run's settings are not a
+   condition, so a row of them in that voice reads as four warnings.
+
+   A modifier on `.pill` rather than a third badge class: the shape, the inline
+   flex and the pill radius are the same, and only the voice differs. Darker than
+   the base tint, which is what makes a chip read as a chip against the panel it
+   sits on instead of as tinted text. Tabular figures because these sit in
+   columns of numbers that change under a poll. */
+.pill-fact {
+  background: var(--sunken);
+  color: var(--muted);
+  border: 1px solid var(--line-soft);
+  font-weight: 500;
+  font-size: var(--font-sm);
+  text-transform: none;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Controls ───────────────────────────────────────────────────────────── */
+
+/* `a.button` alongside `button`: the dashboard links out to the OpenAPI schema,
+   which is a document rather than an action, so it is an anchor — and an anchor
+   takes none of an element selector's styling. Written as one rule so a control
+   that navigates cannot drift away from a control that acts. */
+button,
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-h);
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 14px;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+button:hover:not(:disabled),
+a.button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.primary {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+button.danger {
+  border-color: rgba(248, 113, 113, 0.5);
+  color: var(--down);
+}
+
+button.small {
+  min-height: var(--control-h-sm);
+  padding: 3px 10px;
+  font-size: var(--font-sm);
+}
+
+button.link {
+  min-height: 0;
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--accent);
+  font-size: var(--font-sm);
+}
+
+/* Focus must stay visible: this is a keyboard-navigable control panel, and the
+   ring is the only thing telling a keyboard user where they are. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input,
+select,
+textarea {
+  min-height: var(--control-h);
+  background: var(--sunken);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px 10px;
+  font: inherit;
+  font-size: var(--font-md);
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"] {
+  font-family: var(--mono);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+input:disabled,
+select:disabled {
+  opacity: 0.5;
+}
+
+input[type="checkbox"] {
+  min-height: 0;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: var(--s5);
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 13px top 52%, right 8px top 52%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.row.spread {
+  justify-content: space-between;
+}
+
+.actions {
+  display: flex;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ── Notices ────────────────────────────────────────────────────────────── */
+
+.notice {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  color: var(--muted);
+}
+
+.notice-error {
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
+}
+
+.notice-ok {
+  border-color: rgba(74, 222, 128, 0.4);
+  color: var(--live);
+}
+
+.notice-warn {
+  border-color: rgba(250, 204, 21, 0.4);
+  color: var(--warn);
+}
+
+.notice strong {
+  color: inherit;
+}
+
+/* An action's outcome, rendered where the action lives rather than in the
+   shell's banner. The two channels are visually distinct on purpose: the banner
+   means "the app is having trouble", this means "the thing you clicked". */
+.action-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  font-size: var(--font-md);
+  line-height: 1.45;
+  max-width: 100%;
+}
+
+.action-note.ok {
+  border-color: rgba(74, 222, 128, 0.4);
+  color: var(--live);
+}
+
+.action-note.error {
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
+}
+
+.action-note .dismiss {
+  min-height: 0;
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  color: inherit;
+  opacity: 0.7;
+  font-size: var(--font-base);
+  line-height: 1;
+}
+
+.action-note .dismiss:hover {
+  opacity: 1;
+  color: inherit;
+}
+
+/* ── Progress ───────────────────────────────────────────────────────────── */
+
+.bar {
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+
+/* No total to measure against: the stripe moves, and claims nothing about how
+   far along it is. A bar with an invented denominator is worse than no bar. */
+.bar-indeterminate {
+  background: linear-gradient(90deg, var(--line) 0 40%, var(--accent) 50%, var(--line) 60% 100%);
+  background-size: 250% 100%;
+  animation: sweep 1.4s linear infinite;
+}
+
+@keyframes sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-indeterminate {
+    animation: none;
+    background: var(--line);
+  }
+}
+
+/* ── Library rows: models, variants, inventory ──────────────────────────── */
+
+.library {
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+}
+
+.library-row {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+
+.library-row:first-child {
+  border-top: none;
+}
+
+.library-row.off {
+  opacity: 0.62;
+}
+
+.library-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.library-head strong {
+  font-size: var(--font-base);
+}
+
+.library-spec {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-path {
+  display: block;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--font-sm);
+  word-break: break-all;
+}
+
+.library-detail {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--font-md);
+}
+
+.library-actions {
+  display: flex;
+  gap: var(--s2);
+  margin-top: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* The saved, already-quantized copies of one model. Source, saved variants and
+   the active representation are three different facts, so the active one is
+   marked rather than merely selected. */
+.variants {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.variants .label {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.variant[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+/* ── Model rows ─────────────────────────────────────────────────────────── */
+
+/* Each model is a bounded surface of its own rather than a band in one long
+   card. Ten models separated only by hairlines read as a wall: the eye has
+   nothing to land on, and a row's own actions look like they might belong to the
+   row above. A surface per model gives every one a beginning and an end. */
+.models {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.model {
+  background: var(--fieldset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+}
+
+/* Off is a state, not a disabled control: the row stays fully legible and
+   operable, because turning it back on is done from here. */
+.model.off .model-name {
+  color: var(--muted);
+}
+
+/* One band per question, and the name has a band to itself.
+
+   The name used to share a baseline with every pill the row could produce —
+   availability, size, default, gated, imported, fixed precision, restart
+   required — so the thing you scan for was the shortest item in a line of
+   seven. Nothing sits beside it now but the switch that turns it on, which is
+   the one control that acts on the model as a whole. */
+.model-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.model-name {
+  margin: 0;
+  font-size: var(--font-xl);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* State, under the name rather than around it. */
+.model-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: var(--s2);
+}
+
+.model-badges:empty {
+  display: none;
+}
+
+/* Which representation generation will use, carried out of the dialog because
+   it is the one thing in there that changes what this model *does*. */
+.model-summary {
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+
+/* ── Catalogue groups ───────────────────────────────────────────────────── */
+
+/* Gated and open built-ins are not interleaved, and not stacked either: whether
+   a repository needs granted access decides whether Install can work at all, so
+   it decides which of two tabs the row is read in. */
+.catalogue-group {
+  margin-top: var(--s4);
+}
+
+/* The shell's own tablist, brought inside a panel: `inline-flex` so the strip is
+   as wide as its two tabs rather than the panel, and pushed off the note above
+   it. Everything else — sunken track, accent-tinted selection, `.count` — is
+   inherited from `.views`/`.view-tab`, because there is one kind of tab here. */
+.catalogue-tabs {
+  margin-top: var(--s3);
+}
+
+.catalogue-heading {
+  margin: 0 0 var(--s1);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+}
+
+.catalogue-group .models {
+  margin-top: 10px;
+}
+
+/* One release — Anima's two checkpoints, Stable Diffusion 3.5's three — inside
+   the fieldset the settings form already groups by. `.settings-group` carries
+   the whole look (sunken fill, border, legend on the rim); this only says what
+   differs here, which is the rhythm between boxes and that the list inside no
+   longer needs its own top gap. */
+.catalogue-family {
+  margin-top: var(--s3);
+}
+
+.catalogue-family .models {
+  margin-top: 0;
+}
+
+/* Pushed right, so the switches line up down the list whatever each name
+   happens to measure — and `flex: 0 0 auto` is what makes a long name shrink
+   instead of pushing the switch off a narrow window. */
+.model-enable {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: 0 0 auto;
+}
+
+.model-enable .label {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.model-meta {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  display: flex;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.model-meta code {
+  font-family: var(--mono);
+  word-break: break-all;
+}
+
+.model-meta .sep {
+  opacity: 0.5;
+}
+
+/* Wrapped rather than scrolled: a horizontal scrollbar inside a row is a thing
+   nobody finds. Every item here is a button of the same size, so the row needs
+   no separators to group them — what used to need them, the bit-depth selector
+   and its Pre-quantize button, is behind a dialog. */
+.model-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+/* ── Switch ─────────────────────────────────────────────────────────────── */
+
+/* A real switch: `role="switch"` with `aria-checked`, so its state is in the
+   accessibility tree rather than only in the pixels. It replaces an ON/OFF pill
+   that looked interactive and was not. */
+.switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 34px;
+  min-height: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.switch[aria-checked="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent-line);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(14px);
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch::after {
+    transition: none;
+  }
+}
+
+/* A boolean that is a sentence, given the width a sentence needs.
+
+   In the four-column settings grid, "Expose the edits endpoint" wrapped into
+   three short lines beside a 14px checkbox, which reads as a paragraph that
+   happens to have a box next to it rather than as the name of a control. Its
+   own full-width row keeps the label on one line at any normal window and puts
+   the switch where every other switch in the app is: hard right. */
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  width: 100%;
+  min-height: var(--control-h);
+}
+
+.switch-row-label {
+  min-width: 0;
+  font-size: var(--font-md);
+}
+
+/* ── Modal ──────────────────────────────────────────────────────────────── */
+
+/* Where a model's technical controls went. The row states what a model is; a
+   dialog is where you change how it is loaded, so a two-hour conversion cannot
+   be started by a control that looked like part of the catalogue. */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--s5) var(--s4);
+  background: var(--scrim);
+  /* Translucent *and* blurred, which is the pair that makes it a scrim rather
+     than a curtain: the studio underneath stays visible as the place the dialog
+     came from, and blurred enough that no word of it can be read as part of the
+     dialog. It matters most for the image viewer, which is a picture opened over
+     the picture it came from — hence one rule here rather than a second
+     translucent surface for `.pg-viewer` alone. */
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  overflow-y: auto;
+}
+
+/* The scrim fades, the surface rises. The mockups' own values and the mockups'
+   own reason: the magnify overlay is a picture opened over the picture it came
+   from, and appearing instantly reads as a page navigation rather than as
+   something opening on top of what is still there. One rule for every dialog
+   rather than one for the viewer — a second motion vocabulary for the same
+   gesture is what this sheet spends its comments avoiding.
+
+   Both animate `opacity` and `transform` only: nothing here reflows, so a
+   dialog opening over a feed of decoded images costs no layout. */
+@keyframes modal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes modal-rise {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(12px);
+  }
+}
+
+.modal-backdrop {
+  animation: modal-fade 0.2s ease;
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(660px, 100%);
+  max-height: calc(100vh - 2 * var(--s5));
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: modal-rise 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal {
+    animation: none;
+  }
+}
+
+.modal-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+
+.modal-title {
+  margin: 0;
+  font-size: var(--font-base);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.modal-subtitle {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--font-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal-close {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.modal-body {
+  padding: var(--s1) var(--s3) var(--s3);
+  overflow-y: auto;
+}
+
+/* The two concepts inside the quantization dialog are the sections themselves,
+   so the first one does not need a gap above it to say it has begun. */
+.modal-body > .settings-group:first-child {
+  margin-top: var(--s3);
+}
+
+/* The Rust-owned conversion, mirrored where it was started. */
+.job-inline {
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.job-inline .note {
+  margin: 6px 0 8px;
+}
+
+/* ── Settings form ──────────────────────────────────────────────────────── */
+
+/* The fieldset keeps the panel colour and now says so, because the surface
+   behind it no longer supplies it: a bordered box on the same colour as its
+   background read as a hairline, not as a group. */
+.settings-group {
+  background: var(--fieldset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: var(--s4) 0 0;
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.settings-group legend {
+  padding: 0 6px;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+}
+
+.setting {
+  margin-bottom: var(--s4);
+}
+
+.setting:last-child {
+  margin-bottom: 0;
+}
+
+.setting-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: 5px;
+  font-weight: 500;
+}
+
+.setting-unit {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.setting input,
+.setting select {
+  width: 100%;
+  min-width: 0;
+}
+
+.setting-row {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.setting-row input,
+.setting-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The same rule `.section` and `.model` use between things that belong together
+   but are not the same thing. Inside a fieldset, so the group survives. */
+.setting-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: var(--s4) 0;
+}
+
+.setting-help {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+}
+
+.setting-error {
+  margin: 5px 0 0;
+  color: var(--down);
+  font-size: var(--font-sm);
+}
+
+/* As many columns as fit, one where none do. The 260px floor is measured rather
+   than chosen: below it the default window packs four numeric fields across, and
+   a single field's help text then leaves the row visibly ragged. */
+.setting-pair {
+  display: grid;
+  gap: var(--s3) var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-md);
+  color: var(--text);
+}
+
+/* ── Tables ─────────────────────────────────────────────────────────────── */
+
+.table-scroll {
+  overflow-x: auto;
+  margin-top: var(--s3);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-md);
+}
+
+th {
+  text-align: left;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  padding: 0 10px 6px 0;
+  white-space: nowrap;
+}
+
+td {
+  padding: 7px 10px 7px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+td:last-child,
+th:last-child {
+  padding-right: 0;
+}
+
+/* ── Setup ──────────────────────────────────────────────────────────────── */
+
+/* Shown alone, so it gets room to explain. */
+main.setup {
+  max-width: 720px;
+  padding-top: 60px;
+}
+
+main.setup .panel {
+  padding: 22px 24px;
+}
+
+/* Larger than a section label, and otherwise the same treatment: Quantum Codex's
+   setup screen keeps the uppercase-muted heading rather than promoting it to a
+   title, and the two gates should be recognisably the same screen. */
+main.setup h2 {
+  font-size: var(--font-base);
+  margin-bottom: var(--s3);
+}
+
+.setup-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0 0 18px;
+  font-size: var(--font-md);
+}
+
+.setup-log {
+  margin-top: var(--s3);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: var(--font-sm) / 1.6 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+  color: var(--muted);
+}
+
+/* ── Logs ───────────────────────────────────────────────────────────────── */
+
+/* The log fills what is left of the window rather than a fixed card, and
+   scrolls inside itself.
+
+   `height: 100vh` is the anchor and has to be a *definite* height: `min-height`
+   looks equivalent and is not, because the console's flex-basis is `auto`, so
+   its base size is the whole log, `main` grows past the window to fit it, and
+   the page scrolls while the pane sits at content height. A definite height
+   gives the flex chain something to distribute.
+
+   `min-height: 0` is what lets a flex child shrink below its content.
+
+   Nothing here may cap the console's height: a `max-height` on it silently
+   out-ranks `flex-grow` and returns the pane to a fixed box, which is the
+   regression `Logs.layout.test.ts` exists to catch. */
+main.view-logs {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+main.view-logs > header,
+main.view-logs > .notice {
+  flex: 0 0 auto;
+}
+
+.panel.logs {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-bottom: 0;
+}
+
+.log-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.log-toolbar .spacer {
+  margin-left: auto;
+}
+
+.console {
+  flex: 1 1 auto;
+  min-height: 12rem;
+  overflow: auto;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s2) 10px;
+  font: var(--font-sm) / 1.6 var(--mono);
+}
+
+.line {
+  display: flex;
+  gap: 10px;
+  padding: 1px 0;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.line .ts {
+  color: var(--muted);
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.line.raw {
+  color: var(--muted);
+}
+
+.line.lv-WARNING {
+  color: var(--warn);
+}
+
+.line.lv-ERROR,
+.line.lv-CRITICAL {
+  color: var(--down);
+}
+
+.line.lv-DEBUG {
+  color: var(--muted);
+}
+
+/* Names the group of controls beside it — "Saved variants" before the variant
+   buttons — without competing with them for attention. */
+.group-label {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+/* ── Components ─────────────────────────────────────────────────────────── */
+
+/* One line per part of the model, each saying what it is and whether it has
+   been converted. A conversion can be done in stages, so "already converted" is
+   a state the interface has to be able to show rather than a thing it can
+   assume from the artifact existing. */
+.components {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* One reading order: box, name, note — then the status, hard right.
+
+   The identity was previously centred by a `flex: 1` label between a left-hand
+   checkbox and a right-hand pill, which pushed "Text encoder" into the middle of
+   the row and wrapped it over two lines with empty space on both sides. The
+   label still spans the row — it is the click target — but its contents start at
+   the left and the status is what the free space sits before. */
+.component {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 6px 10px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  flex-wrap: wrap;
+}
+
+.component-id {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--s2);
+  /* Deliberately wraps only when the row genuinely cannot hold it. */
+  flex-wrap: wrap;
+}
+
+.component-id input[type="checkbox"] {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.component-name {
+  white-space: nowrap;
+}
+
+.component-note {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  min-width: 0;
+}
+
+.component > .pill {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+/* ── Disk usage ─────────────────────────────────────────────────────────── */
+
+/* A disclosure rather than a tooltip: hover is not a way everyone can reach
+   information, and this is the only place the breakdown exists. */
+.size-pop {
+  position: relative;
+  display: inline-block;
+}
+
+.size-pop > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.size-pop > summary::-webkit-details-marker {
+  display: none;
+}
+
+.size-pop-hint {
+  opacity: 0.7;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.size-pop-body {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 260px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.size-breakdown {
+  display: block;
+  margin: 0;
+}
+
+.size-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: 3px 0;
+}
+
+.size-line dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--font-md);
+}
+
+.size-line dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.size-total {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.size-total dt {
+  color: var(--text);
+}
+
+
+/* ── Quantum Music Composer additions ─────────────────────────────────────── */
+
+/* Download size readout under a model's progress bar. */
+.download-meter {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-top: var(--s1);
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+
+.model-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+
+button.danger-solid {
+  background: var(--down);
+  border-color: var(--down);
+  color: #1a0b0b;
+}

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Music Composer</title>
+<link rel="stylesheet" href="/ui/composer.css">
+</head>
+<body>
+<form class="compose" id="form" autocomplete="off">
+  <h1>Quantum <span>Music</span> Composer</h1>
+  <div id="banner"></div>
+
+  <section class="section">
+    <h2 class="section-title">Song</h2>
+    <div class="field"><label for="prompt" id="prompt-label">Style prompt</label>
+      <textarea id="prompt" maxlength="512"></textarea><div class="help" id="prompt-help" hidden></div></div>
+    <div class="field" data-field="lyrics"><label for="lyrics">Lyrics</label>
+      <textarea id="lyrics" class="lyrics" maxlength="4096" placeholder="[Verse 1]&#10;…&#10;&#10;[Chorus]&#10;…"></textarea></div>
+    <div id="instrumental-slot" data-field="instrumental"></div>
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">Music</h2>
+    <div class="row3">
+      <div class="field" data-field="bpm"><label for="bpm">BPM</label><input id="bpm" type="number" min="30" max="300" placeholder="auto"></div>
+      <div class="field" data-field="key"><label for="key">Key</label><select id="key"><option value="">auto</option></select></div>
+      <div class="field" data-field="duration"><label for="duration">Length (s)</label><input id="duration" type="number" min="10" max="600" placeholder="auto"></div>
+    </div>
+    <div class="row">
+      <div class="field" data-field="language"><label for="language">Vocal language</label>
+        <select id="language">
+          <option value="unknown">auto</option><option value="en">English</option><option value="fr">Français</option>
+          <option value="es">Español</option><option value="de">Deutsch</option><option value="it">Italiano</option>
+          <option value="pt">Português</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="zh">中文</option>
+        </select></div>
+      <div class="field"><label for="seed">Seed</label>
+        <div class="seed"><input id="seed" type="number" min="0" placeholder="random"><button type="button" id="dice" title="Back to random">🎲</button></div></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">Engine</h2>
+    <div class="field"><label for="engine">Engine</label><select id="engine"></select></div>
+    <div id="model-slot"></div>
+    <details><summary>Advanced settings</summary><div id="params"></div></details>
+  </section>
+
+  <button class="primary" id="go" type="submit">Generate</button>
+</form>
+
+<main class="feed">
+  <header><h1>Tracks</h1><span class="hint" id="count"></span></header>
+  <div id="tracks"></div>
+</main>
+
+<script src="/ui/composer.js"></script>
+</body>
+</html>

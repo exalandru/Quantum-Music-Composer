@@ -1,0 +1,47 @@
+[project]
+name = "qmc"
+version = "0.1.0"
+description = "Quantum Music Composer: local music generation on Apple Silicon"
+license = "Apache-2.0"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "pydantic>=2.10",
+    # The first engine. ACE-Step is not on PyPI; the commit is pinned so a
+    # resolution can never move the model code under saved seeds.
+    "ace-step @ git+https://github.com/ace-step/ACE-Step-1.5.git@ca1e85fe9430179831e6bc6be790c332190a3866",
+]
+
+[project.scripts]
+qmc = "qmc.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "httpx>=0.28", "ruff>=0.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["qmc"]
+# The built dashboard is package data: a wheel installed by the menubar app gets a server that already has its own
+# interface. `artifacts` rather than a plain glob because the build output is gitignored, and hatchling excludes what
+# version control ignores.
+artifacts = ["qmc/_dashboard/**"]
+
+[tool.hatch.build.targets.sdist]
+artifacts = ["qmc/_dashboard/**"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
