@@ -62,6 +62,9 @@ cp "$ROOT/assets/icons/icon.icns" "$APP/Contents/Resources/icon.icns"
 SA3="$ROOT/build/native/sa3-generate"
 [ -x "$SA3" ] || { echo "build/native/sa3-generate is missing. Run 'make sa3' first."; exit 1; }
 cp "$SA3" "$APP/Contents/Resources/sa3-generate"
+MM="$ROOT/build/native/mm-synth"
+[ -x "$MM" ] || { echo "build/native/mm-synth is missing. Run 'make mm' first."; exit 1; }
+cp "$MM" "$APP/Contents/Resources/mm-synth"
 cp "$WHEEL" "$APP/Contents/Resources/"
 # Copied rather than linked so the bundle is self-contained on a machine that has
 # no uv of its own.

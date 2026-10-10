@@ -243,6 +243,9 @@ final class Supervisor {
         if let sa3 = Bootstrap.bundledSA3, FileManager.default.isExecutableFile(atPath: sa3.path) {
             environment["QMC_SA3"] = sa3.path
         }
+        if let mm = Bootstrap.bundledMM, FileManager.default.isExecutableFile(atPath: mm.path) {
+            environment["QMC_MM"] = mm.path
+        }
         // Inherited rather than reasserted, so a token or a cache root the user
         // exported keeps working.
         for key in ["LANG", "LC_ALL", "TMPDIR", "HF_HOME", "HF_TOKEN"] {

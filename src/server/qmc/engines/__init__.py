@@ -5,9 +5,10 @@ from __future__ import annotations
 from qmc.engines.acestep import AceStep
 from qmc.engines.base import Engine
 from qmc.engines.heartmula import HeartMuLa
+from qmc.engines.minimax import MiniMaxMusic
 from qmc.engines.stableaudio import StableAudio
 
-_ENGINES: dict[str, Engine] = {e.id: e for e in (AceStep(), HeartMuLa(), StableAudio())}
+_ENGINES: dict[str, Engine] = {e.id: e for e in (AceStep(), HeartMuLa(), StableAudio(), MiniMaxMusic())}
 
 
 def all_engines() -> list[Engine]:

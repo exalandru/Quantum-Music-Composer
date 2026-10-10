@@ -112,6 +112,17 @@ def build_runtime(runtime: Path, requirements: tuple[str, ...]) -> None:
     marker.write_text(json.dumps({"requirements": list(requirements)}))
 
 
+def native_binary(variable: str, name: str, make_target: str) -> Path:
+    """A native runtime: the app carries it, a checkout builds it (`make <target>`); the server is told where."""
+    path = os.environ.get(variable)
+    if not path or not os.access(path, os.X_OK):
+        raise RuntimeError(
+            f"The {name} runtime was not found. The app carries it; from a checkout, run `make {make_target}` "
+            "and start the server with `make dev-server`."
+        )
+    return Path(path)
+
+
 # ── Processes ───────────────────────────────────────────────────────────────
 
 

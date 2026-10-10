@@ -50,7 +50,7 @@ CSP = (
 
 class GenerateBody(BaseModel):
     engine: str = "acestep-1.5"
-    prompt: str = Field("", max_length=512)
+    prompt: str = ""
     lyrics: str = Field("", max_length=4096)
     instrumental: bool = False
     bpm: int | None = Field(None, ge=30, le=300)

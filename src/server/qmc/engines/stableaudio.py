@@ -315,13 +315,7 @@ class StableAudio:
 
 def native_binary() -> Path:
     """`sa3-generate`: the app carries it, a checkout builds it (`make sa3`); either way the server is told where."""
-    path = os.environ.get("QMC_SA3")
-    if not path or not os.access(path, os.X_OK):
-        raise RuntimeError(
-            "The Stable Audio Medium runtime (sa3-generate) was not found. The app carries it; from a checkout, "
-            "run `make sa3` and start the server with `make dev-server`."
-        )
-    return Path(path)
+    return isolated.native_binary("QMC_SA3", "Stable Audio Medium (sa3-generate)", "sa3")
 
 
 def _to_flac(wav: Path) -> Path:

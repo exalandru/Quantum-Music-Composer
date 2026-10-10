@@ -2,7 +2,7 @@
 
 Local music generation on Apple Silicon, in the spirit of Quantum Diffusion Server: a prompt-and-browse **composer** page, a **dashboard**, and a **menubar app**, all over models that run on your Mac. No account, nothing leaves the machine.
 
-Engines: **ACE-Step 1.5** (turbo, SFT and Base diffusion models; 0.6B, 1.7B and 4B planners; MLX) and **HeartMuLa 3B** (PyTorch MPS; conditioned on comma-separated tags and lyrics, with no tempo, key or language control; it runs in a virtual environment of its own, one worker process per song, because heartlib's pins conflict with ACE-Step's). **Stable Audio 3** (instrumental, described in prose, up to 6 minutes: **Medium** runs natively through `sa3.cpp` with Metal, built by `make sa3` into one static executable that the app carries, with GGUF weights that need no account; **Small-Music** and its base run through PyTorch, and their weights are gated on Hugging Face, so the account must have accepted the licence on the model page). Engines that cannot share ACE-Step's dependencies run in their own environment (`engines/isolated.py`). Engines are plug-ins: one module in `src/server/qmc/engines/` plus one line in its `__init__.py`. Each declares its own parameters and models, and the pages render them.
+Engines: **ACE-Step 1.5** (turbo, SFT and Base diffusion models; 0.6B, 1.7B and 4B planners; MLX) and **HeartMuLa 3B** (PyTorch MPS; conditioned on comma-separated tags and lyrics, with no tempo, key or language control; it runs in a virtual environment of its own, one worker process per song, because heartlib's pins conflict with ACE-Step's). **Stable Audio 3** (instrumental, described in prose, up to 6 minutes: **Medium** runs natively through `sa3.cpp` with Metal, built by `make sa3` into one static executable that the app carries, with GGUF weights that need no account; **Small-Music** and its base run through PyTorch, and their weights are gated on Hugging Face, so the account must have accepted the licence on the model page). **MiniMax Music 3** (complete songs up to 6 minutes from a structured description and lyrics, 44.1 kHz; runs natively through `minimaxmusic.cpp` with Metal, built by `make mm` into one static executable that the app carries; Q8 GGUF weights, about 13 GB, no account; slow, about six times real time on an M3 Ultra, with the best quality we have measured). Engines that cannot share ACE-Step's dependencies run in their own environment (`engines/isolated.py`). Engines are plug-ins: one module in `src/server/qmc/engines/` plus one line in its `__init__.py`. Each declares its own parameters and models, and the pages render them.
 
 ## What it is
 
@@ -14,11 +14,11 @@ Engines: **ACE-Step 1.5** (turbo, SFT and Base diffusion models; 0.6B, 1.7B and 
 
 ```sh
 make install     # uv and npm dependencies; pulls ACE-Step at a pinned commit
-make sa3         # the native Stable Audio runtime (needs cmake); `make dev-server` hands it to the server
+make sa3 mm      # the native Stable Audio and MiniMax runtimes (need cmake); `make dev-server` hands them to the server
 make dev-server  # http://127.0.0.1:8870
 make test        # server, dashboard and menubar suites
 make lint
-make build       # the wheel and dist/app/QMC.app (builds the Stable Audio runtime too)
+make build       # the wheel and dist/app/QMC.app (builds the native runtimes too)
 ```
 
 `make help` lists the rest.

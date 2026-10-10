@@ -5,11 +5,12 @@ MENUBAR_DIR := $(ROOT)/src/menubar
 DIST_DIR := $(ROOT)/dist
 # The native Stable Audio runtime: built by `make sa3`, carried by the app, and handed to a dev server here.
 SA3 := $(ROOT)/build/native/sa3-generate
+MM := $(ROOT)/build/native/mm-synth
 
 export UV_PROJECT_ENVIRONMENT := $(ROOT)/.venv
 
 .PHONY: help install install-server install-dashboard dev-server dev-dashboard \
-	test test-server test-dashboard test-app lint build build-server build-dashboard build-app build-dmg dmg-background dmg-preview sa3 app-icon clean
+	test test-server test-dashboard test-app lint build build-server build-dashboard build-app build-dmg dmg-background dmg-preview sa3 mm app-icon clean
 
 help:
 	@printf '%s\n' \
@@ -24,6 +25,7 @@ help:
 		'make build-app        Build QMC.app: wheel, uv and the Stable Audio runtime included' \
 		'make build-dmg        Package QMC.app into dist/app/QMC-<version>.dmg' \
 		'make dmg-background   Re-render the disk image background (rarely needed)' \
+		'make mm               Build the native MiniMax Music 3 runtime (needs cmake)' \
 		'make sa3              Build the native Stable Audio runtime (needs cmake)' \
 		'make app-icon         Repack icon.icns from assets/icons/png (rare)' \
 		'make clean            Remove dist/ and build artifacts'
@@ -37,7 +39,7 @@ install-dashboard:
 	npm --prefix "$(DASHBOARD_DIR)" install
 
 dev-server:
-	QMC_SA3="$(SA3)" uv run --project "$(SERVER_DIR)" qmc serve
+	QMC_SA3="$(SA3)" QMC_MM="$(MM)" uv run --project "$(SERVER_DIR)" qmc serve
 
 # Vite serves the page and proxies the API to a server you start separately (`make dev-server` in another terminal).
 # Same-origin in development as in production, which is what the control plane requires.
@@ -78,8 +80,12 @@ build-server: build-dashboard
 sa3:
 	"$(ROOT)/scripts/build-sa3.sh"
 
-# The app bundles the wheel and the Stable Audio runtime, so neither can be missing when it is built.
-build-app: build-server sa3
+# MiniMax Music 3 likewise: ggml with Metal, one static executable.
+mm:
+	"$(ROOT)/scripts/build-mm.sh"
+
+# The app bundles the wheel and the native runtimes, so none can be missing when it is built.
+build-app: build-server sa3 mm
 	"$(ROOT)/scripts/bundle-menubar.sh"
 
 build-dmg: build-app

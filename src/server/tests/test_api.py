@@ -75,6 +75,12 @@ def test_seed_defaults_to_a_recorded_random_value(client):
     assert isinstance(a["request"]["seed"], int) and a["request"]["seed"] != b["request"]["seed"]
 
 
+def test_a_long_structured_prompt_is_accepted_whole(client):
+    long = "Global Metadata\n" + "Arrangement: layered analog synths, gated drums. " * 400  # ~19 000 characters
+    tid = client.post("/api/generations", json=body(prompt=long)).json()["id"]
+    assert wait(client, tid)["status"] == "done" and Fake.seen.prompt == long.strip()
+
+
 def test_validation(client):
     assert client.post("/api/generations", json=body(prompt="")).status_code == 422
     assert client.post("/api/generations", json=body(bpm=5)).status_code == 422

@@ -110,6 +110,15 @@ function lyricsBlock(t) {
   return `<details class="lyrics-view"><summary>Lyrics${note}</summary><pre>${esc(text)}</pre></details>`;
 }
 
+// A structured caption runs to thousands of characters: past a few lines it folds, and the card stays a card.
+function promptBlock(text) {
+  const t = (text || "").trim();
+  if (!t) return `<div class="prompt"><i>lyrics only</i></div>`;
+  if (t.length <= 240) return `<div class="prompt">${esc(t)}</div>`;
+  const head = t.replace(/\s+/g, " ").slice(0, 160);
+  return `<details class="prompt long"><summary>${esc(head)}…</summary><pre>${esc(t)}</pre></details>`;
+}
+
 function render(tracks) {
   $("count").textContent = tracks.length ? `${tracks.length} track${tracks.length > 1 ? "s" : ""}` : "";
   if (!tracks.length) { $("tracks").innerHTML = `<div class="empty">Nothing yet. Describe a song on the left.</div>`; return; }
@@ -130,7 +139,7 @@ function render(tracks) {
         ["lang", r.language !== "unknown" && r.language], [null, r.instrumental && "instrumental"],
       ].filter(([, v]) => v).map(([k, v]) => `<span class="tag">${k ? k + " " : ""}${esc(v)}</span>`).join("");
       node.innerHTML = `
-        <div class="top"><div class="prompt">${esc(r.prompt) || "<i>lyrics only</i>"}</div></div>
+        <div class="top">${promptBlock(r.prompt)}</div>
         <div class="tags">${tags}<span class="tag seed" title="Click to reuse this seed" data-seed="${r.seed}">seed ${r.seed}</span></div>
         ${t.status === "done" ? `<audio controls preload="metadata" src="/api/generations/${t.id}/audio"></audio>` :
           `<div class="status"><span class="dot"></span>${esc(t.progress)}</div>`}

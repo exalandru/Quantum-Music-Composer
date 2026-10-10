@@ -105,6 +105,11 @@ final class Bootstrap {
         Bundle.main.resourceURL?.appendingPathComponent("sa3-generate")
     }
 
+    /// `mm-synth`: the native MiniMax Music 3 runtime, handed to the server the same way (`QMC_MM`).
+    nonisolated static var bundledMM: URL? {
+        Bundle.main.resourceURL?.appendingPathComponent("mm-synth")
+    }
+
     /// The version the bundle would install, read from the wheel's filename.
     ///
     /// `qmc-2.0.0-py3-none-any.whl` — the filename is the wheel's own identity,
