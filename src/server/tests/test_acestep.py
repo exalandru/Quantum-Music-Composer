@@ -29,7 +29,7 @@ def test_there_is_no_planner_to_choose_and_the_defaults_are_acesteps_own(engine)
     assert "lm" not in params
     assert params["model"].default == acestep.DEFAULT_MODEL == "sft"
     assert (params["shift"].default, params["shift"].by_model) == (3.0, {})
-    assert params["steps"].by_model == {"turbo": 8, "sft": 50, "base": 50}
+    assert params["steps"].by_model == {"turbo": 8, "sft": 32, "base": 50}
 
 
 def test_core_is_what_the_app_fetches_at_install_and_cannot_be_removed(engine):
@@ -65,3 +65,12 @@ def test_wav_is_the_default_output_for_every_engine():
     for engine in engines.all_engines():
         fmt = next(p for p in engine.params if p.key == "format")
         assert fmt.default == "wav" and fmt.choices[0] == "wav", engine.id
+
+
+def test_the_form_and_the_engine_agree_on_each_models_defaults():
+    """The page shows `by_model`; a request that leaves a number out gets the engine's. Two lists, one truth."""
+    params = {p.key: p for p in acestep.AceStep().params}
+    for model in acestep.DIT_MODELS:
+        assert params["steps"].by_model[model] == acestep.DEFAULTS_STEPS[model]
+        if model != "turbo":
+            assert params["guidance"].by_model[model] == acestep.DEFAULTS_GUIDANCE[model]

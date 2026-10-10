@@ -19,6 +19,10 @@ from qmc.engines.isolated import GB, Component, tree_size
 
 #: The XL (4B) diffusion models only: the 2B ones and the smaller planners are not offered. The short ids are what a
 #: track records and what the page's Model control holds.
+#: What each model sounds best at. SFT was chosen by ear on one seed (32 steps, guidance 4 against 50 and 7, which adds
+#: broadband noise above the model's 16 kHz cutoff); Base keeps ACE-Step's own numbers until it is measured too.
+DEFAULTS_STEPS = {"turbo": 8, "sft": 32, "base": 50}
+DEFAULTS_GUIDANCE = {"turbo": 1.0, "sft": 4.0, "base": 7.0}
 DIT_MODELS = {"turbo": "acestep-v15-xl-turbo", "sft": "acestep-v15-xl-sft", "base": "acestep-v15-xl-base"}
 PLANNER = "acestep-5Hz-lm-4B"
 #: Where the vae and the text encoder live: the repository ACE-Step ships its bundle in, which also holds the 2B turbo
@@ -38,7 +42,7 @@ COMPONENTS = (
                "The 4B model distilled to 8 steps: the fastest, with no guidance.",
                ("acestep-v15-xl-turbo",), int(19.95 * GB)),
     Component("sft", "XL SFT diffusion model", "diffusion",
-               "Fine-tuned for quality: 50 steps with guidance. The best sound.",
+               "Fine-tuned for quality: 32 steps with guidance 4. The best sound.",
                ("acestep-v15-xl-sft",), int(19.95 * GB)),
     Component("base", "XL Base diffusion model", "diffusion",
                "The undistilled model: the most controllable, and the slowest.",
@@ -58,12 +62,14 @@ class AceStep:
         ParamSpec("model", "Model", "choice", DEFAULT_MODEL, choices=tuple(DIT_MODELS),
                   help="All three are the XL (4B) model. The first use of one downloads about 20 GB.",
                   labels={"turbo": "XL Turbo", "sft": "XL SFT", "base": "XL Base"},
-                  descriptions={"turbo": "8 steps: the fastest", "sft": "50 steps: the best sound",
+                  descriptions={"turbo": "8 steps: the fastest", "sft": "32 steps: the best sound",
                                 "base": "50 steps: the most controllable"}),
-        ParamSpec("steps", "Diffusion steps", "int", 50, "Turbo is distilled for 8; SFT and Base want 30–60.",
-                  1, 100, 1, by_model={"turbo": 8, "sft": 50, "base": 50}),
-        ParamSpec("guidance", "Guidance (CFG)", "float", 7.0, "How strictly the prompt is followed. Turbo has none.",
-                  1, 15, 0.5, only_models=("sft", "base")),
+        ParamSpec("steps", "Diffusion steps", "int", 32, "Turbo is distilled for 8; SFT and Base want 30–60. "
+                  "More is not better: at 50 the guidance adds up and SFT starts to distort.",
+                  1, 100, 1, by_model={"turbo": 8, "sft": 32, "base": 50}),
+        ParamSpec("guidance", "Guidance (CFG)", "float", 4.0, "How strictly the prompt is followed. Turbo has none. "
+                  "Above 5 SFT picks up artefacts; below 3 it gets plain.",
+                  1, 15, 0.5, only_models=("sft", "base"), by_model={"sft": 4.0, "base": 7.0}),
         ParamSpec("adg", "Adaptive dual guidance", "bool", False, "Only the Base model supports it.",
                   only_models=("base",)),
         ParamSpec("shift", "Timestep shift", "float", 3.0, "ACE-Step's own default for every model. Higher favours "
@@ -231,9 +237,9 @@ class AceStep:
                 keyscale=request.key,
                 timesignature=request.time_signature,
                 duration=request.duration if request.duration else -1.0,
-                inference_steps=int(p.get("steps", 8 if turbo else 50)),
+                inference_steps=int(p.get("steps", 8 if turbo else DEFAULTS_STEPS[model])),
                 shift=float(p.get("shift", 3.0)),
-                guidance_scale=1.0 if turbo else float(p.get("guidance", 7.0)),  # turbo is distilled: no CFG
+                guidance_scale=1.0 if turbo else float(p.get("guidance", DEFAULTS_GUIDANCE[model])),  # turbo: no CFG
                 use_adg=model == "base" and bool(p.get("adg", False)),
                 seed=request.seed,
                 thinking=bool(p.get("thinking", True)),
