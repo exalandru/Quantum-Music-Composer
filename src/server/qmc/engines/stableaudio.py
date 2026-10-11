@@ -70,7 +70,7 @@ COMPONENTS = (
               "The Python environment Stable Audio 3 runs in (PyTorch). Required.",
               ("runtime",), int(0.6 * GB), False),
     Component("medium", "Stable Audio 3 Medium", "generator",
-              "The largest open Stable Audio: the best quality, up to six minutes, in about fifteen seconds for one. "
+              "The largest open Stable Audio: up to six minutes, in about fifteen seconds for one. "
               "Runs natively (sa3.cpp, Metal). No account needed.",
               ("medium",), int(6.9 * GB)),
     Component("small-music", "Stable Audio 3 Small-Music", "generator",
@@ -115,11 +115,11 @@ class StableAudio:
         ParamSpec("model", "Model", "choice", "medium", choices=MODELS,
                   help="The first use downloads the model.",
                   labels={"medium": "Medium", "small-music": "Small Music", "small-music-base": "Small Music (base)"},
-                  descriptions={"medium": "the best quality, up to 6 minutes",
+                  descriptions={"medium": "the largest, up to 6 minutes",
                                 "small-music": "2 minutes, smaller and faster",
                                 "small-music-base": "Small before post-training, with guidance"}),
         ParamSpec("steps", "Diffusion steps", "int", 8,
-                  "Post-trained models are distilled for 8, more rarely helps. Base: around 50.", 1, 100, 1,
+                  "Post-trained models are distilled for 8 steps; the base model uses more.", 1, 100, 1,
                   by_model={"medium": 8, "small-music": 8, "small-music-base": 50}),
         ParamSpec("cfg_scale", "Guidance (CFG)", "float", 7.0, "How strictly the prompt is followed.", 1, 15, 0.5,
                   only_models=("small-music-base",)),

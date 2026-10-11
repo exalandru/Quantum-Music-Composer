@@ -42,10 +42,10 @@ COMPONENTS = (
                "The 4B model distilled to 8 steps: the fastest, with no guidance.",
                ("acestep-v15-xl-turbo",), int(19.95 * GB)),
     Component("sft", "XL SFT diffusion model", "diffusion",
-               "Fine-tuned for quality: 32 steps with guidance 4. The best sound.",
+               "The supervised fine-tune of the base model: 32 steps with guidance 4.",
                ("acestep-v15-xl-sft",), int(19.95 * GB)),
     Component("base", "XL Base diffusion model", "diffusion",
-               "The undistilled model: the most controllable, and the slowest.",
+               "The undistilled model: 50 steps with guidance.",
                ("acestep-v15-xl-base",), int(19.95 * GB)),
 )
 BY_ID = {c.id: c for c in COMPONENTS}
@@ -62,21 +62,22 @@ class AceStep:
         ParamSpec("model", "Model", "choice", DEFAULT_MODEL, choices=tuple(DIT_MODELS),
                   help="All three are the XL (4B) model. The first use of one downloads about 20 GB.",
                   labels={"turbo": "XL Turbo", "sft": "XL SFT", "base": "XL Base"},
-                  descriptions={"turbo": "8 steps: the fastest", "sft": "32 steps: the best sound",
-                                "base": "50 steps: the most controllable"}),
-        ParamSpec("steps", "Diffusion steps", "int", 32, "Turbo is distilled for 8; SFT and Base want 30–60. "
-                  "More is not better: at 50 the guidance adds up and SFT starts to distort.",
+                  descriptions={"turbo": "8 steps: the fastest", "sft": "32 steps, with guidance",
+                                "base": "50 steps, with guidance"}),
+        ParamSpec("steps", "Diffusion steps", "int", 32,
+                  "Number of denoising steps. Turbo is distilled for 8; SFT and Base use more.",
                   1, 100, 1, by_model={"turbo": 8, "sft": 32, "base": 50}),
-        ParamSpec("guidance", "Guidance (CFG)", "float", 4.0, "How strictly the prompt is followed. Turbo has none. "
-                  "Above 5 SFT picks up artefacts; below 3 it gets plain.",
+        ParamSpec("guidance", "Guidance (CFG)", "float", 4.0,
+                  "Classifier-free guidance scale: how strictly the prompt is followed. Turbo has none.",
                   1, 15, 0.5, only_models=("sft", "base"), by_model={"sft": 4.0, "base": 7.0}),
         ParamSpec("adg", "Adaptive dual guidance", "bool", False, "Only the Base model supports it.",
                   only_models=("base",)),
-        ParamSpec("shift", "Timestep shift", "float", 3.0, "ACE-Step's own default for every model. Higher favours "
-                  "structure over fine detail.", 1, 5, 0.1),
+        ParamSpec("shift", "Timestep shift", "float", 3.0,
+                  "Timestep shift of the sampling schedule. 3.0 is ACE-Step's own default.", 1, 5, 0.1),
         ParamSpec("thinking", "Plan with the language model", "bool", True,
-                  "The LM drafts the song's structure first. Slower, usually better."),
-        ParamSpec("lm_temperature", "LM temperature", "float", 0.85, "Variety of the plan.", 0, 2, 0.05),
+                  "The language model drafts the song's structure and metadata before the diffusion model runs."),
+        ParamSpec("lm_temperature", "LM temperature", "float", 0.85,
+                  "Sampling temperature of the language model.", 0, 2, 0.05),
         ParamSpec("format", "Output format", "choice", "wav", choices=("wav", "flac", "mp3")),
     )
 

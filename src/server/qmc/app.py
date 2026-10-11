@@ -317,6 +317,10 @@ def create_app(
     # ── Pages ──────────────────────────────────────────────────────────────
     app.mount("/ui", StaticFiles(directory=UI), name="ui")
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> FileResponse:
+        return FileResponse(UI / "icon.png", media_type="image/png")
+
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
         return FileResponse(UI / "index.html")

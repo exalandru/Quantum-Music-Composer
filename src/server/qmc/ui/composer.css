@@ -277,4 +277,13 @@ button.primary #go-label { display: block; max-width: 100%; overflow: hidden; te
 .dialog p { color: var(--muted); font-size: 13px; margin: 0; }
 .dialog .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .dialog .btns .primary { width: auto; padding: 0 18px; }
+.adv-open { width: 100%; display: flex; align-items: center; gap: 10px; min-height: var(--control-h); background: var(--sunken); color: var(--muted); font-size: 13px; }
+.adv-open:hover { color: var(--text); }
+.dialog.adv { width: 720px; max-height: calc(100vh - 60px); overflow-y: auto; color-scheme: dark; }
+.adv-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.adv-head h2 { margin: 0; }
+.adv-head .x { width: 32px; min-height: 32px; padding: 0; font-size: 20px; line-height: 1; background: none; border-color: transparent; color: var(--muted); }
+.adv-head .x:hover { color: var(--text); }
+.adv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 24px; align-items: start; }
+@media (max-width: 720px) { .adv-grid { grid-template-columns: 1fr; } }
 .dialog .dialog-error { color: var(--down); font-size: 12px; margin-top: 8px; }

@@ -196,6 +196,28 @@ function openDialog(html, wire) {
 $("scrim").addEventListener("click", (e) => { if (e.target === $("scrim")) closeDialog(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("scrim").hidden) closeDialog(); });
 
+// Advanced settings: the engine's own controls live in a modal. They stay in the DOM while it is closed, so
+// collectParams reads them the same either way; nothing is applied or cancelled, the values are read on Generate.
+const advOpen = () => { $("adv-scrim").hidden = false; $("adv-close").focus(); };
+const advClose = () => { $("adv-scrim").hidden = true; $("adv-open").focus(); };
+$("adv-open").addEventListener("click", advOpen);
+$("adv-close").addEventListener("click", advClose);
+$("adv-scrim").addEventListener("click", (e) => { if (e.target === $("adv-scrim")) advClose(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("adv-scrim").hidden) advClose(); });
+
+function trackDeleteDialog(id, title, done) {
+  openDialog(`<h2>Delete this track?</h2><p>${esc(title)} and its audio will be deleted. This cannot be undone.</p>
+    <div class="dialog-error" id="dialog-error" hidden></div>
+    <div class="btns"><button type="button" id="dialog-no">Cancel</button><button type="button" class="danger" id="dialog-yes">Delete track</button></div>`, () => {
+    $("dialog-no").focus();
+    $("dialog-no").onclick = () => closeDialog();
+    $("dialog-yes").onclick = async () => {
+      try { await api("/generations/" + id, { method: "DELETE" }); closeDialog(); done(); }
+      catch (err) { $("dialog-error").textContent = err.message; $("dialog-error").hidden = false; }
+    };
+  });
+}
+
 function nameDialog(title, value, save) {
   openDialog(`<h2>${esc(title)}</h2><input id="dialog-name" maxlength="80" placeholder="Project name" value="${esc(value)}" aria-label="Project name">
     <div class="dialog-error" id="dialog-error" hidden></div>
@@ -622,9 +644,10 @@ $("tracks").addEventListener("click", async (e) => {
     localStorage.setItem("qmc-pick", JSON.stringify([engine.id, currentModel()]));
   }
   if (del) {
-    if (player.id === del.dataset.del) closePlayer();
-    await api("/generations/" + del.dataset.del, { method: "DELETE" });
-    refresh();
+    const id = del.dataset.del;
+    const track = trackById.get(id);
+    const title = track ? `“${titleOf(track.request.prompt)}”` : "This track";
+    trackDeleteDialog(id, title, () => { if (player.id === id) closePlayer(); refresh(); });
   }
 });
 

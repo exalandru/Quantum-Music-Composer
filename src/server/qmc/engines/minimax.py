@@ -54,8 +54,8 @@ _PLANNED = re.compile(r"^\[AR\] Song \d+: (\d+) frames")
 
 COMPONENTS = (
     Component("minimax-music-3", "MiniMax Music 3", "generator",
-              "Complete songs up to six minutes, from a structured description and lyrics. The best quality we have "
-              "measured, and slow: about six times real time. Q8 weights. No account needed.",
+              "Complete songs up to six minutes, from a structured description and lyrics. About six times real "
+              "time on this machine. Q8 weights. No account needed.",
               ("models",), int(12.83 * GB)),
 )
 BY_ID = {c.id: c for c in COMPONENTS}
@@ -101,14 +101,15 @@ class MiniMaxMusic:
     params = (
         ParamSpec("model", "Model", "choice", "music-3", choices=("music-3",),
                   labels={"music-3": "Music 3 (Q8)"},
-                  descriptions={"music-3": "the best quality we have measured, and the slowest"}),
-        ParamSpec("steps", "Diffusion steps", "int", 30, "Per eight-second window. Fewer is faster and rougher.",
+                  descriptions={"music-3": "complete songs up to six minutes"}),
+        ParamSpec("steps", "Diffusion steps", "int", 30, "Diffusion steps per eight-second window.",
                   4, 60, 1),
         ParamSpec("lm_cfg", "Planner guidance", "float", 1.5, "How strictly the planner follows the description.",
                   1, 4, 0.1),
         ParamSpec("dit_cfg", "Synthesis guidance", "float", 1.7, "How strictly the sound follows the description.",
                   1, 4, 0.1),
-        ParamSpec("lm_top_k", "Planner top-k", "int", 50, "Sampling pool of the planner: lower is safer.", 1, 200, 1),
+        ParamSpec("lm_top_k", "Planner top-k", "int", 50,
+                  "Number of most likely tokens the planner samples from.", 1, 200, 1),
         ParamSpec("format", "Output format", "choice", "wav", choices=("wav", "flac")),
     )
 
