@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -37,7 +37,6 @@ from qmc.store import Store
 
 logger = logging.getLogger(f"{SERVER_LOGGER}.app")
 
-UI = Path(__file__).parent / "ui"
 #: Built dashboard assets, put here by `make build-dashboard` and shipped inside the wheel.
 DASHBOARD_DIR = Path(__file__).resolve().parent / "_dashboard"
 KEYS = [f"{n} {m}" for n in ("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
@@ -113,6 +112,15 @@ def install_security_headers(app: FastAPI) -> None:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         return response
+
+
+def _built(name: str, media_type: str) -> Response:
+    """A file of the web build, or a 503 naming the fix: the composer is a page of the same build as the dashboard."""
+    path = DASHBOARD_DIR / name
+    if path.is_file():
+        return FileResponse(path, media_type=media_type)
+    message = "The web interface was not built into this installation. Run `make build-dashboard` and reinstall."
+    return JSONResponse({"error": {"message": message, "code": "dashboard_not_built"}}, status_code=503)
 
 
 def mount_dashboard(app: FastAPI) -> None:
@@ -315,15 +323,14 @@ def create_app(
     app.include_router(api)
 
     # ── Pages ──────────────────────────────────────────────────────────────
-    app.mount("/ui", StaticFiles(directory=UI), name="ui")
-
+    # The composer is the dashboard build's second page: one build, one set of assets, served under /dashboard.
     @app.get("/favicon.ico", include_in_schema=False)
-    def favicon() -> FileResponse:
-        return FileResponse(UI / "icon.png", media_type="image/png")
+    def favicon() -> Response:
+        return _built("icon.png", "image/png")
 
     @app.get("/", include_in_schema=False)
-    def index() -> FileResponse:
-        return FileResponse(UI / "index.html")
+    def index() -> Response:
+        return _built("composer.html", "text/html")
 
     mount_dashboard(app)
     install_security_headers(app)

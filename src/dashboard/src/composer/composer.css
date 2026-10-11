@@ -8,11 +8,11 @@
   --shadow: 0 12px 40px rgba(0,0,0,.35);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+html, body, #root { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  display: grid; grid-template-columns: auto minmax(380px, 460px) 1fr; gap: 0;
 }
+.app { display: grid; grid-template-columns: auto minmax(380px, 460px) 1fr; gap: 0; height: 100%; }
 h1 { font-size: 15px; font-weight: 600; letter-spacing: .02em; margin: 0; }
 
 label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; letter-spacing: .03em; text-transform: uppercase; }
@@ -142,9 +142,8 @@ button.link:hover { color: var(--text); }
 @keyframes eq { 0%, 100% { height: 3px; } 50% { height: 14px; } }
 
 /* The one player, fixed at the bottom. */
-body.has-player .feed { padding-bottom: 130px; }
+.app.has-player .feed { padding-bottom: 130px; }
 #player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: color-mix(in srgb, var(--raised) 88%, transparent); backdrop-filter: blur(18px); border-top: 1px solid var(--line); box-shadow: 0 -12px 40px rgba(0,0,0,.45); }
-#player[hidden] { display: none; }
 #player .in { max-width: 1280px; margin: 0 auto; padding: 14px 28px; display: grid; grid-template-columns: 250px auto 1fr auto auto; align-items: center; gap: 22px; }
 #player .now { display: flex; align-items: center; gap: 12px; min-width: 0; }
 #player .mini { width: 48px; height: 48px; border-radius: 9px; flex: none; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
@@ -153,10 +152,13 @@ body.has-player .feed { padding-bottom: 130px; }
 #player .t small { display: block; color: var(--faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #player .pbtn { width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: var(--accent); color: #06121f; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent); }
 #player .pbtn svg { width: 18px; height: 18px; fill: currentColor; }
-#wave { position: relative; height: 52px; cursor: pointer; display: flex; align-items: center; gap: 1px; touch-action: none; outline: none; }
+#wave { position: relative; height: 52px; cursor: pointer; touch-action: none; outline: none; }
+/* Two identical rows of bars: the grey one, and the accent one over it, clipped to how far the track has played. */
+#wave .bars { position: absolute; inset: 0; display: flex; align-items: center; gap: 1px; }
 #wave .bar { flex: 1; min-width: 1px; border-radius: 2px; background: #3a4658; }
-#wave .bar.done { background: var(--accent); }
-#wave:hover .bar:not(.done) { background: #4a586d; }
+#wave:hover .bars:not(.fill) .bar { background: #4a586d; }
+#wave .bars.fill { clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0); pointer-events: none; }
+#wave .bars.fill .bar { background: var(--accent); }
 #wave:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 4px; border-radius: 6px; }
 #wave .hover { position: absolute; top: -26px; transform: translateX(-50%); font-size: 11px; background: var(--panel); border: 1px solid var(--line); padding: 2px 7px; border-radius: 6px; display: none; font-variant-numeric: tabular-nums; pointer-events: none; }
 #wave:hover .hover { display: block; }

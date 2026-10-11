@@ -24,5 +24,13 @@ export default defineConfig({
     sourcemap: true,
     outDir: fileURLToPath(new URL("../server/qmc/_dashboard", import.meta.url)),
     emptyOutDir: true,
+    // Two pages share this build: the dashboard (index.html, at /dashboard/) and the composer (composer.html, which the
+    // server also serves at `/`). Each imports its own stylesheet, so neither inherits the other's global rules.
+    rollupOptions: {
+      input: {
+        dashboard: fileURLToPath(new URL("index.html", import.meta.url)),
+        composer: fileURLToPath(new URL("composer.html", import.meta.url)),
+      },
+    },
   },
 });

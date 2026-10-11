@@ -98,3 +98,27 @@ def test_delete(client):
 def test_engine_catalog_exposes_params(client):
     ace = next(e for e in client.get("/api/engines").json() if e["id"] == "acestep-1.5")
     assert {p["key"] for p in ace["params"]} >= {"steps", "shift", "thinking"}
+
+
+def test_the_composer_and_its_icon_are_pages_of_the_web_build(client, monkeypatch, tmp_path):
+    import qmc.app
+
+    built = tmp_path / "built"
+    built.mkdir()
+    (built / "composer.html").write_text("<!doctype html><title>composer</title>")
+    (built / "icon.png").write_bytes(b"\x89PNG")
+    monkeypatch.setattr(qmc.app, "DASHBOARD_DIR", built)
+    page = client.get("/")
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html") and "composer" in page.text
+    icon = client.get("/favicon.ico")
+    assert icon.status_code == 200 and icon.headers["content-type"] == "image/png"
+
+
+def test_a_missing_web_build_is_a_503_that_names_the_fix(client, monkeypatch, tmp_path):
+    import qmc.app
+
+    monkeypatch.setattr(qmc.app, "DASHBOARD_DIR", tmp_path / "nothing")
+    for path in ("/", "/favicon.ico"):
+        reply = client.get(path)
+        assert reply.status_code == 503
+        assert reply.json()["error"]["code"] == "dashboard_not_built"
