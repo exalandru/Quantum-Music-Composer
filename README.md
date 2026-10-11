@@ -37,4 +37,4 @@ Data (configuration, tracks, weights) lives in `~/Library/Application Support/co
 
 - ACE-Step's MLX guidance step differs from its PyTorch reference (SFT/Base sound metallic). `engines/acestep_patches.py` fixes it; `tests/test_apg_parity.py` fails the day upstream does.
 - Cancelling takes effect at the next diffusion step.
-- The app installs from a wheel depending on ACE-Step by git commit: first install needs network and `git`. The ~10 GB of core weights (VAE, text encoder, 4B planner) download afterwards and can be skipped; each XL diffusion model (about 20 GB) downloads when first chosen.
+- The app installs from a wheel depending on ACE-Step by git commit: first install needs network and `git`. The installer then downloads only the prompt enhancer (about 2.3 GB, skippable). ACE-Step's core weights (about 10 GB: VAE, text encoder, 4B planner) and each XL diffusion model (about 20 GB) download when first chosen.

@@ -4,8 +4,8 @@ import SwiftUI
 /// The setup window: what the installer is doing, while it does it.
 ///
 /// It exists because an install is 3–4 minutes of complete silence — measured at
-/// 3m21s for the packages alone on an empty cache, plus about 10 GB of
-/// models after it — during which the only thing on screen was a menu the user
+/// 3m21s for the packages alone on an empty cache, plus about 2.3 GB of
+/// prompt enhancer after it — during which the only thing on screen was a menu the user
 /// had to open to read. That is indistinguishable from a hung app, which is what
 /// people reported it as.
 ///
@@ -211,7 +211,7 @@ struct SetupView: View {
         case .preparing: return "Preparing"
         case .python: return "Python runtime"
         case .packages: return "Server packages"
-        case .models: return "ACE-Step models"
+        case .models: return "Prompt enhancer"
         }
     }
 

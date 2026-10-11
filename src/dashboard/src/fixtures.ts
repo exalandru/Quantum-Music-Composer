@@ -1,7 +1,7 @@
 import type { DownloadJob, EngineModels, GenerationStatus, Health, ModelInfo, Overview } from "./types";
 
 export const overview: Overview = {
-  version: "0.2.0",
+  version: "0.3.0",
   configPath: "/data/server-config.json",
   dataDir: "/data",
   modelsDir: "/data/engines",
@@ -13,7 +13,7 @@ export const overview: Overview = {
 
 export const health: Health = {
   status: "ok",
-  version: "0.2.0",
+  version: "0.3.0",
   loaded: null,
   idleUnloadS: 900,
   memory: { activeGb: 0, peakGb: 0, cacheGb: 0 },

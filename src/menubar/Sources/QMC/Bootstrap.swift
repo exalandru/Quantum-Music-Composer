@@ -277,8 +277,9 @@ final class Bootstrap {
             try JSONSerialization.data(withJSONObject: record).write(to: paths.installRecord)
 
             // The install is complete at this point, and stays complete whatever happens next. The model weights are
-            // fetched *after* the record is written, deliberately: the server is fully functional without them (the
-            // first song downloads them), so an interrupted 10 GB transfer must not leave the install looking broken.
+            // fetched *after* the record is written, deliberately: the server is fully functional without them
+            // (the enhancer is optional, and the music models download when first chosen), so an interrupted transfer
+            // must not leave the install looking broken.
             await fetchModels()
 
             state = .ready(version: version)
@@ -296,8 +297,8 @@ final class Bootstrap {
     /// * during the install — a **cancel**. Nothing is installed, the record is
     ///   absent, and the next launch offers to install again.
     /// * during the model fetch — a **skip**. The server is already installed
-    ///   and fully functional; the models download on first use instead, and
-    ///   `modelsNote` says so.
+    ///   and fully functional; the prompt enhancer can be downloaded later
+    ///   from the dashboard, and `modelsNote` says so.
     ///
     /// `Process.terminate()`, never `kill(-pid, …)`, and the distinction is a
     /// safety property rather than a preference. A pid is only meaningful while
@@ -384,18 +385,20 @@ final class Bootstrap {
             }
             return "Resolving packages…"
         case .models:
-            return "Downloading the ACE-Step models (about 10 GB)…"
+            return "Downloading the prompt enhancer (about 2.3 GB)…"
         }
     }
 
-    /// Pull the ACE-Step weights, best effort.
+    /// Pull the prompt enhancer's weights, best effort.
     ///
-    /// Python and the packages install themselves; this had to as well. Leaving it to the first song meant ten
-    /// gigabytes downloading behind a button press, with no way to know it was coming.
+    /// Python and the packages install themselves; so does the enhancer, because unlike the music models it is not
+    /// downloaded on first use: the Enhance button refuses until the weights are there. The music engines (ACE-Step
+    /// included, about 10 GB for its core and 20 GB per diffusion model) are the user's choice and are never fetched
+    /// here.
     ///
     /// Three things here are load-bearing rather than incidental:
     ///
-    /// * **`qmc fetch acestep-1.5 core`, never a list of files.** Which files make up a model belongs to the server's
+    /// * **`qmc fetch prompt-enhancer qwen3-4b`, never a list of files.** Which files make up a model belongs to the server's
     ///   engine. Spelled out here, it would be engine data duplicated into a second language.
     /// * **`Supervisor.childEnvironmentMap`, not this file's minimal one.** `qmc fetch` finds its target directory
     ///   from `QMC_HOME`; without it the weights land somewhere the server never looks.
@@ -408,14 +411,14 @@ final class Bootstrap {
         do {
             let config = ServerConfig.read(at: paths.config)
             let result = try await run(
-                paths.qmc, ["fetch", "acestep-1.5", "core"],
+                paths.qmc, ["fetch", "prompt-enhancer", "qwen3-4b"],
                 environment: Supervisor.childEnvironmentMap(paths: paths, config: config),
                 onLine: { [weak self] line in self?.absorb(line) })
             if result.status != 0 {
-                modelsNote = "The models will download the first time you make a song."
+                modelsNote = "The prompt enhancer can be downloaded later from the dashboard's Models tab."
             }
         } catch {
-            modelsNote = "The models will download the first time you make a song."
+            modelsNote = "The prompt enhancer can be downloaded later from the dashboard's Models tab."
         }
         // A skip here is not a cancelled install: the record is already written and the server is ready. Clearing the
         // flag keeps the *next* thing that reads it (the failure branch of a subsequent run) honest.

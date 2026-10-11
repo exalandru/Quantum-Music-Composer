@@ -1014,7 +1014,7 @@ final class InstallLabelTests: XCTestCase {
         XCTAssertEqual(Bootstrap.label(for: progress), "Downloading torch — 1 of 1")
 
         progress.beginModels()
-        XCTAssertEqual(Bootstrap.label(for: progress), "Downloading the ACE-Step models (about 10 GB)…")
+        XCTAssertEqual(Bootstrap.label(for: progress), "Downloading the prompt enhancer (about 2.3 GB)…")
     }
 
     /// After `Prepared`, nothing is outstanding and the label must move on.
@@ -1125,9 +1125,9 @@ final class LabelMonotonicityTests: XCTestCase {
             if label == "Preparing…" { return 0 }
             if label.contains("Python runtime") { return 1 }
             if label == "Resolving packages…" { return 2 }
+            if label.contains("prompt enhancer") { return 5 }
             if label.hasPrefix("Downloading ") { return 3 }
             if label == "Installing the server…" { return 4 }
-            if label.contains("ACE-Step models") { return 5 }
             return -1
         }
 
@@ -1414,13 +1414,13 @@ final class ModelPhaseTests: XCTestCase {
         XCTAssertLessThan(InstallProgress.Phase.packages, InstallProgress.Phase.models)
         XCTAssertEqual(
             InstallProgress.Phase.allCases.map(SetupView.name(of:)),
-            ["Preparing", "Python runtime", "Server packages", "ACE-Step models"])
+            ["Preparing", "Python runtime", "Server packages", "Prompt enhancer"])
     }
 
     func testThePhaseIsNamedInPlainLanguage() {
         var progress = InstallProgress()
         progress.beginModels()
-        XCTAssertEqual(Bootstrap.label(for: progress), "Downloading the ACE-Step models (about 10 GB)…")
+        XCTAssertEqual(Bootstrap.label(for: progress), "Downloading the prompt enhancer (about 2.3 GB)…")
     }
 
     /// The model fetch offers no fraction: it reports no denominator, so the window draws an indeterminate bar rather

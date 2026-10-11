@@ -27,8 +27,9 @@ struct InstallProgress: Equatable {
         case python
         /// Resolving and downloading the wheels.
         case packages
-        /// `qmc fetch acestep-1.5 core`: the ACE-Step weights (about 10 GB). The only optional phase, and the one
-        /// carrying a *Skip* button: the server is complete without them and downloads them on first use.
+        /// `qmc fetch prompt-enhancer qwen3-4b`: the prompt enhancer's weights (about 2.3 GB). The only optional phase,
+        /// and the one carrying a *Skip* button: the server is complete without them and the dashboard can download
+        /// them later.
         case models
 
         static func < (lhs: Phase, rhs: Phase) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -119,7 +120,7 @@ struct InstallProgress: Equatable {
         // Past the packages phase, nothing in the output is a package.
         //
         // `qmc fetch` writes ordinary log text, and some of it starts with the
-        // same word uv uses ("Downloading acestep-v15-turbo …"). Parsed as an
+        // same word uv uses ("Downloading <repo file> …"). Parsed as an
         // announcement it would add one more "package" to a count that had already finished. Nothing on screen showed it, because these phases
         // publish no fraction, which is precisely why it needed catching here
         // rather than being left to be noticed later.
@@ -201,7 +202,7 @@ struct InstallProgress: Equatable {
     }
 
     /// Enter the model phase. Driven by the caller rather than by a line, because it is a different process:
-    /// `qmc fetch acestep-1.5 core`, started only after the install record is written.
+    /// `qmc fetch prompt-enhancer qwen3-4b`, started only after the install record is written.
     mutating func beginModels() {
         phase = max(phase, .models)
         currentPackage = nil
