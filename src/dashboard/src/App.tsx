@@ -124,7 +124,7 @@ export function App() {
           <h1>Quantum Music Composer</h1>
           <span className="pill pill-live">Running</span>
           <code className="endpoint">
-            {state.server.host}:{state.server.port}
+            {state.effectiveHost}:{state.server.port}
           </code>
         </div>
         <div className="view-row">

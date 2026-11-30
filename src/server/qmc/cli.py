@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 
+from qmc import access
 from qmc import settings as settings_module
 from qmc.logs import SERVER_LOGGER
 
@@ -58,11 +59,16 @@ def serve() -> int:
     app = create_app(
         settings, local_token=local_token, request_restart=request_restart, log_buffer=log_buffer, downloads=downloads
     )
+    host = access.effective_host(settings)
+    for issue in access.issues(settings):
+        logger.warning("%s", issue.message)
+    if host != settings.server.host:
+        logger.warning("Listening on %s only, not on %s: see above.", host, settings.server.host)
     server = uvicorn.Server(
-        uvicorn.Config(app, host=settings.server.host, port=settings.server.port, log_level="warning", access_log=False,
+        uvicorn.Config(app, host=host, port=settings.server.port, log_level="warning", access_log=False,
                        timeout_graceful_shutdown=5)
     )
-    logger.info("Quantum Music Composer listening on http://%s:%d", settings.server.host, settings.server.port)
+    logger.info("Quantum Music Composer listening on http://%s:%d", host, settings.server.port)
     server.run()
     downloads.stop()
     # A token file that outlives its server is a credential for a process that no longer exists. Not before a re-exec:

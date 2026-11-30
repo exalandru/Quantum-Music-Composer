@@ -162,3 +162,51 @@ describe("the projects", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ title: "Jazz" }));
   });
 });
+
+describe("the composer's password", () => {
+  it("asks for it before loading anything, and loads nothing meanwhile", async () => {
+    const calls = serve({ ...base, "GET /api/composer/session": { body: { required: true, authenticated: false } } });
+    render(<App />);
+    expect(await screen.findByLabelText("Composer password")).toBeTruthy();
+    expect(calls.map((c) => c.path)).toEqual(["/api/composer/session"]);
+  });
+
+  it("sends the password it was given, and says when it is wrong", async () => {
+    const calls = serve({
+      ...base,
+      "GET /api/composer/session": { body: { required: true, authenticated: false } },
+      "POST /api/composer/session": { status: 401, body: { error: { message: "Incorrect password.", code: "invalid_password" } } },
+    });
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText("Composer password"), "nope{Enter}");
+    expect(await screen.findByText("Incorrect password.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ password: "nope" });
+  });
+
+  it("opens straight onto the composer when it is not asked for", async () => {
+    serve({ ...base, "GET /api/composer/session": { body: { required: false, authenticated: true } } });
+    render(<App />);
+    expect(await screen.findByText("melancholic indie folk")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lock the composer" })).toBeNull();
+  });
+
+  it("offers to lock it again once it is protected", async () => {
+    serve({ ...base, "GET /api/composer/session": { body: { required: true, authenticated: true } } });
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Lock the composer" })).toBeTruthy();
+  });
+
+  it("falls back to the lock screen when the server refuses a request later", async () => {
+    serve({
+      ...base,
+      "GET /api/composer/session": { body: { required: false, authenticated: true } },
+      "DELETE /api/generations/t1": { status: 401, body: { error: { message: "locked", code: "composer_login_required" } } },
+    });
+    render(<App />);
+    const card = (await screen.findByText("melancholic indie folk")).closest(".track") as HTMLElement;
+    await userEvent.click(within(card).getByRole("button", { name: "Delete" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete track" }));
+    expect(await screen.findByLabelText("Composer password")).toBeTruthy();
+  });
+});
+

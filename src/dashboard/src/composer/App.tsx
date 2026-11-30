@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api, messageOf, send } from "./api";
+import { api, LOCKED_EVENT, messageOf, send } from "./api";
 import { Compose } from "./Compose";
 import { ConfirmDialog, NameDialog } from "./Dialogs";
 import { Feed } from "./Feed";
+import { LockScreen } from "./LockScreen";
 import {
   collectParams, EMPTY_DRAFT, modelParamOf, modelsOf, NO_FILTERS, numberOrNull, paramsFor, plural, titleOf, uses,
 } from "./lib";
@@ -34,7 +35,7 @@ function modelFor(engine: Engine, asked: string | null): string | null {
   return asked && p.choices.includes(asked) ? asked : String(p.default);
 }
 
-export function App() {
+function Studio({ lockable }: { lockable: boolean }) {
   const [engines, setEngines] = useState<Engine[]>([]);
   const [keys, setKeys] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -220,6 +221,7 @@ export function App() {
         onNew={() => setDialog({ kind: "new" })}
         onRename={(p) => setDialog({ kind: "rename", project: p })}
         onDelete={(p) => setDialog({ kind: "delete-project", project: p })}
+        onLock={lockable ? () => { void api("/composer/session", { method: "DELETE" }).finally(() => window.location.reload()); } : undefined}
       />
 
       {engine ? (
@@ -284,4 +286,25 @@ export function App() {
       )}
     </div>
   );
+}
+
+type Gate = "checking" | "open" | "locked";
+
+/** Asks the server whether the composer wants its password before it loads anything. */
+export function App() {
+  const [gate, setGate] = useState<Gate>("checking");
+  const [lockable, setLockable] = useState(false);
+
+  useEffect(() => {
+    void api<{ required: boolean; authenticated: boolean }>("/composer/session")
+      .then((s) => { setLockable(s.required); setGate(s.authenticated ? "open" : "locked"); })
+      // A server that does not answer this is not asking for anything: the rest of the page says what is wrong.
+      .catch(() => setGate("open"));
+    const onLocked = () => setGate("locked");
+    window.addEventListener(LOCKED_EVENT, onLocked);
+    return () => window.removeEventListener(LOCKED_EVENT, onLocked);
+  }, []);
+
+  if (gate === "checking") return null;
+  return gate === "locked" ? <LockScreen /> : <Studio lockable={lockable} />;
 }

@@ -8,6 +8,11 @@ export const overview: Overview = {
   tracksDir: "/data/tracks",
   restartRequired: false,
   adminPasswordSet: false,
+  composerPasswordSet: false,
+  effectiveHost: "127.0.0.1",
+  exposed: false,
+  addresses: [],
+  issues: [],
   server: { host: "127.0.0.1", port: 8870 },
 };
 

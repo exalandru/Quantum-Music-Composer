@@ -1,13 +1,15 @@
-import { IconChevron, IconEdit, IconGear, IconPlus, IconTrash } from "./Icons";
+import { IconChevron, IconEdit, IconGear, IconLock, IconPlus, IconTrash } from "./Icons";
 import { ago, markOf, plural } from "./lib";
 import type { Project, ServerStatus } from "./types";
 
 export function Rail({
-  projects, activeId, collapsed, status, onToggle, onSelect, onNew, onRename, onDelete,
+  projects, activeId, collapsed, status, onToggle, onSelect, onNew, onRename, onDelete, onLock,
 }: {
   projects: Project[]; activeId: string | null; collapsed: boolean; status: ServerStatus | null;
   onToggle: () => void; onSelect: (id: string) => void; onNew: () => void;
   onRename: (p: Project) => void; onDelete: (p: Project) => void;
+  /** Present when the composer has a password to sign out of. */
+  onLock?: () => void;
 }) {
   const busy = status?.state === "running";
   const pill = !status ? "Offline" : busy ? `Generating${status.queued ? ` +${status.queued}` : ""}` : "Idle";
@@ -45,6 +47,9 @@ export function Rail({
       </div>
       <div className="rail-foot">
         <span className={`pill${busy ? " busy" : ""}`} title={pillTitle}><i /><span className="foot-text">{pill}</span></span>
+        {onLock && (
+          <button type="button" className="rail-lock" title="Lock the composer" aria-label="Lock the composer" onClick={onLock}><IconLock /></button>
+        )}
         <a href="/dashboard/" title="Dashboard" target="_blank" rel="noreferrer"><IconGear /><span className="foot-text">Dashboard</span></a>
       </div>
     </aside>

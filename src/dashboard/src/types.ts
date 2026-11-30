@@ -6,7 +6,15 @@ export type Overview = {
   tracksDir: string;
   restartRequired: boolean;
   adminPasswordSet: boolean;
+  composerPasswordSet: boolean;
   server: { host: string; port: number };
+  /** Where it really listens: not `server.host` while the passwords that exposure needs are missing. */
+  effectiveHost: string;
+  exposed: boolean;
+  /** This machine's addresses on a network, when it listens on one. */
+  addresses: string[];
+  /** What is wrong with the configuration, for the screen that repairs it. */
+  issues: { code: string; field: string; message: string }[];
 };
 
 export type Memory = { activeGb?: number; peakGb?: number; cacheGb?: number };
@@ -70,8 +78,19 @@ export type DownloadJob = {
   error?: string | null;
 };
 
+/** When a password is asked for: only once the server is reachable from a network, or on this machine too. */
+export type AuthScope = "network" | "always";
+
 export type ConfigDocument = {
-  server?: { port?: number; log_level?: string; idle_unload_s?: number; host?: string };
+  server?: {
+    port?: number;
+    log_level?: string;
+    idle_unload_s?: number;
+    host?: string;
+    api_key?: string | null;
+    admin_auth_scope?: AuthScope;
+    composer_auth_scope?: AuthScope;
+  };
   storage?: { models_dir?: string; tracks_dir?: string };
   [key: string]: unknown;
 };

@@ -24,6 +24,8 @@ from qmc.settings import config_path
 logger = logging.getLogger(f"{SERVER_LOGGER}.session")
 
 COOKIE = "qmc_admin"
+#: The composer's own, in its own store: signing out of one does not sign out of the other.
+COMPOSER_COOKIE = "qmc_composer"
 LOCAL_TOKEN_HEADER = "X-QMC-Admin-Token"
 
 ABSOLUTE_LIFETIME_S = 12 * 3600

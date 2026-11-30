@@ -1,3 +1,6 @@
+/** Sent when the server says the composer wants its password: the page shows the lock screen. */
+export const LOCKED_EVENT = "qmc:locked";
+
 /** The composer's one channel: HTTP to the server that served the page, under `/api`. */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch("/api" + path, {
@@ -6,7 +9,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: "same-origin",
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: { message?: string }; detail?: string };
+    const body = (await response.json().catch(() => ({}))) as { error?: { message?: string; code?: string }; detail?: string };
+    if (response.status === 401 && body.error?.code === "composer_login_required") window.dispatchEvent(new Event(LOCKED_EVENT));
     throw new Error(body.error?.message || body.detail || response.statusText);
   }
   return (response.status === 204 ? null : await response.json()) as T;

@@ -128,6 +128,11 @@ class Credential:
 #: logs and the restart button.
 ADMIN = Credential("admin-credential.json", "admin")
 
+#: The composer page's, deliberately not the admin's: an admin session opens the composer (it is the stronger of the
+#: two), but this one opens nothing else, so it can be handed to someone who may make songs and not reconfigure the
+#: server.
+COMPOSER = Credential("composer-credential.json", "composer")
+
 
 def _derive(password: str, salt: bytes, *, n: int, r: int, p: int) -> bytes:
     return hashlib.scrypt(

@@ -33,6 +33,16 @@ src/menubar/     Swift menubar app (SwiftPM)
 
 Data (configuration, tracks, weights) lives in `~/Library/Application Support/com.exalandru.qmc` (override with `QMC_HOME`). The server listens on `127.0.0.1:8870` only.
 
+## Network access
+
+Off by default: the server listens on `127.0.0.1`. In the dashboard's Configuration, **Reachable from the local network** makes it listen on `0.0.0.0`, and is offered only once an **admin password** and a **composer password** exist (the server also refuses to start exposed without them, and says so in its log: it stays on loopback instead).
+
+- **Admin password**: the dashboard and its control plane. Asked for whenever one is set; "Always" makes one mandatory even on this machine.
+- **Composer password**: the composer page. "Only from the network" leaves it open for whoever sits at the machine; "Always" asks here too. It opens the composer and nothing else.
+- **API key**: for other applications, `Authorization: Bearer <key>` on `/api`. It never opens the control plane.
+- The menubar app and the CLI use a token file, so a forgotten password does not lock you out.
+- The connection is plain HTTP: use it on a network you trust. Host names the server does not know (a DNS alias, a proxy) go in `server.allowed_hosts`.
+
 ## Things worth knowing
 
 - ACE-Step's MLX guidance step differs from its PyTorch reference (SFT/Base sound metallic). `engines/acestep_patches.py` fixes it; `tests/test_apg_parity.py` fails the day upstream does.

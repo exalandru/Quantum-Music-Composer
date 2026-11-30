@@ -10,9 +10,11 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 DEFAULT_PORT = 8870
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+AuthScope = Literal["network", "always"]
 CONFIG_NAME = "server-config.json"
 BUNDLE_ID = "com.exalandru.qmc"
 
@@ -32,13 +34,44 @@ def config_path() -> Path:
 class ServerSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    #: Loopback only, deliberately: the composer page has no login of its own, so listening beyond this machine would
-    #: publish it. The dashboard has a password; the composer would need a second gate before this becomes a setting.
-    host: Literal["127.0.0.1"] = "127.0.0.1"
+    #: Where the server listens. `127.0.0.1` is this machine only; `0.0.0.0` is every interface, which is what
+    #: "reachable from the local network" means. The server only honours a non-loopback host once the credentials
+    #: that make it safe exist (`access.issues`); until then it listens on loopback and says why.
+    host: str = "127.0.0.1"
     port: int = Field(DEFAULT_PORT, ge=1024, le=65535)
+    #: Lets another application call `/api` with `Authorization: Bearer <key>`. It opens the composer's API and
+    #: nothing else: not the control plane, which has its own password. Empty means there is none.
+    api_key: str | None = None
+    #: When each password is asked for, decided per plane. `network`: only once the server is reachable beyond this
+    #: machine, so whoever sits at it is not asked. `always`: this machine included, and the password becomes
+    #: mandatory (a scope with no password behind it is a gate that is off, so the server says so and stays open on
+    #: loopback rather than lock its owner out).
+    admin_auth_scope: AuthScope = "network"
+    composer_auth_scope: AuthScope = "network"
+    #: `Host` headers this server answers to, beyond loopback and its own addresses. Empty derives them; a non-empty
+    #: list is an allowlist, not an addition: the way to permit a name no derivation can guess (a DNS alias, a proxy).
+    allowed_hosts: list[str] = Field(default_factory=list)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     #: Seconds of idleness after which the loaded models are released. 0 keeps them for as long as the server lives.
     idle_unload_s: int = Field(900, ge=0, le=86400)
+
+    @field_validator("host")
+    @classmethod
+    def _host(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("host must not be empty")
+        return value
+
+    @field_validator("api_key")
+    @classmethod
+    def _api_key(cls, value: str | None) -> str | None:
+        value = (value or "").strip()
+        return value or None
+
+    @property
+    def is_loopback(self) -> bool:
+        return self.host in LOOPBACK_HOSTS
 
 
 class StorageSettings(BaseModel):

@@ -29,8 +29,9 @@ struct JobStatus: Decodable {
 
 /// The tray's view of the server: a handful of reads and two commands.
 ///
-/// Reads need no credential on loopback, but `/admin/*` does once a password is set, so those carry the local token the
-/// server writes at every start. The token is re-read at most every few seconds and again after a refusal, because a
+/// Reads need no credential on a loopback-only server, but `/admin/*` does once a password is set, and `/api/*` does
+/// once the composer password applies (reachable from the network, or asked for here too), so both carry the local
+/// token the server writes at every start. The token is re-read at most every few seconds and again after a refusal, because a
 /// restart issues a new one.
 actor ServerClient {
     private var config: ServerConfig
@@ -65,7 +66,7 @@ actor ServerClient {
     private func request(_ path: String, method: String = "GET") -> URLRequest {
         var request = URLRequest(url: config.baseURL.appendingPathComponent(path))
         request.httpMethod = method
-        if path.hasPrefix("admin/"), let token = adminToken() {
+        if path.hasPrefix("admin/") || path.hasPrefix("api/"), let token = adminToken() {
             request.setValue(token, forHTTPHeaderField: "X-QMC-Admin-Token")
         }
         return request

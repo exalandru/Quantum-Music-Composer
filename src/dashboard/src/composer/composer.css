@@ -289,3 +289,12 @@ button.primary #go-label { display: block; max-width: 100%; overflow: hidden; te
 .adv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 24px; align-items: start; }
 @media (max-width: 720px) { .adv-grid { grid-template-columns: 1fr; } }
 .dialog .dialog-error { color: var(--down); font-size: 12px; margin-top: 8px; }
+
+/* The composer's password. */
+.lock { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.dialog.lock-card { width: 360px; display: grid; gap: 14px; text-align: center; justify-items: stretch; }
+.lock-card .lock-icon { justify-self: center; border-radius: 10px; }
+.lock-card h2 { margin: 0; }
+.lock-card .primary { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.rail-lock { flex: none; width: 30px; height: 30px; min-height: 0; padding: 0; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 8px; color: var(--faint); cursor: pointer; }
+.rail-lock:hover { color: var(--text); background: var(--raised); }

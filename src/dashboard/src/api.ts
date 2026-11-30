@@ -73,6 +73,9 @@ export const logOut = () => request<void>("/admin/session", { method: "DELETE" }
 export const setPassword = (value: string, current?: string) =>
   post<{ ok: boolean; loggedOut: boolean }>("/admin/password", { new: value, current });
 export const clearPassword = () => request<{ ok: boolean }>("/admin/password", { method: "DELETE" });
+/** The composer's own password: set by the admin, with no need to know the old one. */
+export const setComposerPassword = (value: string) => post<{ ok: boolean }>("/admin/composer/password", { new: value });
+export const clearComposerPassword = () => request<{ ok: boolean }>("/admin/composer/password", { method: "DELETE" });
 
 // ── Reads ──────────────────────────────────────────────────────────────────
 

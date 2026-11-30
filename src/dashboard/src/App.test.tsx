@@ -146,3 +146,86 @@ describe("configuration", () => {
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe("access and the network", () => {
+  const withPasswords = (admin: boolean, composer: boolean): Routes => ({
+    ...base,
+    "GET /admin/overview": { body: { ...overview, adminPasswordSet: admin, composerPasswordSet: composer } },
+  });
+
+  it("does not offer the network until both passwords exist", async () => {
+    serve(withPasswords(true, false));
+    render(<App />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Configuration" }));
+    const lan = await screen.findByRole("switch", { name: "Reachable from the local network" });
+    expect((lan as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Set a composer password first/)).toBeTruthy();
+  });
+
+  it("saves the host, the key and when each password is asked for", async () => {
+    const calls = serve({ ...withPasswords(true, true), "PUT /admin/config": { body: { ok: true, restartRequired: true } } });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Configuration" }));
+    const lan = await screen.findByRole("switch", { name: "Reachable from the local network" });
+    expect((lan as HTMLButtonElement).disabled).toBe(false);
+    await userEvent.click(lan);
+    expect(screen.getByText(/plain HTTP/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("API key"), "a-long-api-key-0123456789");
+    await userEvent.selectOptions(screen.getByLabelText("When the composer password applies"), "always");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const sent = calls.find((c) => c.method === "PUT")!.body as { server: Record<string, unknown> };
+    expect(sent.server).toMatchObject({
+      host: "0.0.0.0", api_key: "a-long-api-key-0123456789", composer_auth_scope: "always", admin_auth_scope: "network",
+    });
+  });
+
+  it("leaves the key out of the file when there is none", async () => {
+    const calls = serve({
+      ...withPasswords(true, true),
+      "GET /admin/config": { body: { server: { port: 8870, api_key: "old-key-0123456789" } } },
+      "PUT /admin/config": { body: { ok: true, restartRequired: true } },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Configuration" }));
+    await userEvent.clear(await screen.findByLabelText("API key"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect((calls.find((c) => c.method === "PUT")!.body as { server: object }).server).not.toHaveProperty("api_key");
+  });
+
+  it("sets the composer password without asking for the old one", async () => {
+    const calls = serve({ ...withPasswords(false, true), "POST /admin/composer/password": { body: { ok: true } } });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Configuration" }));
+    await userEvent.type(await screen.findByLabelText("Composer password", { selector: "input" }), "another-password");
+    await userEvent.click(screen.getByRole("button", { name: "Change" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === "/admin/composer/password")?.body).toEqual({ new: "another-password" }));
+  });
+
+  it("does not offer to remove a password the network depends on", async () => {
+    serve({
+      ...withPasswords(true, true),
+      "GET /admin/config": { body: { server: { port: 8870, host: "0.0.0.0" } } },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Configuration" }));
+    await screen.findByRole("switch", { name: "Reachable from the local network" });
+    expect(screen.queryByRole("button", { name: "Remove password" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
+  it("says why the network is not listening yet", async () => {
+    serve({
+      ...base,
+      "GET /admin/overview": {
+        body: { ...overview, issues: [{ code: "unauthenticated_admin", field: "admin password", message: "an admin password is mandatory" }] },
+      },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Configuration" }));
+    expect(await screen.findByText(/Not reachable from the network yet/)).toBeTruthy();
+  });
+});
+

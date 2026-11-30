@@ -17,7 +17,6 @@ covers reads as well as writes: this plane returns file paths and the whole log 
 from __future__ import annotations
 
 import logging
-import secrets
 import time
 from typing import Annotated, Any
 from urllib.parse import urlsplit
@@ -26,8 +25,10 @@ from fastapi import APIRouter, Body, Cookie, Depends, Header, HTTPException, Que
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from qmc import access as access_module
 from qmc import configfile, credential, hosts, sources
 from qmc import session as session_module
+from qmc.access import Access
 from qmc.downloads import Downloads, JobBusy, NoJobRunning
 from qmc.jobs import Busy, Jobs, NothingToCancel
 from qmc.logbuffer import LogBuffer
@@ -109,6 +110,10 @@ class PasswordRequest(BaseModel):
     new: str
     #: Required once a password exists, so a hijacked session cannot change the credential it rode in on.
     current: str | None = None
+
+
+class ComposerPasswordRequest(BaseModel):
+    new: str
 
 
 class InstallRequest(BaseModel):
@@ -197,7 +202,7 @@ def build_router(
     downloads: Downloads,
     log_buffer: LogBuffer,
     sessions: SessionStore,
-    local_token: str | None,
+    access: Access,
     version: str,
     request_restart: Any,
     pending: PendingChanges,
@@ -206,14 +211,10 @@ def build_router(
         qmc_admin: Annotated[str | None, Cookie()] = None,
         x_qmc_admin_token: Annotated[str | None, Header()] = None,
     ) -> None:
-        if sessions.validate(qmc_admin):
-            return
-        if local_token and x_qmc_admin_token and secrets.compare_digest(
-            x_qmc_admin_token.strip().encode(), local_token.strip().encode()
-        ):
+        if access.is_admin(qmc_admin, x_qmc_admin_token):
             return
         # No password set is the first-run state, and it opens the control plane so the dashboard can *set* one. That is
-        # safe only because the server listens on loopback and nowhere else (`ServerSettings.host`).
+        # safe only because the server listens beyond loopback only once a password exists (`access.effective_host`).
         if not credential.ADMIN.is_set():
             return
         raise refusal("This server's control plane requires the admin password.", 401, "admin_login_required")
@@ -230,7 +231,16 @@ def build_router(
             "tracksDir": str(settings.tracks_root),
             "restartRequired": pending.restart_required,
             "adminPasswordSet": credential.ADMIN.is_set(),
+            "composerPasswordSet": credential.COMPOSER.is_set(),
             "server": {"host": settings.server.host, "port": settings.server.port},
+            # Where it really listens, which differs from `server.host` while the credentials that exposure needs are
+            # missing; and what is wrong, for the screen that repairs it.
+            "effectiveHost": access.host,
+            "exposed": access.exposed,
+            "addresses": access_module.lan_addresses() if access.exposed else [],
+            "issues": [
+                {"code": i.code, "field": i.field, "message": i.message} for i in access_module.issues(settings)
+            ],
         }
 
     # ── Configuration ──────────────────────────────────────────────────────
@@ -247,9 +257,14 @@ def build_router(
     async def write_config(document: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
         """Validate against the same `Settings` model the server starts with, then replace."""
         try:
-            Settings.model_validate(document)
+            candidate = Settings.model_validate(document)
         except ValueError as exc:
             raise refusal(f"This configuration would not load: {exc}", 400, "invalid_config") from exc
+        # A configuration that exposes the server without the passwords that make it safe is refused here rather than
+        # accepted and ignored at the next start: the dashboard would say "saved" about something that did not happen.
+        blocking = [i for i in access_module.issues(candidate) if i.blocks_exposure]
+        if blocking:
+            raise refusal(blocking[0].message, 400, blocking[0].code)
         try:
             configfile.write(document)
         except configfile.ConfigWriteError as exc:
@@ -273,9 +288,37 @@ def build_router(
 
     @router.delete("/password")
     async def clear_password() -> dict[str, Any]:
+        if access.admin_gate_binds:
+            raise refusal(
+                "The admin password is required while this server is reachable from the network, or while it is set "
+                "to be asked for on this machine too. Change that setting first.", 409, "password_required",
+            )
         credential.ADMIN.clear()
         sessions.revoke_all()
         logger.info("admin password removed")
+        return {"ok": True}
+
+    @router.post("/composer/password")
+    async def set_composer_password(body: ComposerPasswordRequest) -> dict[str, Any]:
+        """No `current`: the admin is the stronger credential, and this is how a forgotten password is replaced."""
+        try:
+            credential.COMPOSER.set_password(body.new)
+        except credential.WeakPassword as exc:
+            raise refusal(str(exc), 400, "weak_password") from exc
+        access.composer_sessions.revoke_all()  # every session was minted against the old password
+        logger.info("composer password changed; its sessions ended")
+        return {"ok": True}
+
+    @router.delete("/composer/password")
+    async def clear_composer_password() -> dict[str, Any]:
+        if access.composer_gate_binds:
+            raise refusal(
+                "The composer password is required while this server is reachable from the network, or while it is "
+                "set to be asked for on this machine too. Change that setting first.", 409, "password_required",
+            )
+        credential.COMPOSER.clear()
+        access.composer_sessions.revoke_all()
+        logger.info("composer password removed")
         return {"ok": True}
 
     # ── Models ─────────────────────────────────────────────────────────────

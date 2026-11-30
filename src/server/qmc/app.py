@@ -13,8 +13,9 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from qmc import __version__, engines, hosts, peaks, sources
+from qmc import __version__, composer_auth, engines, hosts, peaks, sources
 from qmc import settings as settings_module
+from qmc.access import Access
 from qmc.admin import (
     HostGuard,
     LoginThrottle,
@@ -153,6 +154,8 @@ def create_app(
     downloads = downloads or Downloads()
     log_buffer = log_buffer or LogBuffer()
     sessions = SessionStore()
+    composer_sessions = SessionStore()
+    access = Access(settings, admin_sessions=sessions, composer_sessions=composer_sessions, local_token=local_token)
     pending = PendingChanges()
 
     app = FastAPI(title="Quantum Music Composer", version=__version__, docs_url=None, redoc_url=None)
@@ -163,7 +166,7 @@ def create_app(
     app.include_router(
         build_router(
             settings=settings, jobs=jobs, downloads=downloads, log_buffer=log_buffer, sessions=sessions,
-            local_token=local_token, version=__version__, pending=pending,
+            access=access, version=__version__, pending=pending,
             request_restart=request_restart or _restart_unavailable,
         )
     )
@@ -177,7 +180,10 @@ def create_app(
         }
 
     # ── Composer API ───────────────────────────────────────────────────────
-    api = APIRouter(prefix="/api", dependencies=[Depends(deny_cross_site)])
+    app.include_router(composer_auth.build_session_router(access, LoginThrottle()))
+    api = APIRouter(
+        prefix="/api", dependencies=[Depends(deny_cross_site), Depends(composer_auth.build_dependency(access))]
+    )
 
     @api.get("/engines")
     def list_engines() -> list[dict[str, Any]]:
@@ -336,7 +342,7 @@ def create_app(
     install_security_headers(app)
 
     # Outermost: a request for a name this server is not reachable at is refused before anything else sees it.
-    allowlist = hosts.build_allowlist(settings.server.host, settings.server.port, None)
+    allowlist = hosts.build_allowlist(access.host, settings.server.port, settings.server.allowed_hosts)
     app.add_middleware(HostGuard, allowlist=allowlist, port=settings.server.port)
     return app
 

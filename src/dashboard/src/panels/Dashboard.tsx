@@ -87,7 +87,7 @@ export function Dashboard({
           <div className="row">
             <h2 style={{ margin: 0 }}>Server</h2>
             <span className="library-spec" style={{ marginLeft: 0 }}>
-              {state.server.host}:{state.server.port}
+              {state.effectiveHost}:{state.server.port}
             </span>
             {loaded ? <span className="pill pill-ok">warm · {loaded}</span> : <span className="pill">nothing loaded</span>}
             {idle !== undefined && (
