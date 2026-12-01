@@ -99,7 +99,7 @@ public struct Lin {
         bits = 0
     }
 
-    public init(_ w: Weights, _ prefix: String, bias hasBias: Bool, dtype: DType) throws {
+    public init(_ w: Weights, _ prefix: String, bias hasBias: Bool, dtype: DType, biasDType: DType? = nil) throws {
         if w.has(prefix + ".scales") {
             let packed = try w.take(prefix + ".weight")
             let sc = try w.take(prefix + ".scales")
@@ -118,7 +118,7 @@ public struct Lin {
             quantBiases = nil
             bits = 0
         }
-        bias = hasBias ? try w.take(prefix + ".bias", dtype: dtype) : nil
+        bias = hasBias ? try w.take(prefix + ".bias", dtype: biasDType ?? dtype) : nil
     }
 
     public var isQuantized: Bool { scales != nil }

@@ -110,7 +110,8 @@ final class AppModelTests: XCTestCase {
         let (m, _) = try makeModel()
         m.openInstall(.acestep, "sft")
         var s = m.installSheet!
-        XCTAssertEqual(s.downloadBytes, Catalogue.component("acestep-shared")!.downloadBytes + Catalogue.component("acestep-sft")!.downloadBytes)
+        XCTAssertEqual(s.downloadBytes, m.makeInstaller().plan(variant: "sft", bits: s.bits).fetchBytes,
+                       "the sheet's download size comes from the installer's plan")
         XCTAssertEqual(s.sharedInstalled.count, 0)
         s.models.shared = [8]
         XCTAssertEqual(s.missing.map(\.id), ["acestep-sft"])
@@ -529,6 +530,32 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(s.downloadBytes, ModelSources.aceStepTurbo.totalBytes + ModelSources.aceStepRoot.totalBytes + ModelSources.aceStepPlanner.totalBytes)
         XCTAssertEqual(s.keptBytes(bits: 8), 4_705_040_149 + 7_095_593_121)
         XCTAssertEqual(s.keptBytes(bits: 6), 3_686_610_497 + 6_008_937_753)
+    }
+
+    /// With a local hub cache holding the fixture files, the sheet says 0 to download (the plan's fetchBytes) and the
+    /// needed bytes are the plan's; without the cache, the sheet reports plan.fetchBytes.
+    func testSheetDownloadFiguresComeFromTheInstallerPlan() throws {
+        let (m, root) = try makeModel()
+        let cache = try UISupport.hubCache(root: root)
+        m.setLocalHFCache(cache.path)
+        m.installSources = UISupport.fixtureSources
+        m.openInstall(.acestep, "turbo")
+        let s = m.installSheet!
+        let plan = s.plan!
+        XCTAssertEqual(s.downloadBytes, 0, "a local cache holds every file: nothing to download")
+        XCTAssertEqual(s.keptBytes(bits: s.bits), plan.convertedBytes)
+        XCTAssertEqual(s.neededBytes(bits: s.bits), plan.neededBytes)
+        XCTAssertEqual(s.headerTagText, "nothing to download")
+        XCTAssertTrue(s.downloadRowText.contains("found on this Mac, not downloaded"), s.downloadRowText)
+        m.setLocalHFCache(nil)
+        m.openInstall(.acestep, "turbo")
+        let s2 = m.installSheet!
+        let plan2 = s2.plan!
+        XCTAssertEqual(s2.downloadBytes, plan2.fetchBytes)
+        XCTAssertEqual(s2.keptBytes(bits: s2.bits), plan2.convertedBytes)
+        XCTAssertEqual(s2.neededBytes(bits: s2.bits), plan2.neededBytes)
+        XCTAssertEqual(s2.headerTagText, "\(Fmt.gb(plan2.fetchBytes)) to download")
+        XCTAssertFalse(s2.downloadRowText.contains("found on this Mac"))
     }
 
     func testRemoveAsksFirstAndKeepsSharedPartsWhileAnotherModelUsesThem() throws {

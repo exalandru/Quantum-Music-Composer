@@ -62,13 +62,15 @@ public struct InstallPlan: Equatable, Sendable {
     /// Files that must come over the network (not local, not already complete in the staging folder).
     public var fetch: [(repo: SourceRepo, file: SourceFile)]
     public var localFiles: Int
+    /// Bytes of the files the local source holds (used in place, never downloaded).
+    public var localBytes: Int64
     public var fetchBytes: Int64
     public var convertedBytes: Int64
     public var neededBytes: Int64 { fetchBytes + convertedBytes }
 
     public static func == (a: InstallPlan, b: InstallPlan) -> Bool {
         a.variant == b.variant && a.bits == b.bits && a.needShared == b.needShared && a.needDit == b.needDit
-            && a.fetchBytes == b.fetchBytes && a.convertedBytes == b.convertedBytes && a.localFiles == b.localFiles
+            && a.fetchBytes == b.fetchBytes && a.convertedBytes == b.convertedBytes && a.localFiles == b.localFiles && a.localBytes == b.localBytes
     }
 }
 
@@ -135,8 +137,8 @@ public final class ModelInstaller: @unchecked Sendable {
         return nil
     }
 
-    public func plan(variant: String, bits: Int) -> InstallPlan {
-        let have = InstalledModels.scan(models: config.models)
+    public func plan(variant: String, bits: Int, models: InstalledModels? = nil) -> InstallPlan {
+        let have = models ?? InstalledModels.scan(models: config.models)
         let needShared = !have.shared.contains(bits)
         let needDit = !(have.dits[variant]?.contains(bits) ?? false)
         var repos: [SourceRepo] = []
@@ -144,10 +146,11 @@ public final class ModelInstaller: @unchecked Sendable {
         if needShared { repos += [config.sources.root, config.sources.planner] }
         var fetch: [(repo: SourceRepo, file: SourceFile)] = []
         var local = 0
+        var localBytes: Int64 = 0
         var bytes: Int64 = 0
         for r in repos {
             for f in r.files {
-                if localCopy(r, f) != nil { local += 1; continue }
+                if localCopy(r, f) != nil { local += 1; localBytes += f.bytes; continue }
                 let dest = stagePath(r, f)
                 let have = Self.size(of: dest)
                 if have == f.bytes { continue }
@@ -158,7 +161,7 @@ public final class ModelInstaller: @unchecked Sendable {
         }
         let converted = Self.convertedBytes(variant: variant, bits: bits, shared: needShared, dit: needDit)
         return InstallPlan(variant: variant, bits: bits, needShared: needShared, needDit: needDit, repos: repos, fetch: fetch,
-                           localFiles: local, fetchBytes: bytes, convertedBytes: converted)
+                           localFiles: local, localBytes: localBytes, fetchBytes: bytes, convertedBytes: converted)
     }
 
     static func convertedBytes(variant: String, bits: Int, shared: Bool, dit: Bool) -> Int64 {

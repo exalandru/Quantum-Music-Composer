@@ -9,3 +9,11 @@ xocialize/mlx-ace-step-swift (MIT) was named as a structural guide; it was not c
 Package layout, golden-capture and parity-test conventions follow the project's sibling Quantum-Image-Studio engine (same owner).
 
 The planner (P1b) re-implements `constrained_logits_processor.py` and the two-phase loop of `llm_inference.py` from the same package; `Sources/QMCEngine/Resources/genres_vocab.txt` is that package's `acestep/genres_vocab.txt` unchanged (sha256 57767ff1...b2868). PyYAML's emitter (MIT) is re-implemented for the CoT block (golden-tested against PyYAML). The network is mlx-swift-lm's Qwen3Model (MIT, dependency, not copied).
+
+Stable Audio 3 Medium (P6a). The Swift implementation (SA3*.swift) is written from the official reference, Stability-AI/stable-audio-3
+(https://github.com/Stability-AI/stable-audio-3, MIT, commit 3a82c807b69cf4b7c5c05270011a5d5e47abac18). Its PyTorch package is the numerical
+reference in tools/goldens (dev-time, never shipped); its `optimized/mlx` port was read as a second witness for the architecture, nothing was
+copied. Weights: stabilityai/stable-audio-3-medium (revision d4d3579395a8ac0df4ab13b5b1d7138ce7290f81) under the Stability AI Community
+License; the text encoder is Google's T5Gemma (t5gemma-b-b-ul2), subject to the Gemma Terms of Use (https://ai.google.dev/gemma/terms). Both
+are fetched by the user and never shipped in this repository.
+soniqo/speech-swift (a Swift Stable Audio 3 port) was named in the research inventory; it was not cloned or read and nothing was adapted from it.

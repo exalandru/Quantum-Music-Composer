@@ -3,6 +3,10 @@
 # time and peak footprint, and a 30 s generation with the planner (wall time, peak footprint). One GPU job at a time.
 #
 #   tools/bench/footprints.sh [--out tools/bench/footprints-acestep.json] [--root $QUANTUM_DEV_DATA/QMC/converted/footprints] [--keep]
+#   tools/bench/footprints.sh --family stableaudio3 [--out tools/bench/footprints-stableaudio3.json]   (8 and 6 bits: disk per part,
+#                             convert time and peak, generate 30 s and 180 s: wall and peak footprint)
+#   tools/bench/footprints.sh --acestep-240s    (adds `generate240s` to variants.turbo.precisions.8 of footprints-acestep.json: turbo, 8 bit,
+#                             planner on, 240 s: the long-duration footprint that was never measured)
 #
 # Numbers: `/usr/bin/time -l` "peak memory footprint" (kernel lifetime peak of phys_footprint, bytes) for every conversion;
 # for the generation the engine's own `done.peakFootprintGB` (the same kernel counter, read in the serving process at `done`) and,
@@ -15,9 +19,14 @@ ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT_DIR/tools/bench/footprints-acestep.json"
 WORK="$QUANTUM_DEV_DATA/QMC/converted/footprints"
 KEEP=0
+FAMILY=acestep
+MODE=full
+OUT_SET=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --out) OUT="$2"; shift 2 ;;
+    --family) FAMILY="$2"; shift 2 ;;
+    --acestep-240s) MODE=acestep240; shift ;;
+    --out) OUT="$2"; OUT_SET=1; shift 2 ;;
     --root) WORK="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
@@ -32,6 +41,132 @@ mkdir -p "$WORK"
 BIN="$(cd "$ROOT_DIR/src/engine" && swift build -c release --product qmc-engine --show-bin-path)/qmc-engine"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+GEN="$ROOT_DIR/tools/bench/footprints_generate.py"
+
+machine_json() {
+  python3 - <<'PY'
+import json, subprocess
+print(json.dumps({
+    "model": subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip(),
+    "memoryGB": round(int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) / 2**30),
+    "os": subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip(),
+}))
+PY
+}
+
+if [[ "$MODE" == "acestep240" ]]; then
+  if (( $(free_gb) < FREE_FLOOR_GB + 25 )); then echo "less than $((FREE_FLOOR_GB + 25)) GB free: stopping" >&2; exit 3; fi
+  dir="$WORK/turbo8"
+  rm -rf "$dir"
+  for part in dit shared; do
+    "$BIN" convert --variant turbo --part "$part" --bits 8 --out "$dir/$part" > /dev/null
+  done
+  echo "== generate turbo 8-bit (240 s, planner)" >&2
+  req=$(python3 - "$dir" <<'PY'
+import json, sys
+d = sys.argv[1]
+print(json.dumps({
+    "cmd": "generate", "id": "fp", "family": "acestep", "variant": "turbo", "weights": {"converted": f"{d}/dit", "shared": f"{d}/shared"},
+    "prompt": "A cheerful and bouncy children's song with a bright xylophone melody, a simple drum machine beat and a friendly female lead vocal with a children's choir",
+    "lyrics": "[Verse]\nOn lève les bras, on tape des mains\nOn tourne en rond, on danse enfin\n\n[Chorus]\nLa la la, tout le monde chante\nLa la la, la musique enchante\n",
+    "duration": 240, "bpm": 115, "key": "C major", "language": "fr", "params": {"planner": True},
+}))
+PY
+)
+  python3 "$GEN" "$BIN" "$TMP" ace240 "$req" > "$TMP/ace240.json"
+  (( KEEP == 1 )) || rm -rf "$dir"
+  python3 - "$OUT" "$TMP/ace240.json" <<'PY'
+import datetime, json, sys
+out, row = sys.argv[1:3]
+d = json.load(open(out))
+r = json.load(open(row))
+d["variants"]["turbo"]["precisions"]["8"]["generate240s"] = r
+d["generate240sRequest"] = "turbo, 8 bit, 240 s, planner on (4B, 8 bit), 1 take, 8 steps, same lyrics / bpm / key as the 30 s row, fresh engine process, weights in the page cache"
+d["generate240sMeasuredAt"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+json.dump(d, open(out, "w"), indent=2, sort_keys=True)
+print(json.dumps(r))
+PY
+  exit 0
+fi
+
+if [[ "$FAMILY" == "stableaudio3" ]]; then
+  (( OUT_SET == 1 )) || OUT="$ROOT_DIR/tools/bench/footprints-stableaudio3.json"
+  SNAP="$(ls -d "$HF_HOME"/hub/models--stabilityai--stable-audio-3-medium/snapshots/* | head -1)"
+  for bits in 8 6; do
+    if (( $(free_gb) < FREE_FLOOR_GB + 10 )); then echo "less than $((FREE_FLOOR_GB + 10)) GB free: stopping" >&2; exit 3; fi
+    dir="$WORK/sa3-${bits}"
+    rm -rf "$dir"
+    for part in dit shared; do
+      echo "== convert stableaudio3 $bits-bit $part" >&2
+      /usr/bin/time -l "$BIN" convert --family stableaudio3 --snapshot "$SNAP" --part "$part" --bits "$bits" --out "$dir/$part" \
+        > "$TMP/convert-sa3-${bits}-${part}.out" 2> "$TMP/convert-sa3-${bits}-${part}.time"
+    done
+    for sub in dit shared shared/text_encoder shared/decoder; do
+      du -sk "$dir/$sub" | awk '{print $1 * 1024}' > "$TMP/size-sa3-${bits}-$(echo "$sub" | tr / _).txt"
+    done
+    for dur in 30 180; do
+      echo "== generate stableaudio3 $bits-bit (${dur} s)" >&2
+      req=$(python3 - "$dir" "$dur" <<'PY'
+import json, sys
+d, dur = sys.argv[1], float(sys.argv[2])
+print(json.dumps({
+    "cmd": "generate", "id": "fp", "family": "stableaudio3", "weights": {"converted": f"{d}/dit", "shared": f"{d}/shared"},
+    "prompt": "A nostalgic synthwave instrumental for a night drive: warm analog pads, a pulsing bassline, gated-reverb drums and a soaring lead",
+    "bpm": 118, "key": "A minor", "duration": dur,
+}))
+PY
+)
+      python3 "$GEN" "$BIN" "$TMP" "sa3-${bits}-${dur}" "$req" > "$TMP/gen-sa3-${bits}-${dur}.json"
+    done
+    (( KEEP == 1 )) || rm -rf "$dir"
+  done
+  python3 - "$TMP" "$OUT" "$SNAP" "$(machine_json)" <<'PY'
+import datetime, json, os, re, sys
+tmp, out, snap, machine = sys.argv[1:5]
+def parse_time(path):
+    t = open(path).read()
+    real = float(re.search(r"([\d.]+)\s+real", t).group(1))
+    rss = int(re.search(r"(\d+)\s+maximum resident set size", t).group(1))
+    fp = int(re.search(r"(\d+)\s+peak memory footprint", t).group(1))
+    return {"wallSeconds": real, "peakRSSGB": round(rss / 1e9, 2), "peakFootprintGB": round(fp / 1e9, 2)}
+def converted_event(path):
+    for line in open(path):
+        e = json.loads(line)
+        if e["event"] == "converted":
+            return e
+        if e["event"] == "error":
+            raise SystemExit(f"convert failed: {e}")
+def size(k):
+    return int(open(f"{tmp}/size-{k}.txt").read())
+prec = {}
+for bits in ("8", "6"):
+    entry = {"measured": True, "convertedBytes": {}, "convert": {}}
+    for part in ("dit", "shared"):
+        ev = converted_event(f"{tmp}/convert-sa3-{bits}-{part}.out")
+        t = parse_time(f"{tmp}/convert-sa3-{bits}-{part}.time")
+        entry["convertedBytes"][part] = ev["bytes"]
+        entry["convert"][part] = {**t, "engineSeconds": round(ev["seconds"], 2), "mlxPeakGB": round(ev["peakMemoryGB"], 2), "bytesOnDiskDu": size(f"sa3-{bits}-{part}")}
+    entry["convertedBytes"]["total"] = entry["convertedBytes"]["dit"] + entry["convertedBytes"]["shared"]
+    entry["bytesOnDiskDuPerPart"] = {"dit": size(f"sa3-{bits}-dit"), "text_encoder": size(f"sa3-{bits}-shared_text_encoder"), "decoder": size(f"sa3-{bits}-shared_decoder")}
+    entry["convert"]["wallSeconds"] = round(entry["convert"]["dit"]["wallSeconds"] + entry["convert"]["shared"]["wallSeconds"], 2)
+    entry["convert"]["peakFootprintGB"] = max(entry["convert"]["dit"]["peakFootprintGB"], entry["convert"]["shared"]["peakFootprintGB"])
+    entry["convert"]["peakRSSGB"] = max(entry["convert"]["dit"]["peakRSSGB"], entry["convert"]["shared"]["peakRSSGB"])
+    entry["generate30s"] = json.load(open(f"{tmp}/gen-sa3-{bits}-30.json"))
+    entry["generate180s"] = json.load(open(f"{tmp}/gen-sa3-{bits}-180.json"))
+    prec[bits] = entry
+src_bytes = {"model.safetensors": os.path.getsize(os.path.realpath(f"{snap}/model.safetensors")),
+             "t5gemma-b-b-ul2/model.safetensors": os.path.getsize(os.path.realpath(f"{snap}/t5gemma-b-b-ul2/model.safetensors"))}
+res = {
+    "family": "stableaudio3", "variants": {"medium": {"precisions": prec}}, "sourceBytes": src_bytes,
+    "request": "prompt of one sentence + bpm / key hints, 8 steps (the 0.3 default, no guidance), 1 take, fresh engine process, converted weights just written (page cache warm); durations 30 s and 180 s",
+    "machine": json.loads(machine), "measuredAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+    "engine": "qmc-engine, swift build -c release (MLX Swift 0.33.0)",
+}
+json.dump(res, open(out, "w"), indent=2, sort_keys=True)
+print(f"wrote {out}")
+PY
+  exit 0
+fi
 
 for variant in turbo sft; do
   for bits in 8 6; do

@@ -1,6 +1,8 @@
 {
   "engine": "qmc-engine, swift build -c release (MLX Swift 0.33.0)",
   "family": "acestep",
+  "generate240sMeasuredAt": "2026-12-01T08:18:20+01:00",
+  "generate240sRequest": "turbo, 8 bit, 240 s, planner on (4B, 8 bit), 1 take, 8 steps, same lyrics / bpm / key as the 30 s row, fresh engine process, weights in the page cache",
   "machine": {
     "memoryGB": 96,
     "model": "Apple M3 Ultra",
@@ -173,6 +175,28 @@
             "dit": 4705040149,
             "shared": 7095593121,
             "total": 11800633270
+          },
+          "generate240s": {
+            "audioSeconds": 240,
+            "engineSeconds": 48.93,
+            "loadSeconds": {
+              "condition": 0.19,
+              "dit": 0.14,
+              "planner": 0.76,
+              "text_encoder": 0.2,
+              "vae": 0.0
+            },
+            "outputBytes": 69120044,
+            "peakFootprintGB": 11.64,
+            "peakMemoryGB": 11.15,
+            "processPeakFootprintGB": 11.64,
+            "stageStartSeconds": {
+              "decode": 39.58,
+              "diffuse": 22.31,
+              "encode": 21.76,
+              "plan": 0.02
+            },
+            "wallSeconds": 48.93
           },
           "generate30s": {
             "audioSeconds": 30,

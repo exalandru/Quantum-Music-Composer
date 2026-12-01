@@ -103,6 +103,21 @@ final class Server: @unchecked Sendable {
     private func runConvert(_ o: [String: Any]) -> [String: Any] {
         let id = (o["id"] as? String) ?? ""
         do {
+            if (o["family"] as? String) == "stableaudio3" {
+                let c = try SA3ConvertCommand.parse(o)
+                pipeline.unload()
+                let r = try SA3Converter.convert(
+                    SA3ConvertRequest(snapshot: c.snapshot, bits: c.bits, out: c.out, part: c.part),
+                    progress: { p in
+                        Out.emit(["event": "convert_progress", "id": id, "component": p.component, "tensor": p.tensor, "tensors": p.tensors, "bytesWritten": p.bytesWritten])
+                    },
+                    isCancelled: { self.shouldStop })
+                MLX.Memory.clearCache()
+                return [
+                    "event": "converted", "id": id, "out": r.out.path, "bytes": r.bytes, "seconds": r.seconds, "peakMemoryGB": r.peakMemoryGB,
+                    "peakFootprintGB": r.peakFootprintGB,
+                ]
+            }
             let c = try ConvertCommand.parse(o)
             pipeline.unload()
             let req = ConvertRequest(variant: c.variant, sources: c.sources, bits: c.bits, out: c.out, part: c.part)
@@ -140,27 +155,85 @@ final class Server: @unchecked Sendable {
         return err("runtime", "\(error)")
     }
 
+    private func makeHooks(_ id: String) -> ACEHooks {
+        var hooks = ACEHooks()
+        hooks.isCancelled = { self.shouldStop }
+        hooks.loading = { Out.emit(["event": "loading", "id": id, "component": $0]) }
+        hooks.loaded = { Out.emit(["event": "loaded", "id": id, "component": $0, "seconds": $1]) }
+        hooks.stage = { s, take in
+            var e: [String: Any] = ["event": "stage", "id": id, "stage": s]
+            if let take { e["take"] = take }
+            Out.emit(e)
+        }
+        hooks.progress = { s, take, step, steps in
+            var e: [String: Any] = ["event": "progress", "id": id, "stage": s, "step": step, "steps": steps]
+            if let take { e["take"] = take }
+            Out.emit(e)
+        }
+        return hooks
+    }
+
+    /// Writes one take (`<out>.part`, then rename) and reports it.
+    private func writeTake(_ audio: MLXArray, to out: String, format: String, sampleRate: Int) throws {
+        let part = out + ".part"
+        setPart(part)
+        defer { setPart(nil) }
+        try FileManager.default.createDirectory(atPath: (out as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(atPath: part)
+        let samples = hostFloats(audio)
+        if format == "flac" {
+            try AudioFile.writeFLAC(url: URL(fileURLWithPath: part), interleaved: samples, channels: 2, sampleRate: sampleRate)
+        } else {
+            try AudioFile.writeWAV24(url: URL(fileURLWithPath: part), interleaved: samples, channels: 2, sampleRate: sampleRate)
+        }
+        if FileManager.default.fileExists(atPath: out) { try FileManager.default.removeItem(atPath: out) }
+        try FileManager.default.moveItem(atPath: part, toPath: out)
+    }
+
+    private func runGenerateSA3(_ o: [String: Any]) async -> [String: Any] {
+        let id = (o["id"] as? String) ?? ""
+        var completed: [Int] = []
+        do {
+            let req = try SA3GenerateRequest.parse(o)
+            let t0 = Date()
+            let pipe = try pipeline.configureSA3(for: req)
+            let hooks = makeHooks(id)
+            if shouldStop { throw QMCError.cancelled }
+            var sa = SA3Request(prompt: req.prompt, duration: req.duration)
+            sa.steps = req.steps
+            let prepared = try await pipe.prepare(sa, hooks: hooks)
+            for (i, take) in req.takes.enumerated() {
+                if shouldStop { throw QMCError.cancelled }
+                let tt = Date()
+                let r = try pipe.render(prepared, seed: take.seed, take: i, hooks: hooks)
+                if shouldStop { throw QMCError.cancelled }
+                try writeTake(r.audio, to: take.out, format: req.format, sampleRate: SA3.sampleRate)
+                completed.append(i)
+                Out.emit([
+                    "event": "take", "id": id, "take": i, "seed": take.seed, "out": take.out, "seconds": Date().timeIntervalSince(tt),
+                    "duration": Double(r.audio.dim(1)) / Double(SA3.sampleRate), "sampleRate": SA3.sampleRate,
+                ])
+            }
+            return [
+                "event": "done", "id": id, "seconds": Date().timeIntervalSince(t0), "peakMemoryGB": Double(Memory.peakMemory) / 1e9,
+                "peakFootprintGB": lifetimePeakFootprintGB(),
+            ]
+        } catch {
+            removePart()
+            return terminal(error, id: id, completed: completed)
+        }
+    }
+
     private func runGenerate(_ o: [String: Any]) async -> [String: Any] {
         let id = (o["id"] as? String) ?? ""
+        if (o["family"] as? String) == "stableaudio3" { return await runGenerateSA3(o) }
         var completed: [Int] = []
         do {
             let req = try GenerateRequest.parse(o)
             let t0 = Date()
             let pipe = try pipeline.configure(for: req)
-            var hooks = ACEHooks()
-            hooks.isCancelled = { self.shouldStop }
-            hooks.loading = { Out.emit(["event": "loading", "id": id, "component": $0]) }
-            hooks.loaded = { Out.emit(["event": "loaded", "id": id, "component": $0, "seconds": $1]) }
-            hooks.stage = { s, take in
-                var e: [String: Any] = ["event": "stage", "id": id, "stage": s]
-                if let take { e["take"] = take }
-                Out.emit(e)
-            }
-            hooks.progress = { s, take, step, steps in
-                var e: [String: Any] = ["event": "progress", "id": id, "stage": s, "step": step, "steps": steps]
-                if let take { e["take"] = take }
-                Out.emit(e)
-            }
+            let hooks0 = makeHooks(id)
+            var hooks = hooks0
             hooks.planned = { plan, eff in
                 var meta: [String: Any] = ["plannedOnce": true, "caption": eff.caption, "lyrics": eff.lyrics]
                 if let b = eff.bpm { meta["bpm"] = b }
@@ -216,10 +289,13 @@ final class Server: @unchecked Sendable {
     }
 }
 
-/// The resident part of the engine: one ACE pipeline (DiT + VAE stay between requests).
+/// The resident part of the engine: one family at a time (an ACE pipeline or an SA3 pipeline; the DiT and the decoder stay between
+/// requests of the same family, another family's request releases the previous one first).
 final class ResidentPipeline: @unchecked Sendable {
     private var pipeline: ACEPipeline?
     private var key: String?
+    private var sa3: SA3Pipeline?
+    private var sa3Key: String?
     private let lock = NSLock()
 
     func unload() {
@@ -227,11 +303,50 @@ final class ResidentPipeline: @unchecked Sendable {
         pipeline?.unload()
         pipeline = nil
         key = nil
+        sa3?.unload()
+        sa3 = nil
+        sa3Key = nil
         MLX.Memory.clearCache()
+    }
+
+    func configureSA3(for r: SA3GenerateRequest) throws -> SA3Pipeline {
+        lock.lock(); defer { lock.unlock() }
+        let w = r.weights
+        let layout: SA3WeightLayout
+        if let c = w["converted"] {
+            guard let s = w["shared"] else { throw QMCError.weights("weights.shared is missing (the converted DiT needs the converted shared part)") }
+            layout = try SA3WeightLayout.converted(dit: URL(fileURLWithPath: c, isDirectory: true), shared: URL(fileURLWithPath: s, isDirectory: true))
+        } else if let snap = w["snapshot"] {
+            let l = SA3WeightLayout.raw(snapshot: URL(fileURLWithPath: snap, isDirectory: true))
+            try l.validateRaw()
+            layout = l
+        } else {
+            throw QMCError.weights("weights needs {converted, shared} or {snapshot}")
+        }
+        if pipeline != nil {
+            pipeline?.unload()
+            pipeline = nil
+            key = nil
+        }
+        let k = "\(layout.ditFiles.map(\.path).joined(separator: ","))|\(layout.decoderFiles.map(\.path).joined(separator: ","))|\(layout.bits)"
+        if let p = sa3 {
+            if k != sa3Key { p.reconfigure(layout: layout) }
+        } else {
+            let p = SA3Pipeline(layout: layout, precision: .fp32)
+            p.keepResident = true
+            sa3 = p
+        }
+        sa3Key = k
+        return sa3!
     }
 
     func configure(for r: GenerateRequest) throws -> ACEPipeline {
         lock.lock(); defer { lock.unlock() }
+        if sa3 != nil {
+            sa3?.unload()
+            sa3 = nil
+            sa3Key = nil
+        }
         let w = r.weights
         let layout: ACEWeightLayout
         if let c = w["converted"] {

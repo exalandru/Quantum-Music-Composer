@@ -262,3 +262,64 @@ M3 Ultra 96 GB, release build, one GPU job at a time, fresh engine process per m
 **MLX buffer cache.** Without a limit the engine reached a 33.9 GB footprint at an 11.9 GB MLX peak (30 s, planner, turbo 8) in 10.8 s; `Memory.cacheLimit` 512 MB gives 13.0 GB in 8.3 s (256 MB: 12.8 GB, 1 GB: 13.2 GB, 2 GB: 14.6 GB, all 8.2 s).
 `qmc-engine` therefore sets 512 MB at start (`QMC_MLX_CACHE_MB` overrides). The stage where the peak falls was not measured per stage (the 6-bit rows are 1.0 GB below the 8-bit ones, which both the DiT and the planner explain).
 The app's placeholder `memoryGB: [8: 9, 6: 7]` in `Catalogue.swift` is below these measurements (12.0-13.0 GB at 30 s with the planner).
+
+# Stable Audio 3 Medium (P6a)
+
+Reference: Stability-AI/stable-audio-3 @ `3a82c807b69cf4b7c5c05270011a5d5e47abac18` (PyTorch, fp32 on CPU for the goldens; its `optimized/mlx` as a second reader). Weights: `stabilityai/stable-audio-3-medium` @ `d4d3579395a8ac0df4ab13b5b1d7138ce7290f81` (13 files: the DiT + SAME-L + SAME encoder + conditioner in one 9.2 GB fp32 `model.safetensors`, T5Gemma `t5gemma-b-b-ul2` bf16). Goldens: `tools/goldens/sa3_medium_capture.py` (cases a = 8 s, case b = 3 s, 8 steps; the recorded decoder noise is replayed), `build/goldens-venv-sa3`, `$QUANTUM_DEV_DATA/QMC/goldens/sa3-medium`.
+
+## What the reference does that a reading of the config does not tell
+- Latent length: `ceil((duration + 6 s) * 44100 / 4096)` latents (6 s of headroom), clamped to `sample_size / 4096`; a padding mask (valid = `ceil(duration * sr / 4096) + 64`) zeroes V of the padded latents in self-attention; audio past `duration` is zeroed, then clamped to [-1, 1] and truncated.
+- The DiT's `seconds_total` uses an Expo Fourier embedding. Two traps found by the first golden: Swift's `Float.pi` is 3.1415925 (torch's fp32 π is 3.1415927: 1 ulp of the argument = 1.6 % of the embedding), and the frequency table has to come from torch's fp32 pipeline (embedded as bit patterns, `sa3ExpoFrequencyBits`). Mutation below is that bug.
+- Text-to-audio feeds zeros as inpaint inputs, so `to_local_embed(0)` is one constant vector per layer: the converter folds the 24 MLPs into `local_embed_const`.
+- DiT norms, biases and the scale/shift tables are fp32 even when the weights are bf16 (bf16 there costs 5e-3 in the first velocity).
+- Eval-time stochasticity of the decoder (mask noise 0.1 on the 16 new tokens per latent, soft-norm `noise_regularize` 1e-3 * running_std) is reproduced; the official MLX port drops both. Effect on the audio measured in torch: 0.74 % relL2 (a), 0.22 % (b).
+- Schedule: `linspace(1, 0, steps+1)` through LogSNRShift (logsnr -6.2..2.0 over the effective sequence length, endpoints exact), ping-pong sampler `denoised = x - t * v`, `x = (1 - t') * denoised + t' * noise`; Medium has no CFG, no APG, no negative prompt (QMC 0.3 learned that a non-empty one turns the base model's output into loud noise).
+- The reference runs the T5Gemma encoder in bf16 (transformers keeps the checkpoint dtype); the engine computes it in fp32 by default (`SA3Pipeline.precision`), so end-to-end goldens are checked against a reference run with its T5 upcast to fp32 (`t5fp32`), and the reference's own bf16-vs-fp32 distance is the yardstick for bf16 compute.
+
+## Parity (fp32 compute, raw checkpoint; `build/agents/p6a/parity*.tsv`)
+| block | relL2 | bound |
+|---|---|---|
+| schedule | 0 (exact) | 0 |
+| seconds embedding (8 s, 384/400 s, 59.5 s) | <= 3.6e-7 | 2e-6 |
+| T5Gemma fp32 vs torch fp32 | 3.3e-6 | 1e-5 |
+| DiT velocity (8 steps, a, b) | 2.1e-6 .. 5.1e-6 | 2e-5 |
+| DiT hidden after layers 0/1/11/23 | <= 1.6e-6 | 5e-6 |
+| ping-pong trajectory, injected noise | step 0: 4e-8, step 6: 2.4e-5; final 3.4e-5 (a), 4.5e-6 (b) | 1e-4 |
+| SAME-L chunks (noise injected) | 7.6e-6 / 7.3e-6 / 3.2e-6 | 2e-5 |
+| audio (stitched, masked, clamped) | 7.6e-6 / 3.2e-6 | 2e-5 |
+| end to end, tokenizer -> audio, vs reference with T5 fp32 | audio 1.1e-5 (b) | 1e-3 |
+bf16 DiT compute (weights bf16, activations bf16) vs the reference's own bf16 DiT: bound 1.5 x the reference's distance to its fp32 self (final latents 11.5 % (a) / 4.7 % (b)): chaotic at 8 steps, so the velocity of a single step is the sharp check.
+
+## Convert rules (measured before chosen, case a, in-memory quantization of the raw checkpoint, all vs the fp32 golden)
+| module | candidate | metric | result |
+|---|---|---|---|
+| DiT Linears (24 blocks: qkv, out, cross q/kv/out, ff in/out, embedders) | bf16 weights | velocity step 0 / 3 / solve | 4.4e-3 / 6.1e-3 / 0.108 |
+| | 8 bit | | 2.7e-2 / 3.0e-2 / 0.182 |
+| | 6 bit | | 7.6e-2 / 6.5e-2 / 0.384 |
+| | 4 bit | | 0.27 / 0.23 / 0.62 |
+| T5Gemma encoder layers | bf16 (as shipped) | hidden vs torch fp32 | 3e-6 (torch's own bf16 = 1.9e-2) |
+| | 8 / 6 / 4 bit | | 2.2e-2 / 6.4e-2 / 0.28 |
+| SAME-L decoder transformer Linears | fp32 / bf16 | chunk 0 | 7.6e-6 / 1.9e-3 |
+| | 8 / 6 / 4 bit | | 8.0e-3 / 2.4e-2 / 0.10 |
+Decisions: **DiT**: Linears of the 24 blocks and the condition embedders quantized at 8 or 6 bits (4 is accepted, measured at 0.27, never a default); norms, biases, scale/shift tables, `to_local_embed` (folded), conv and embeddings stay fp32 (they are tiny). **T5Gemma encoder**: bf16 as shipped, not quantized (8 bit moves it by 2.2e-2, more than the reference's own bf16 rounding, to save 85 MB). **SAME-L decoder**: bf16 transformer matrices, fp32 convolutions / norms / projections, weight norm folded, not quantized (it is the last network the audio crosses; 8 bit adds 8e-3 for 0.4 GB). `SA3QuantRules` carries the rules; the 4-bit DiT is built but the decoder/T5 flags (`quantizeText`, `quantizeDecoder`) are off. Measured by `SA3QuantMeasureTests` (`QMC_SA3_MEASURE=1`).
+
+## Quantized parity bounds (1.5 x measured, `SA3QuantParityTests`; converted directories vs the fp32 goldens, case a)
+| bits | velocity step 0 | velocity step 3 | solve (final latents) |
+|---|---|---|---|
+| 8 | 2.72e-2 -> 4.1e-2 | 3.00e-2 -> 4.5e-2 | 0.182 -> 0.28 |
+| 6 | 7.64e-2 -> 0.12 | 6.54e-2 -> 0.099 | 0.384 -> 0.58 |
+Also: the converted 8-bit DiT equals quantizing the raw checkpoint at load, bit for bit (0.0); the stored T5Gemma (bf16) is 3.3e-6 from torch fp32; the stored SAME-L chunk 1.9e-3 (bound 2.9e-3). The solve is chaotic (the velocity check is the sharp one; 6-bit must sit further than 8-bit).
+
+## Mutation
+`let sa3Pi = Float(Double.pi)` -> `Float.pi` in `SA3Common.swift:97` (the bug the first golden found): `testConditionerPaddingAndSeconds` fails for all three durations (2.5e-5, 1.08e-3, 1.6e-4 against 2e-6) and `testExpoFrequencyTable` fails on the π bit pattern. Reverted by restoring the saved copy (`diff` empty). Log `build/agents/p6a/mutation.log`.
+
+## Serving, footprints
+Protocol in PROTOCOL.md (change 9). Footprints: `tools/bench/footprints-stableaudio3.json` (release build, M3 Ultra 96 GB, fresh engine process, weights page-cache warm, 8 steps, 1 take; written by `tools/bench/footprints.sh --family stableaudio3`):
+
+| bits | dit on disk | shared on disk | convert wall (dit+shared) / peak footprint | 30 s: wall / peak footprint | 180 s: wall / peak footprint |
+|---|---|---|---|---|---|
+| 8 | 1.49 GB | 1.42 GB | 3.0 s / 2.28 GB | 3.5 s / 5.08 GB | 8.8 s / 5.18 GB |
+| 6 | 1.14 GB | 1.42 GB | 2.4 s / 2.28 GB | 2.3 s / 4.77 GB | 8.8 s / 4.81 GB |
+(The first 8-bit 30 s run includes a cold text-encoder load, 1.2 s; the 6-bit row loaded it in 0.3 s.) The ACE-Step 240 s row (turbo, 8 bit, planner on): 48.9 s wall, 11.64 GB peak footprint (plan 21.8 s, diffuse 17.3 s, decode 9.4 s); in `footprints-acestep.json` as `generate240s`.
+Not claimed anywhere here: audio quality. Parity and footprints only.
+

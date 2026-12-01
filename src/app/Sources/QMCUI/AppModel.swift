@@ -66,11 +66,17 @@ public struct InstallSheetState {
     /// Set while installing (also when the sheet is closed and the status bar shows it).
     public var progress: InstallProgress?
     public var error: String?
+    /// Supplies the installer's plan for `(models, variant, bits)` — ACE-Step only. `nil` keeps the local computation.
+    public var planProvider: ((InstalledModels, String, Int) -> InstallPlan?)?
 
     public init(family: Family, variant: String, freeBytes: Int64, ramBytes: UInt64, installed: Set<String>, models: InstalledModels = InstalledModels()) {
         self.family = family; self.variant = variant; self.freeBytes = freeBytes; self.ramBytes = ramBytes
         self.installed = installed; self.models = models
     }
+
+    /// The installer's plan for the chosen variant and bits (ACE-Step; other families keep the local computation).
+    public var plan: InstallPlan? { isAceStep ? planProvider?(models, variant, bits) : nil }
+    private func plan(bits b: Int) -> InstallPlan? { isAceStep ? planProvider?(models, variant, b) : nil }
 
     public var info: FamilyInfo { Catalogue.info(family) }
     public var variantInfo: Variant { Catalogue.variant(family, variant) ?? info.defaultVariant }
@@ -94,7 +100,10 @@ public struct InstallSheetState {
         let needDit = !(models.dits[variant]?.contains(bits) ?? false)
         return (needDit || needShared) ? c.downloadBytes : 0
     }
-    public var downloadBytes: Int64 { components.reduce(0) { $0 + downloadBytes(of: $1) } }
+    public var downloadBytes: Int64 {
+        if isAceStep, let p = plan { return p.fetchBytes }
+        return components.reduce(0) { $0 + downloadBytes(of: $1) }
+    }
 
     /// Bytes kept on disk once installed: measured converted sizes for ACE-Step, `bits / 32` of the download otherwise.
     public func keptBytes(of c: ModelComponent, bits b: Int) -> Int64 {
@@ -104,6 +113,7 @@ public struct InstallSheetState {
         return c.id.hasSuffix("-shared") ? f.sharedBytes : f.ditBytes
     }
     public func keptBytes(bits b: Int) -> Int64 {
+        if isAceStep, let p = plan(bits: b) { return p.convertedBytes }
         guard isAceStep else { return Int64(Double(downloadBytes) * Double(b) / 32.0) }
         let needShared = !models.shared.contains(b)
         let needDit = !(models.dits[variant]?.contains(b) ?? false)
@@ -112,9 +122,28 @@ public struct InstallSheetState {
     }
     /// Download size at precision `b` (the shared parts may exist at one precision and not at the other).
     public func downloadBytes(bits b: Int) -> Int64 {
+        if isAceStep, let p = plan(bits: b) { return p.fetchBytes }
         var c = self; c.bits = b; return c.downloadBytes
     }
-    public func neededBytes(bits b: Int) -> Int64 { downloadBytes(bits: b) + keptBytes(bits: b) }
+    public func neededBytes(bits b: Int) -> Int64 {
+        if isAceStep, let p = plan(bits: b) { return p.neededBytes }
+        return downloadBytes(bits: b) + keptBytes(bits: b)
+    }
+    /// The header tag: "installing", "nothing to download", or "<X GB> to download" (ACE-Step: from the plan).
+    public var headerTagText: String {
+        if isInstalling { return "installing" }
+        if isAceStep, let p = plan {
+            return p.fetchBytes == 0 ? "nothing to download" : "\(Fmt.gb(p.fetchBytes)) to download"
+        }
+        return downloadBytes == 0 ? "installed" : "\(Fmt.gb(downloadBytes)) to download"
+    }
+    /// The Download disk row: with local files, the local bytes are said out loud.
+    public var downloadRowText: String {
+        if isAceStep, let p = plan, p.localBytes > 0 {
+            return "\(Fmt.gb(p.fetchBytes)) (\(Fmt.gb(p.localBytes)) found on this Mac, not downloaded)"
+        }
+        return Fmt.gb(downloadBytes)
+    }
     /// The sizes of ACE-Step rows are measured; the "~" stays only on estimates.
     public var sizesMeasured: Bool { isAceStep }
 
@@ -808,6 +837,7 @@ public final class AppModel {
         refreshStatus()
         var s = InstallSheetState(family: f, variant: v, freeBytes: freeBytes, ramBytes: ProcessInfo.processInfo.physicalMemory,
                                   installed: installedComponents, models: installedModels)
+        s.planProvider = { [weak self] models, v, b in self?.makeInstaller().plan(variant: v, bits: b, models: models) }
         s.changing = changingPrecision
         s.bits = s.recommendedBits
         if changingPrecision, f == .acestep, let cur = installedModels.bestBits(variant: v) {

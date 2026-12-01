@@ -142,7 +142,7 @@ struct InstallSheet: View {
                     .font(Theme.fontXS()).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Tag(text: s.isInstalling ? "installing" : (s.downloadBytes == 0 ? "installed" : "\(Fmt.gb(s.downloadBytes)) to download"), mono: true)
+            Tag(text: s.headerTagText, mono: true)
         }
     }
 
@@ -234,7 +234,7 @@ struct InstallSheet: View {
 
     private func disk(_ s: InstallSheetState) -> some View {
         Card {
-            diskRow("Download (official weights, deleted after conversion)", Fmt.gb(s.downloadBytes))
+            diskRow("Download (official weights, deleted after conversion)", s.downloadRowText)
             let tilde = s.sizesMeasured ? "" : "~"
             diskRow("Converted model, kept", tilde + Fmt.gb(s.keptBytes(bits: s.bits)))
             Rectangle().fill(Theme.line).frame(height: 1)
