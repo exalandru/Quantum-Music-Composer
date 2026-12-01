@@ -1,0 +1,264 @@
+# QMCEngine — ACE-Step 1.5 XL port notes (turbo + SFT, text2music, 5 Hz planner)
+
+Reference: `ace-step @ ca1e85fe9430179831e6bc6be790c332190a3866` (the commit `src/server/pyproject.toml` pins), torch 2.12.1 / MLX 0.32.4
+(= the core mlx-swift 0.33.0 embeds). Weights: `ACE-Step/Ace-Step1.5@19671f406d603126926c1b7e2adc169acbcade22` (vae, Qwen3-Embedding-0.6B),
+`acestep-v15-xl-turbo@d4a0b288b83ebb7e25a8c0b32c573c22e134e8ee`, `acestep-v15-xl-sft@d06de46b4622f781cf07f4a013a67d591ca52819`.
+Goldens: `tools/goldens/acestep_xl_capture.py` -> `$QUANTUM_DEV_DATA/QMC/goldens/acestep-xl/` (outside the repo, 124 MB). Run the tests with `make test-engine`.
+The Swift code is our own; the xocialize `mlx-ace-step-swift` port was not cloned or consulted (see `NOTICE`).
+
+## Which generation path the end-to-end golden uses
+
+`thinking=False` / no planner. In the pinned code a request without `audio_code_hints` (`conditioning_masks._build_chunk_masks_and_src_latents`)
+gets `src_latents = silence_latent[:T]` (the first T frames of `silence_latent.pt`, tiled beyond 15000), `chunk_masks = 1`, `is_covers = False`;
+the timbre reference is `silence_latent[:, :750]`. So `context_latents = cat(silence[:T], ones[T,64])` and the semantic hints are never used.
+This is a real path, not a stub. The planner-code path (codes -> FSQ `get_output_from_indices` -> detokenizer -> `src_latents`) is covered block by block with a
+fixed random code array (seeded, 150 codes -> 750 frames) plus one DiT velocity whose context comes from those hints (`context_hints`).
+
+## Dtype contract (identical in `acestep_xl_capture.dit_forward` and `ACEDiT`)
+
+| Part | Dtype |
+|---|---|
+| Qwen3-Embedding, lyric/timbre encoders, detokenizer, FSQ | fp32 compute (weights bf16 on disk for Qwen, fp32 in the XL checkpoint; read as fp32) |
+| DiT weights in memory | bf16, except `decoder.time_embed*` (fp32) |
+| DiT compute | `.fp32` (default since P1b, see "Activation dtype default") or `.bf16` (weights cast per use; no second resident copy) |
+| Timestep: sinusoid, 3-Linear MLP | fp32 (frequencies computed on the host in Double), result cast to the compute dtype |
+| RoPE tables | host Double -> Float32 once; applied to q/k in fp32 and cast back |
+| Latent state, CFG, APG, Euler, DCW | fp32 |
+| APG projection | Double on the host (torch runs it in float64) |
+| VAE | fp32, weight-norm fused in fp32 from the bf16 checkpoint |
+
+**Finding (premise differs from the brief).** The shipping MLX-py DiT is *not* bf16: `dit_convert.convert_decoder_weights` does `value.float().numpy()`,
+so QMC runs fp32 activations on bf16-rounded weights (about 17 GB resident, not 10 GB). The engine keeps bf16 weights and offers both compute modes.
+
+**Finding: bf16 compute is chaotic for turbo.** In the Python bf16 DiT a 1e-7 relative perturbation of the input moves the velocity by 5.6 % relL2
+(`build/agents/p1a/exp_rope.py`); bf16 vs fp32 compute is 13.7 % relL2 (turbo) and 2.6 % (SFT) for one velocity, 5.5 % / 9.3 % for the final latents of a full solve.
+Two bf16 implementations therefore cannot agree bit-for-bit. The parity contract is: per-block parity in `.fp32` (~1e-5), `.bf16` asserted against the fp32 reference with the
+Python bf16 path's own distance as the yardstick (Swift bf16 12.3 % vs Python 13.7 % turbo velocity; 5.1 % vs 5.5 % turbo final latents; 2.5 % vs 2.6 % / 8.9 % vs 9.3 % SFT).
+Rounding fp32 checkpoint weights to bf16 alone moves a turbo velocity by 3.7 % (SFT 0.7 %): torch fp32 with the original weights vs MLX fp32 with bf16 weights.
+
+## Per-block parity (relL2 / max abs vs golden; test = `make test-engine`)
+
+| Block | Reference | relL2 | max abs | Tolerance (relL2) | Why this tolerance |
+|---|---|---|---|---|---|
+| Tokenizer ids (caption prompt = `SFT_GEN_PROMPT`, lyrics) | transformers tokenizer | ids equal | - | exact | |
+| Qwen3-Embedding `last_hidden_state` (76 tokens) | torch fp32 CPU | 3.4e-6 | 1.5e-4 | 2e-5 | fp32 reduction order |
+| Qwen3 `embed_tokens` (lyrics) | torch | 0 | 0 | 1e-7 | table lookup |
+| text_projector | torch fp32 | 0 | 0 | 2e-5 | |
+| Lyric encoder (8 L, sliding/full) | torch fp32 | 1.2e-5 | 5.9e-5 | 3e-5 | fp32 SDPA order, torch pow vs host RoPE table |
+| Timbre encoder (751 tokens, sliding window live) | torch fp32 | 1.3e-7 | 2.4e-7 | 5e-5 | |
+| Packed `encoder_hidden_states` [lyric \| timbre \| text] | torch fp32 | 5.8e-7 | 5.9e-5 | 5e-5 | |
+| FSQ `get_output_from_indices` (150 codes) | vector_quantize_pytorch | 3.1e-8 | 7.5e-9 | 1e-7 | |
+| Detokenizer 150 codes -> 750 frames / 12 codes -> 60 | torch fp32 | 7.4e-7 / 8.9e-7 | 1.2e-5 | 5e-6 | |
+| `context_latents` silence / planner-code hints | torch | 0 / 5.9e-7 | 0 / 1.2e-5 | 1e-9 / 5e-6 | |
+| DiT velocity T=750 (375 tokens), cond / uncond / hints / CFG batch / T=61 odd | MLX-py DiT, fp32 compute | turbo 6.7e-6 / 1.5e-5 / 6.6e-6 / 9.4e-6 / 4.1e-6; SFT 2.4e-6 x5 | 7e-4 / 2e-5 | 2e-5 | |
+| Solve turbo, 8 steps, DCW haar, per step | own loop over MLX-py DiT | step 1 1.4e-7 ... step 8 8.7e-6 | 3.6e-4 | 5e-5 | error grows with the 8 steps, turbo is sensitive |
+| Solve SFT, 32 steps, CFG 4.0 + APG(-0.75), per step | same + torch `apg_forward` | step 1 3.6e-8 ... step 32 8.5e-6 | 1.1e-4 | 5e-5 | |
+| APG, 32 steps fed golden pred_cond/pred_uncond (momentum carried) | torch `apg_forward(dims=[1])`, float64 projection | <= 1.1e-7 | 1.8e-6 | 1e-5 | |
+| Seeded noise `MLXRandom.normal(key(seed))` | `mx.random.normal(key=mx.random.key(seed))` | 6e-10 | 3e-8 | 1e-9 | MLX-Swift RNG matches MLX-py: old seeds give the old starting noise |
+| VAE decode 40 frames / tiled 750 frames (512 / 64) turbo, SFT latents | MLX-py fp32 | 1.8e-6 / 1.3e-6 / 1.5e-6 | 2.1e-5 | 1e-5 | |
+| VAE vs torch diffusers (200 frames, golden side only) | torch fp32 | 4.1e-6 | 6e-5 | - | |
+| End to end (tokenizer ... VAE, fp32) latents vs golden solve | | turbo 4.6e-5, SFT 7.5e-5 | 1.1e-3 | 1e-3 | accumulates encoder + solve differences |
+| End to end waveform vs the shipping Python path (diagnostic) | MLX-py DiT with bf16-rounded timestep embedders | turbo 1.7e-2, SFT 1.4e-2 | 0.24 | - | the shipping path also rounds the timestep embedders to bf16 |
+| DiT velocity bf16 (Swift) vs fp32 ref | yardstick Python bf16 | turbo 0.123 vs 0.137; SFT 0.0247 vs 0.0256 | - | 1.5 x python | bf16 is chaotic |
+| Solve final latents bf16 (Swift) vs fp32 ref | yardstick Python bf16 | turbo 0.051 vs 0.055; SFT 0.089 vs 0.093 | - | 1.5 x python | |
+
+Mutation check: `APGGuidance.defaultMomentum` -0.75 -> +1.0 makes `testAPGMultiStepTorchSemantics` fail on steps 2..32 (31 failures) and
+`testSFTDiTAndSolve` fail from step 2 (relL2 2.7e-3 at step 2, 5.0e-2 at step 14); reverted by restoring the file (`diff` clean).
+
+## Sliding-window finding
+
+MLX-py's mask (`|i-j| <= 128`, additive -1e9) and torch's `create_4d_mask(..., is_sliding_window=True, is_causal=False)` have **identical visibility** for
+L in {31, 129, 130, 257, 258, 375} (`dit-torch-report.json`). End to end: the full torch DiT forward (torch mask, SDPA, T=750 -> 375 tokens > 257) with the engine's weights
+(bf16-rounded, fp32 compute) matches the MLX fp32 forward at relL2 2.4e-5 (turbo) and 4.3e-6 (SFT). Layers with an even index are sliding. The DiT passes `attention_mask=None` and
+`encoder_attention_mask=None` in both frameworks, so padded condition positions would be attended; with batch 1 and no padding this is moot.
+The encoders skip the mask when L <= 129 (every pair is inside the window) and build it otherwise (timbre encoder: 751 tokens).
+
+## Other findings
+
+- `pack_sequences(lyric, timbre)` then `pack_sequences(that, text)` gives the order **[lyric | timbre | text]** (the inventory said text first). Verified against the golden. With all-ones masks the stable sort is the identity; padded batches are not implemented (single request).
+- ResidualFSQ builds its FSQ layers with `preserve_symmetry=True`: code = `level * (2/(L-1)) - 1`, not `(level - L/2)/(L/2)`. Found by the first failing golden.
+- Cross-attention K/V are computed once per solve (`DiTCondition`), also with CFG (batch 2: cond ‖ `null_condition_emb`); identical numerics.
+- Turbo and SFT share the condition side: encoder outputs, FSQ/detokenizer outputs and `null_condition_emb` are bit-identical between the two checkpoints (max abs difference 0.0); only the DiT differs.
+- PCM16 hides the model's >10 kHz content: libsndfile's 16-bit path vs `(x*32767).rounded()` differ by 1-5 dB in the >10 kHz band on the same float audio. Band levels are therefore compared on float32 WAVs (`*.f32.wav`).
+- Chaos check scripts: `build/agents/p1a/exp_dtype.py`, `exp_rope.py` (not part of the package).
+
+## Timings and memory (qmc-bench, release build, 30 s of audio, M-series 96 GB, weights in the page cache, SwiftPM metallib)
+
+See `build/agents/p1a/bench.txt` for the raw lines.
+
+| Run | wall | text | condition | DiT load | solve | VAE | MLX peak | RTF |
+|---|---|---|---|---|---|---|---|---|
+| turbo bf16 (8 steps) | 3.7-8.4 s | 0.2-0.45 s | 0.1-0.6 s | 0.4-4.3 s | 1.95 s | 0.95 s | 15.75 GB | 3.6-8.3x |
+| turbo fp32 compute | 4.2 s | 0.22 | 0.09 | 0.42 | 2.45 | 0.97 | 15.75 GB | 7.2x |
+| SFT bf16 (32 steps, CFG) | 16.5-21.0 s | 0.2 | 0.1-0.6 | 0.4-4.3 | 14.7 s | 1.0 | 15.75 GB | 1.4-1.8x |
+| SFT fp32 compute | 18.4 s | 0.22 | 0.09 | 0.41 | 16.6 | 1.07 | 15.75 GB | 1.6x |
+
+The first run after boot pays the disk read of the 20 GB fp32 shards (the ranges above are cold vs warm). The Python reference path (fp32 compute) measured in the golden run: turbo DiT 2.2 s, SFT DiT 15.6 s on the same machine.
+The MLX peak is the loading transient (one 5 GB fp32 shard resident next to the converted bf16 weights, ~10 GB); steady-state during the solve is lower (peak not sampled per stage).
+The product converter should write bf16 (or quantised) weights once, which removes the transient and the fp32 read.
+
+## Spectral comparison (float32 renders, same request and noise, mean dB per band)
+
+See `build/agents/p1a/bands.txt`. Swift minus Python reference: turbo bf16 -0.1 / -0.1 / -0.2 / -0.2 / -0.2 dB (<1k, 1-4k, 4-10k, 10-16k, >16k), SFT bf16 -0.1 / -0.1 / 0.0 / +0.2 / -0.2,
+fp32 compute 0.0 everywhere. No band above 16 kHz is louder than the reference.
+
+## Not done in this step (P1a, superseded by the P1b section below for the planner)
+
+Planner (4B) and its FSM, LM-side CFG, covers/repaint/extend, the product converter (bf16/8-bit on-device) and the `--serve` protocol. `silence_latent.pt` is read from its safetensors export next to the goldens (a torch pickle); the converter must bundle it.
+
+# P1b — the 5 Hz planner (`acestep-5Hz-lm-4B`) and the full caption + lyrics -> song path
+
+Weights: `ACE-Step/acestep-5Hz-lm-4B@0a3ec94b557aea7d508da38b31cfe7341f6ff737` (bf16, 8.4 GB, `HF_HOME=$QUANTUM_DEV_DATA/QMC/hf`).
+Pipeline: `ACERequest.planner` (default **true**, as QMC 0.3 ran it) -> planner (phase 1 CoT, phase 2 codes) -> the planner is released
+(`Memory.clearCache()`) -> text encoder -> condition encoders + detokenizer -> DiT -> VAE. `planner = false` is the P1a silence-latent path.
+The planner never coexists with the DiT: with the planner on, the MLX peak stays at the DiT load transient (15.76 GB; planner alone 8.95 GB).
+
+## Which network, and why
+
+mlx-swift-lm 3.33.0's `Qwen3Model` loads this checkpoint unchanged (36 layers, 2560, GQA 32/8, tied embeddings, vocab 217204, `model.`
+key prefix) and runs with a KV cache, so it is used as is (no own Qwen3 for the planner). Two things came from our side: the inner
+`embedTokens` is `internal`, so the loop takes the hidden state of `Qwen3Model.model` and multiplies the last position with its own
+reference to the embedding table (`h @ E^T`, what `embed_tokens.as_linear` does); and `Qwen3Configuration.vocabularySize` is internal, so the vocab
+size is read from the table. With the non-fast-math metallib the Swift bf16 logits are **bit-identical to mlx-lm's** (relL2 0 over 5 x 64 x 217204 values).
+
+## What is ported (Python reference: `constrained_logits_processor.py`, `llm_inference.py` `_run_mlx_single_native`, `inference.py`, all at the pinned commit)
+
+- `PlannerFSM.swift`: the processor, state by state (THINK_TAG ... CODES_GENERATION), prefix trees over **token-id sequences** (bpm 30-300, duration
+  10-600, timesignature {2,3,4,6}, keyscale 70 values, language 51 values), a genres index (sorted array equivalent to the character trie; `genres_vocab.txt`
+  is bundled as a SwiftPM resource), user-provided fields forced token by token (`" {value}\n"`), caption mode (audio codes + backtick blocked, 512-token cap,
+  field-name detection after a non-indented line), `stop_at_reasoning` (EOS is forced where `</think>` would start, so phase 1 ends with `<|im_end|>`),
+  the `scores.zero_()` quirk after an in-call transition. The two data-dependent decisions (greedy language token, top-1 after a caption newline) go through
+  a `ScoreOracle`, which is what lets the tests replay the Python processor without the model.
+- Phase 2: only the 64000 valid `<|audio_code_N|>` tokens and EOS are allowed; EOS is blocked until `int(5 x duration)` codes and forced at that count
+  (`max_new_tokens = codes + 10`); LM-side CFG `uncond + 2.0 (cond - uncond)` on the raw logits (uncond prompt = `NO USER INPUT` + `<think>\n\n</think>`), then the
+  fp32 masks, log-softmax, top-p 0.9, `categorical(logprobs / 0.85)` (top-k off, repetition penalty 1.0 as `inference.py`; both implemented). Chat prompts are rendered by hand
+  (the Qwen3 template with an open assistant turn); the CoT block is `yaml.dump(sort_keys=True, allow_unicode=True)` -> a port of PyYAML's emitter for flat str/int
+  mappings (implicit resolver, `analyze_scalar`, plain / single / double quoted writers, 80-column folding).
+- `Pipeline`: the planner fills what the user left empty (`_update_metadata_from_lm`): bpm, key, time signature, duration (<= 0), and the CoT caption replaces the
+  caption (`use_cot_caption`). The user's bpm, key, duration, time signature and **language** are forced into the CoT. (The pinned `inference.py` only
+  passes bpm/keyscale/timesignature/duration as `user_metadata`; forcing language follows the P1b brief. `ACERequest.language == nil` lets the planner decide and the DiT lyric header reads "en".)
+  With bpm + key + time signature + duration all given the pinned flow skips phase 1 (`has_all_metas`); so does ours.
+
+## Sampling RNG
+
+The sampler reproduces mlx-lm: `MLXRandom.seed(s)` + `categorical` give the **same draws as `mx.random.seed(s)` + mlx-lm's `make_sampler`** (24 draws on 217204-way
+distributions, test `testSamplerMatchesMLXLM`), and the top-p kept-set sizes are equal. Token-level reproduction of a whole generation from a seed is *not* asserted:
+bf16 logits are bit-identical only under the non-fast-math metallib (the tests', not SwiftPM's default), and the pinned Python never seeds the single-item path, so the QMC
+0.3 planner output was not reproducible either. Parity is asserted teacher-forced (below) and on the FSM, plus the sampler on fixed logits.
+
+## Parity (relL2 / test; goldens `planner*.safetensors|json` from `tools/goldens/acestep_xl_capture.py planner | planner-logits | planner-misc | planner-edge`)
+
+| Block | Reference | Result | Tolerance |
+|---|---|---|---|
+| Prompt text + ids: phase 1 cond (645) / uncond (575), phase 2 cond (789) / uncond (33) | HF tokenizer + `build_formatted_prompt*` | equal | exact |
+| CoT YAML (44 cases incl. folding, quoting, `no`/`yes`/`~` languages, empty) | PyYAML `yaml.dump` via `_format_metadata_as_cot` | equal | exact |
+| `parse_lm_output` metadata (4 generations) | Python | equal | exact |
+| FSM allowed sets, 691 steps: 4 real CoT generations (free / all user fields / genres on / QMC flow) + 2 scripted walks (bpm 300 and 30, duration 600 and 10, `F# minor`, `Bb major`, `yue`, genres trie) | the Python processor, set recorded at every step | **0 mismatches** | identical |
+| Sampler: 24 categorical draws, top-p kept sets, repetition penalty | mlx-lm `make_sampler` after `mx.random.seed` | equal | exact |
+| Teacher-forced logits, fp32 compute, 5 x 64 positions x 217204 (phase 1 head/generation, phase 2 head/generation, phase 2 uncond) | torch fp32 CPU, same bf16-origin weights | relL2 5.6e-7 ... 7.0e-6, max abs 4e-4, argmax 64/64 per block | 3e-5 |
+| Teacher-forced logits, bf16 compute | torch fp32 (yardstick: mlx-lm bf16 vs the same fp32) | 2.080e-2 / 2.156e-2 / 2.080e-2 / 5.761e-3 / 4.007e-3 = mlx-lm's own distance | 1.5 x yardstick |
+| bf16 Swift vs bf16 mlx-lm, same logits | mlx-lm | relL2 0, max abs 0 | 1e-6 |
+| End to end (real model): 10 s -> exactly 50 codes then EOS; user bpm / key / duration / language verbatim in the CoT (phase 1 text and the phase 2 prompt); all five fields forced in phase 1 | | pass | exact |
+
+Argmax agreement of bf16 logits with the fp32 reference is 28/64 and 13/64 on the code positions (flat distributions over 64000 codes; bf16 rounding of the logits
+reorders near-ties). That is the bf16 numerics of the shipping Python path too (mlx-lm gives the same logits bit for bit), not a port error.
+
+## Mutation check
+
+`PlannerVocab.bpmRange` `30 ... 300` -> `30 ... 301`: `testFSMAllowedSetsEqualPythonProcessor` fails with 2 mismatches (`edge_max` and `edge_min` step 8, state BPM_VALUE,
+Swift allows token 16 = digit `1` after the prefix `3,0`); the four sampled CoTs do not visit that prefix (bpm 90-120), so the scripted walks are the part of the witness
+that proves the bound. Reverted by restoring the saved file (`diff` clean). Log: `build/agents/p1b/mutation.log`.
+
+## Findings worth keeping
+
+- **Python `str.strip()` is not Foundation's trimming.** U+200B is not whitespace in Python; two genre tokens (` \u200b`, ` \u200b\u200b`) were allowed by Swift only until `PyStrip` followed Python's `isspace`. Port string-processing code against Python's definitions, and compare at every step.
+- Genres: with `skip_genres` the pinned flow never emits them; with genres on, the first value token cannot carry a leading space (the trie has none), so the output reads `genres:Children's music`.
+- `stop_at_reasoning` forces EOS instead of `</think>` (remaining 8 <= 10 chars), so the phase-1 text ends with `<|im_end|>` and `parse_lm_output` takes its "no `</think>`" branch.
+- The tokenizer has 65535 `<|audio_code_N|>` tokens, only N <= 63999 are valid; the other 1535 are neither blocked in the caption nor allowed in phase 2 (as Python).
+- Host-side `arange(217204)` per step in the top-p inverse permutation cost 17 ms/token; `MLXArray.arange(n, dtype:)` on the device brings the loop to the network floor (forward 14.9 ms,
+  forward + sampler 16.6 ms, two CFG forwards 20.4 ms per step, bf16 4B).
+- Planner speed (release, bf16, 30 s request, 147 + 151 tokens): phase 1 2.7 s (55 tok/s; the Python bridge path: 59), phase 2 3.7 s (41 tok/s with CFG; Python: 47.6), load 0.8-2.0 s.
+- The planner CoT for the French track at bpm 115 / C major / 30 s / fr is the same for turbo and SFT (planner seed 1234); see `build/agents/p1b/bench-planner-*.txt`.
+
+## Activation dtype default (DiT)
+
+fp32 compute costs 1.15x (turbo) and 1.10x (SFT) the bf16 wall time for 30 s (diffuse alone 1.27x / 1.12x; release, warm, one run each: turbo 3.4 s -> 3.9 s, SFT 15.5 s -> 17.1 s,
+`build/agents/p1b/dtype-bench.txt`), under the 1.35x limit, so **`.fp32` is the default** (`ACEPipeline`, `ACEDiT`, `qmc-bench`); `.bf16` stays selectable (`--precision bf16`).
+
+## Not done
+
+covers/repaint/extend, batched/padded conditions, GPU-tier dependent
+`max_duration` (the constraint uses 600 s, the value the pinned GPU config returns on this 96 GB Mac).
+
+
+# P4 — `qmc-engine --serve` (protocol v1, `PROTOCOL.md`) and the on-device converter
+
+Executable `qmc-engine` (target `QMCEngineServer`): `--serve` and `convert`. The library keeps the P1 API; `ACEPipeline` now splits a request into
+`prepare` (planner, text encoder, condition modules: once) and `render` (DiT + VAE: once per take) and reports through `ACEHooks` (events, cancel).
+
+## Conversion rules (per module; `QuantRules`, `QMCConverter`)
+
+Affine, group 64, 8 or 6 bits (4 accepted, never the default), MLX packing; weights are cast to bf16 first (the bf16-weight reference), `scales` / `biases` stored bf16.
+A tensor is quantized when it is a 2-D `.weight` whose input dimension is a multiple of 64 and the module is on the list:
+
+| Module | Quantized | Stored as is (dtype) |
+|---|---|---|
+| DiT `decoder.*` | all Linears of the 32 layers (self/cross attention q,k,v,o; MLP gate, up, down) and `condition_embedder` | norms, `scale_shift_table`s, `proj_in`/`proj_out` conv kernels, biases: bf16; `time_embed*` (all of it): fp32 as the reference keeps it |
+| Condition encoder (`encoder.*`: lyric + timbre encoders, text projector), detokenizer (`detokenizer.*`) | their Linears (including the three `embed_tokens` Linears and `detokenizer.proj_out`) | norms, biases, `special_token(s)`, `null_condition_emb`: source dtype (fp32; tiny) |
+| `tokenizer.quantizer.*` | nothing (`project_out` has 6 inputs) | source dtype |
+| Qwen3-Embedding-0.6B text encoder | **nothing** | bf16 as shipped. Quantized it moved `last_hidden_state` by 6.2 % (8 bit) / 14 % (6 bit) relL2 for a 0.4 GB saving |
+| Planner (Qwen3 4B) | the 36 layers' Linears | `model.embed_tokens` (the tied output head, kept exact) and norms: bf16 |
+| VAE (decoder only; `encoder.*` is not written) | nothing (conv kernels and weight-norm pairs) | source dtype |
+| `silence_latent.pt` -> `silence_latent.safetensors` | - | fp32 `[1, 15000, 64]` (the `.pt` stores `[1, 64, 15000]`; the converter reads the torch zip without torch and transposes) |
+
+Not written: `tokenizer.attention_pooler.*`, `tokenizer.audio_acoustic_proj.*` (the audio tokenizer, unused by text2music).
+Deviation from the brief's "everything else bf16": the condition side keeps its fp32 source dtype (the reference computes it in fp32 and the tensors are tiny).
+Streaming: each tensor is `pread` from the shard, cast, quantized, evaluated and parked in a ~1 GB output buffer written as one shard; the MLX buffer cache is capped at 256 MB
+during a conversion. Peak footprint 1.9 GB (DiT) / 4.6 GB (shared, the 1.1 GB embedding table dominates) against 20 GB of fp32 input.
+Two things found on the way: `FileHandle.read` returns autoreleased NSData that piled up to 17.9 GB footprint in one loop (`pread` into an own buffer: 1.9 GB), and an HF snapshot's
+shards are symlinks, so `attributesOfItem` reports the link's 76 bytes (truncation check resolves symlinks first).
+
+## Quantized parity (fixtures: `$QUANTUM_DEV_DATA/QMC/converted/fixtures/<variant><bits>/{dit,shared}`; test `QuantParityTests`, lines in `build/agents/p4/qparity.log`)
+
+DiT: reference = the raw checkpoint at bf16 weights and fp32 compute (what P1a asserted against the goldens), same golden inputs; one velocity (cond, T=750) and the full golden solve
+(turbo 8 steps; SFT 32 steps, CFG 4 + APG). relL2:
+
+| | velocity 8 bit | solve 8 bit | velocity 6 bit | solve 6 bit | bf16-compute floor (P1a, same inputs) |
+|---|---|---|---|---|---|
+| turbo | 8.94e-2 | 6.34e-2 | 2.15e-1 | 3.24e-1 | velocity 1.23e-1, solve 5.1e-2 |
+| SFT | 1.65e-2 | 8.96e-2 | 4.96e-2 | 1.26e-1 | velocity 2.5e-2, solve 8.9e-2 |
+
+Bounds (`QuantBounds`): 1.5 x the measured value of that variant and bit width, rounded up to two significant digits (the factor P1 uses against its bf16 yardsticks): velocity / solve turbo 8 0.14 / 0.096, turbo 6 0.33 / 0.49,
+SFT 8 0.025 / 0.14, SFT 6 0.075 / 0.19. Per variant, because one shared bound would be 8x too loose for SFT. Also asserted: 6-bit velocity is further from the reference than 8-bit (a loader that ignored the bit width would pass otherwise).
+Reading: 8-bit costs about what bf16 compute itself costs (turbo's solve is chaotic: the reference's own bf16 floor is 5 %); 6-bit turbo is 3.2e-1 on the final latents, 6x its bf16 floor. No audio quality claim is made.
+
+Condition side (shared part, from the turbo snapshot): packed `encoder_hidden_states` 7.70e-3 (8) / 2.34e-2 (6) relL2, detokenizer hints (150 codes) 3.28e-3 / 9.20e-3; bounds 0.012 / 0.036 and 0.005 / 0.014. The stored text encoder equals the raw one (3.4e-6).
+
+Planner (bf16 compute as shipped; 5 teacher-forced blocks x 64 x 217204, torch fp32 reference): worst relL2 3.90e-2 (8) / 1.175e-1 (6), the unquantized bf16 network 2.16e-2. Bounds 0.059 / 0.18.
+Argmax agreement on the three peaked blocks (phase-1 rows, phase-2 head): 186/192 (8) / 179/192 (6) against 191/192 unquantized bf16; bound 180 / 172. On the phase-2 code rows (flat over 64000 codes) agreement is 20/64, 17/64 (8) and 16/64, 16/64 (6) vs 28/64, 13/64 for the unquantized bf16 network: near-ties, reported, not asserted.
+
+Mutation: `bits: r.bits` -> `bits: r.bits == 6 ? 5 : r.bits` in the converter's `quantized(...)` call (6-bit files written with 5 bits; the loader infers the width from the shapes, so everything loads): `testDiTTurbo` fails,
+6-bit velocity relL2 0.471 > 0.33 (the solve, 0.264 < 0.49, would not have caught it: chaos swallows the difference, so the velocity check is the sharp one). Reverted by restoring the saved file (`diff` clean). Log `build/agents/p4/mutation.log`.
+
+## Serving
+
+Residency is in PROTOCOL.md. Measured on the 8-bit fixtures (debug test build, 10 s clips): planner 4.7 s (load 0.7 s + 170 + 50 tokens), DiT load 0.14 s (lazy; first solve pays the page-in), VAE 0.26 s.
+FLAC: `AVAudioFile` picks the container from the extension (a `.part` name came out as CAF holding FLAC; a symlink alias failed with -54), so the FLAC is written as `<tmp>.flac` and moved to `<out>.part`.
+`JSONSerialization` bridges the number 1 to `Bool` (`1 is Bool` is true): the request parser checks `CFBooleanGetTypeID`.
+
+## Footprints (install sheet; `tools/bench/footprints.sh` -> `tools/bench/footprints-acestep.json`)
+
+M3 Ultra 96 GB, release build, one GPU job at a time, fresh engine process per measurement, weights just written (page cache warm). Generation: 30 s, planner on (bits of the planner = bits of the DiT),
+1 take, the variant's defaults (turbo 8 steps; SFT 32 steps, guidance 4), French lyrics, bpm 115, C major. Footprint = kernel lifetime peak of `phys_footprint` (engine `done.peakFootprintGB`; `/usr/bin/time -l` of the whole process agrees to 0.01 GB); MLX peak is the allocator's active peak.
+
+| variant | bits | dit on disk | shared on disk | convert wall (dit + shared) | convert peak footprint | generate 30 s wall | generate peak footprint | MLX peak |
+|---|---|---|---|---|---|---|---|---|
+| turbo | 8 | 4.71 GB | 7.10 GB | 10.5 s | 4.61 GB | 8.1 s | 11.99 GB | 11.94 GB |
+| turbo | 6 | 3.69 GB | 6.01 GB | 8.7 s | 4.61 GB | 8.2 s | 11.98 GB | 10.92 GB |
+| SFT | 8 | 4.71 GB | 7.10 GB | 9.1 s | 4.61 GB | 21.2 s | 12.99 GB | 11.94 GB |
+| SFT | 6 | 3.69 GB | 6.01 GB | 8.7 s | 4.61 GB | 21.4 s | 11.98 GB | 10.92 GB |
+
+(The shared part is the same for both variants up to the source snapshot it was built from.) The conversion reads 20 GB of fp32 per variant from a warm cache: the times say nothing about a cold disk.
+**MLX buffer cache.** Without a limit the engine reached a 33.9 GB footprint at an 11.9 GB MLX peak (30 s, planner, turbo 8) in 10.8 s; `Memory.cacheLimit` 512 MB gives 13.0 GB in 8.3 s (256 MB: 12.8 GB, 1 GB: 13.2 GB, 2 GB: 14.6 GB, all 8.2 s).
+`qmc-engine` therefore sets 512 MB at start (`QMC_MLX_CACHE_MB` overrides). The stage where the peak falls was not measured per stage (the 6-bit rows are 1.0 GB below the 8-bit ones, which both the DiT and the planner explain).
+The app's placeholder `memoryGB: [8: 9, 6: 7]` in `Catalogue.swift` is below these measurements (12.0-13.0 GB at 30 s with the planner).

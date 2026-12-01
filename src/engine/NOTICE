@@ -1,0 +1,11 @@
+QMCEngine — third-party code and references
+
+No third-party source code is incorporated in this package. The Swift implementation is written from the pinned
+ACE-Step 1.5 Python package (https://github.com/ace-step/ACE-Step-1.5, Apache-2.0, commit ca1e85fe9430179831e6bc6be790c332190a3866),
+which is used as the numerical reference only (tools/goldens, dev-time, never shipped). Algorithms re-implemented from it:
+the DiT/encoder/detokenizer architecture, the flow-matching sampler, APG guidance, DCW and the Oobleck VAE tiled decode.
+
+xocialize/mlx-ace-step-swift (MIT) was named as a structural guide; it was not cloned or read for this step and nothing was adapted from it.
+Package layout, golden-capture and parity-test conventions follow the project's sibling Quantum-Image-Studio engine (same owner).
+
+The planner (P1b) re-implements `constrained_logits_processor.py` and the two-phase loop of `llm_inference.py` from the same package; `Sources/QMCEngine/Resources/genres_vocab.txt` is that package's `acestep/genres_vocab.txt` unchanged (sha256 57767ff1...b2868). PyYAML's emitter (MIT) is re-implemented for the CoT block (golden-tested against PyYAML). The network is mlx-swift-lm's Qwen3Model (MIT, dependency, not copied).

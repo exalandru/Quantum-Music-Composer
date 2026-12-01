@@ -1,0 +1,197 @@
+{
+  "engine": "qmc-engine, swift build -c release (MLX Swift 0.33.0)",
+  "family": "acestep",
+  "machine": {
+    "memoryGB": 96,
+    "model": "Apple M3 Ultra",
+    "os": "27.2"
+  },
+  "measuredAt": "2026-11-30T23:49:25+01:00",
+  "request": "30 s, planner on (4B, same bits as the DiT), 1 take, defaults of the variant (turbo 8 steps; sft 32 steps, guidance 4), fresh engine process, weights in the page cache",
+  "variants": {
+    "sft": {
+      "precisions": {
+        "6": {
+          "convert": {
+            "dit": {
+              "bytesOnDiskDu": 3686903808,
+              "engineSeconds": 4.39,
+              "mlxPeakGB": 1.14,
+              "peakFootprintGB": 1.85,
+              "peakRSSGB": 1.54,
+              "wallSeconds": 4.41
+            },
+            "peakFootprintGB": 4.61,
+            "peakRSSGB": 4.36,
+            "shared": {
+              "bytesOnDiskDu": 6072180736,
+              "engineSeconds": 4.28,
+              "mlxPeakGB": 1.11,
+              "peakFootprintGB": 4.61,
+              "peakRSSGB": 4.36,
+              "wallSeconds": 4.31
+            },
+            "wallSeconds": 8.72
+          },
+          "convertedBytes": {
+            "dit": 3686610607,
+            "shared": 6008937803,
+            "total": 9695548410
+          },
+          "generate30s": {
+            "audioSeconds": 30,
+            "engineSeconds": 21.36,
+            "loadSeconds": {
+              "condition": 0.06,
+              "dit": 0.11,
+              "planner": 0.75,
+              "text_encoder": 0.2,
+              "vae": 0.0
+            },
+            "peakFootprintGB": 11.98,
+            "peakMemoryGB": 10.92,
+            "processPeakFootprintGB": 11.98,
+            "wallSeconds": 21.36
+          },
+          "measured": true
+        },
+        "8": {
+          "convert": {
+            "dit": {
+              "bytesOnDiskDu": 4705341440,
+              "engineSeconds": 4.66,
+              "mlxPeakGB": 1.16,
+              "peakFootprintGB": 1.87,
+              "peakRSSGB": 1.54,
+              "wallSeconds": 4.68
+            },
+            "peakFootprintGB": 4.61,
+            "peakRSSGB": 4.36,
+            "shared": {
+              "bytesOnDiskDu": 7158841344,
+              "engineSeconds": 4.37,
+              "mlxPeakGB": 1.11,
+              "peakFootprintGB": 4.61,
+              "peakRSSGB": 4.36,
+              "wallSeconds": 4.4
+            },
+            "wallSeconds": 9.08
+          },
+          "convertedBytes": {
+            "dit": 4705040265,
+            "shared": 7095593051,
+            "total": 11800633316
+          },
+          "generate30s": {
+            "audioSeconds": 30,
+            "engineSeconds": 21.18,
+            "loadSeconds": {
+              "condition": 0.06,
+              "dit": 0.14,
+              "planner": 0.78,
+              "text_encoder": 0.19,
+              "vae": 0.0
+            },
+            "peakFootprintGB": 12.99,
+            "peakMemoryGB": 11.94,
+            "processPeakFootprintGB": 12.99,
+            "wallSeconds": 21.18
+          },
+          "measured": true
+        }
+      }
+    },
+    "turbo": {
+      "precisions": {
+        "6": {
+          "convert": {
+            "dit": {
+              "bytesOnDiskDu": 3686903808,
+              "engineSeconds": 4.35,
+              "mlxPeakGB": 1.14,
+              "peakFootprintGB": 1.85,
+              "peakRSSGB": 1.54,
+              "wallSeconds": 4.38
+            },
+            "peakFootprintGB": 4.61,
+            "peakRSSGB": 4.36,
+            "shared": {
+              "bytesOnDiskDu": 6072180736,
+              "engineSeconds": 4.26,
+              "mlxPeakGB": 1.11,
+              "peakFootprintGB": 4.61,
+              "peakRSSGB": 4.36,
+              "wallSeconds": 4.29
+            },
+            "wallSeconds": 8.67
+          },
+          "convertedBytes": {
+            "dit": 3686610497,
+            "shared": 6008937753,
+            "total": 9695548250
+          },
+          "generate30s": {
+            "audioSeconds": 30,
+            "engineSeconds": 8.15,
+            "loadSeconds": {
+              "condition": 0.06,
+              "dit": 0.11,
+              "planner": 0.75,
+              "text_encoder": 0.2,
+              "vae": 0.0
+            },
+            "peakFootprintGB": 11.98,
+            "peakMemoryGB": 10.92,
+            "processPeakFootprintGB": 11.98,
+            "wallSeconds": 8.15
+          },
+          "measured": true
+        },
+        "8": {
+          "convert": {
+            "dit": {
+              "bytesOnDiskDu": 4705341440,
+              "engineSeconds": 5.59,
+              "mlxPeakGB": 1.16,
+              "peakFootprintGB": 1.87,
+              "peakRSSGB": 1.54,
+              "wallSeconds": 6.11
+            },
+            "peakFootprintGB": 4.61,
+            "peakRSSGB": 4.36,
+            "shared": {
+              "bytesOnDiskDu": 7158841344,
+              "engineSeconds": 4.37,
+              "mlxPeakGB": 1.11,
+              "peakFootprintGB": 4.61,
+              "peakRSSGB": 4.36,
+              "wallSeconds": 4.41
+            },
+            "wallSeconds": 10.52
+          },
+          "convertedBytes": {
+            "dit": 4705040149,
+            "shared": 7095593121,
+            "total": 11800633270
+          },
+          "generate30s": {
+            "audioSeconds": 30,
+            "engineSeconds": 8.14,
+            "loadSeconds": {
+              "condition": 0.06,
+              "dit": 0.14,
+              "planner": 0.78,
+              "text_encoder": 0.2,
+              "vae": 0.0
+            },
+            "peakFootprintGB": 11.99,
+            "peakMemoryGB": 11.94,
+            "processPeakFootprintGB": 11.99,
+            "wallSeconds": 8.14
+          },
+          "measured": true
+        }
+      }
+    }
+  }
+}

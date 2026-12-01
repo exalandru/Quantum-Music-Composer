@@ -1,0 +1,81 @@
+import AppKit
+import QMCCore
+import QMCUI
+import SwiftUI
+
+@MainActor
+enum Boot {
+    /// `QMC_DATA_ROOT` redirects the library. The engine is the `qmc-engine` bundled in `Contents/Helpers/` (with its MLX
+    /// metallib next to it); `QMC_ENGINE_PATH` overrides it for development (a stub then needs no weights).
+    static let model: AppModel = {
+        let env = ProcessInfo.processInfo.environment
+        if let o = env["QMC_ENGINE_PATH"], !o.isEmpty {
+            return AppModel(paths: .standard(), engineURL: URL(fileURLWithPath: o))
+        }
+        let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
+        let engine = helpers.appendingPathComponent("qmc-engine")
+        guard FileManager.default.isExecutableFile(atPath: engine.path) else { return AppModel(paths: .standard()) }
+        let metallib = helpers.appendingPathComponent("mlx.metallib")
+        return AppModel(paths: .standard(), engineURL: engine, requireInstalledModels: true,
+                        engineEnvironment: ["QMC_MLX_METALLIB": metallib.path])
+    }()
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var signalSources: [DispatchSourceSignal] = []
+
+    /// SIGTERM / SIGINT / SIGHUP quit the app the normal way, so the engine is stopped and nothing is left running.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        for sig in [SIGTERM, SIGINT, SIGHUP] {
+            signal(sig, SIG_IGN)
+            let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            src.setEventHandler { NSApp.terminate(nil) }
+            src.resume()
+            signalSources.append(src)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { Boot.model.shutdown() }
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+@main
+struct QMCApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var model = Boot.model
+
+    var body: some Scene {
+        Window("Quantum Music Composer", id: "main") {
+            MainView(app: model)
+                .frame(minWidth: 1024, minHeight: 680)
+                .onAppear {
+                    model.installKeyMonitor()
+                    model.presentImportIfFirstLaunch()
+                    if model.importSheet == nil { model.ensureProject(); model.reloadFeed() }
+                }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1440, height: 900)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Project") { model.createProject() }.keyboardShortcut("n", modifiers: .command)
+            }
+            CommandGroup(after: .sidebar) {
+                Button(model.railCollapsed ? "Show Rail" : "Hide Rail") { model.toggleRail() }
+                    .keyboardShortcut("0", modifiers: .command)
+            }
+            CommandGroup(after: .textEditing) {
+                Button("Search Projects") { model.focusSearch() }.keyboardShortcut("f", modifiers: .command)
+            }
+            CommandMenu("Generation") {
+                Button("Generate") { model.generate() }.keyboardShortcut(.return, modifiers: .command)
+                Button(model.queuePaused ? "Resume Queue" : "Pause Queue") { model.togglePause() }
+                    .keyboardShortcut(".", modifiers: [.command, .shift])
+            }
+        }
+
+        Settings { SettingsView(app: model) }
+    }
+}

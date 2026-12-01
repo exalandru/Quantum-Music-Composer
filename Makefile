@@ -10,7 +10,7 @@ MM := $(ROOT)/build/native/mm-synth
 export UV_PROJECT_ENVIRONMENT := $(ROOT)/.venv
 
 .PHONY: help install install-server install-dashboard dev-server dev-dashboard \
-	test test-server test-dashboard test-app lint build build-server build-dashboard build-app build-dmg dmg-background dmg-preview sa3 mm app-icon clean
+	test test-server test-dashboard test-app test-engine test-native-app build-native-app lint build build-server build-dashboard build-app build-dmg dmg-background dmg-preview sa3 mm app-icon clean
 
 help:
 	@printf '%s\n' \
@@ -56,6 +56,20 @@ test-dashboard:
 
 test-app:
 	swift test --package-path "$(MENUBAR_DIR)"
+
+# MLX Swift engine (parity against goldens in $QUANTUM_DEV_DATA/QMC/goldens, see tools/goldens). Winograd off: the goldens
+# were captured without it. Never run `swift test` under `timeout` or `&`: the guard kills the whole process tree.
+test-engine:
+	cd "$(ROOT)/src/engine" && swift build --product qmc-engine && MLX_CONV_WINOGRAD=0 TEST_TIMEOUT_S=$${TEST_TIMEOUT_S:-3000} TEST_MEM_LIMIT_GB=$${TEST_MEM_LIMIT_GB:-60} "$(ROOT)/scripts/swift-test-guarded.sh"
+
+# The native SwiftUI app (QMCCore + QMCUI) with the stub engine. The guard kills the whole process tree on a time or
+# memory limit; never run it under `timeout` or `&`. Wait for any `swiftpm-testing-helper` of src/engine first.
+test-native-app:
+	cd "$(ROOT)/src/app" && TEST_TIMEOUT_S=$${TEST_TIMEOUT_S:-900} TEST_MEM_LIMIT_GB=$${TEST_MEM_LIMIT_GB:-8} "$(ROOT)/scripts/swift-test-guarded.sh"
+
+# dist/native/Quantum Music Composer.app (com.exalandru.qmc, ad-hoc signed). The old `build-app` is unchanged.
+build-native-app:
+	"$(ROOT)/scripts/build-native-app.sh"
 
 lint:
 	uv run --project "$(SERVER_DIR)" ruff check "$(SERVER_DIR)" "$(ROOT)/scripts"

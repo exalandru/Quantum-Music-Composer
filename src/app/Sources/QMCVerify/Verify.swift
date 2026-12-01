@@ -1,0 +1,623 @@
+import AppKit
+import Foundation
+import QMCCore
+import QMCUI
+import SwiftUI
+
+/// Dev-only verification tool (never shipped, no flag in the app).
+///   QMCVerify shots <out-dir> [--reuse]   renders every state off-screen to PNG, asserts behaviours, dumps control frames
+///   QMCVerify smoke-prepare               imports the 0.3 backup into QMC_DATA_ROOT and persists a 2-take request in the queue
+///   QMCVerify counts                      prints the library counts of QMC_DATA_ROOT
+/// `QMC_DATA_ROOT` is required: this tool never touches the real library. Engine: the sibling `StubQMCEngine`.
+
+final class VerifyWindow: NSWindow {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+func fail(_ s: String) -> Never { fputs("QMCVerify: \(s)\n", stderr); exit(2) }
+
+func dataRoot() -> URL {
+    guard let r = ProcessInfo.processInfo.environment["QMC_DATA_ROOT"], !r.isEmpty else { fail("QMC_DATA_ROOT is required") }
+    if r.contains("Application Support/com.exalandru.qmc") { fail("refusing to use the real library") }
+    return URL(fileURLWithPath: r, isDirectory: true)
+}
+
+/// A converted directory as `convert` leaves it (a manifest listing one small file): the install state the sheets read.
+func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int) {
+    let dir = part == "shared" ? ModelLayout.sharedDir(models, bits: bits) : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? Data(count: 16).write(to: dir.appendingPathComponent("weights.safetensors"))
+    var m: [String: Any] = ["format": 1, "family": "acestep", "part": part, "bits": bits, "group": 64,
+                            "files": [["name": "weights.safetensors", "bytes": 16]]]
+    if let variant { m["variant"] = variant }
+    try? JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
+}
+
+func stubURL() -> URL {
+    let u = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent()
+        .appendingPathComponent("StubQMCEngine")
+    guard FileManager.default.isExecutableFile(atPath: u.path) else { fail("StubQMCEngine not found next to the tool: \(u.path)") }
+    return u
+}
+
+@main
+@MainActor
+enum VerifyMain {
+    static var delegate: VerifyDelegate?
+    static func main() {
+        let args = CommandLine.arguments
+        guard args.count >= 2 else { fail("usage: QMCVerify shots <out-dir> [--reuse] | smoke-prepare | counts") }
+        switch args[1] {
+        case "counts":
+            let store = try! Store(paths: Paths(root: dataRoot()))
+            let c = try! store.counts()
+            let audio = (try? FileManager.default.contentsOfDirectory(atPath: store.paths.audioDir.path))?.filter { !$0.hasPrefix(".") }.count ?? 0
+            print("library \(dataRoot().path): projects=\(c.projects) requests=\(c.requests) takes=\(c.takes) audio_files=\(audio)")
+            exit(0)
+        case "smoke-prepare":
+            smokePrepare()
+        case "shots":
+            guard args.count >= 3 else { fail("usage: QMCVerify shots <out-dir> [--reuse]") }
+            let app = NSApplication.shared
+            app.setActivationPolicy(.regular)
+            let d = VerifyDelegate(out: URL(fileURLWithPath: args[2], isDirectory: true), reuse: args.contains("--reuse"))
+            delegate = d
+            app.delegate = d
+            app.run()
+        case "install-real":
+            installReal()
+        case "real-prepare":
+            realPrepare()
+        case "capture-install-c", "capture-feed":
+            guard args.count >= 3 else { fail("usage: QMCVerify \(args[1]) <out-dir>") }
+            let app = NSApplication.shared
+            app.setActivationPolicy(.regular)
+            let d = VerifyDelegate(out: URL(fileURLWithPath: args[2], isDirectory: true), reuse: true)
+            d.capture = args[1]
+            delegate = d
+            app.delegate = d
+            app.run()
+        default: fail("unknown mode \(args[1])")
+        }
+    }
+
+    /// `QMCVerify install-real <qmc-engine>`: the real installer on the real engine. Models folder `QMC_P5_MODELS`, local source
+    /// `QMC_P5_HF` (a hub cache; its files are used in place), scratch library `QMC_DATA_ROOT` (its settings.json gets both).
+    /// Installs ACE-Step Turbo at 8 bits, then proves the HTTP path with one small real download of each pinned repository.
+    static func installReal() {
+        let env = ProcessInfo.processInfo.environment
+        guard CommandLine.arguments.count >= 3 else { fail("usage: QMCVerify install-real <qmc-engine>") }
+        let engine = URL(fileURLWithPath: CommandLine.arguments[2])
+        guard let m = env["QMC_P5_MODELS"], let hf = env["QMC_P5_HF"] else { fail("QMC_P5_MODELS and QMC_P5_HF are required") }
+        let models = URL(fileURLWithPath: m, isDirectory: true)
+        let paths = Paths(root: dataRoot())
+        try? paths.ensureDirectories()
+        var settings = QMCCore.Settings.load(from: paths.settingsURL)
+        settings.modelsFolder = models.path
+        settings.localHFCache = hf
+        settings.lastImport = .init(source: "p5 scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
+        try! settings.save(to: paths.settingsURL)
+        let host = EngineHost(config: .init(executable: engine, environment: ["QMC_MLX_METALLIB": engine.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path],
+                                            logURL: paths.engineLogURL))
+        let inst = ModelInstaller(config: .init(models: models, localHFCache: URL(fileURLWithPath: hf, isDirectory: true)), converter: host)
+        let plan = inst.plan(variant: "turbo", bits: 8)
+        print("plan: fetch=\(plan.fetchBytes) B, local files=\(plan.localFiles), converted~\(plan.convertedBytes) B, shared=\(plan.needShared) dit=\(plan.needDit)")
+        let sem = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var failure: Error?
+        let started = Date()
+        Task.detached {
+            let lastPrint = LockedBox(Date.distantPast)
+            do {
+                try await inst.install(variant: "turbo", bits: 8) { p in
+                    if Date().timeIntervalSince(lastPrint.get) > 5 || p.phase == .done {
+                        lastPrint.set(Date())
+                        print("  [\(Int(Date().timeIntervalSince(started))) s] \(p.phase.rawValue) download \(p.downloadedBytes)/\(p.downloadTotal) convert \(p.component) \(p.tensor)/\(p.tensors) freed \(p.freedBytes)")
+                    }
+                }
+            } catch { failure = error }
+            sem.signal()
+        }
+        sem.wait()
+        if let failure { fail("install failed: \(failure)") }
+        print("install: done in \(Int(Date().timeIntervalSince(started))) s")
+        print("install: bytesDownloaded=\(inst.bytesDownloaded) bytesFromLocal=\(inst.bytesFromLocal)")
+        precondition(inst.bytesDownloaded == 0, "the big files must not be downloaded")
+        let state = InstalledModels.scan(models: models)
+        print("install: usable bits turbo = \(state.usableBits(variant: "turbo")), components = \(state.componentIDs.sorted())")
+        // Real HTTP path: one small file of each pinned repository (config / tokenizer), through the redirect from the old ids.
+        let probe = ModelInstaller(config: .init(models: models), converter: host)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("qmc-p5-http-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let files: [(SourceRepo, String)] = [(ModelSources.aceStepRoot, "vae/config.json"), (ModelSources.aceStepPlanner, "config.json"),
+                                             (ModelSources.aceStepTurbo, "config.json"), (ModelSources.aceStepSFT, "config.json")]
+        for (r, path) in files {
+            guard let f = r.files.first(where: { $0.path == path }) else { fail("catalogue lacks \(path)") }
+            let dest = tmp.appendingPathComponent(r.hubDirectoryName).appendingPathComponent(path)
+            let sem2 = DispatchSemaphore(value: 0)
+            nonisolated(unsafe) var err: Error?
+            Task.detached { do { try await probe.fetchFile(repo: r, file: f, to: dest) } catch { err = error }; sem2.signal() }
+            sem2.wait()
+            if let err { fail("download of \(r.id)/\(path) failed: \(err)") }
+            let got = (try? Data(contentsOf: dest)) ?? Data()
+            let local = (try? Data(contentsOf: URL(fileURLWithPath: hf).appendingPathComponent("hub/\(r.hubDirectoryName)/snapshots/\(r.revision)/\(path)"))) ?? Data()
+            print("http: \(r.id)@\(r.revision.prefix(8)) \(path): \(got.count) bytes, identical to the hub-cache copy: \(got == local)")
+            precondition(got.count == Int(f.bytes) && got == local)
+        }
+        // Resume over the real redirect: keep the first 1000 bytes of a 1.6 MB file, let the installer finish it with Range.
+        let big = ModelSources.aceStepRoot.files.first { $0.path == "Qwen3-Embedding-0.6B/merges.txt" }!
+        let rdest = tmp.appendingPathComponent("resume/merges.txt")
+        let localBig = try! Data(contentsOf: URL(fileURLWithPath: hf).appendingPathComponent("hub/\(ModelSources.aceStepRoot.hubDirectoryName)/snapshots/\(ModelSources.aceStepRoot.revision)/\(big.path)"))
+        try? FileManager.default.createDirectory(at: rdest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! localBig.prefix(1000).write(to: URL(fileURLWithPath: rdest.path + ".incomplete"))
+        let before = probe.bytesDownloaded
+        let sem3 = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var err3: Error?
+        Task.detached { do { try await probe.fetchFile(repo: ModelSources.aceStepRoot, file: big, to: rdest) } catch { err3 = error }; sem3.signal() }
+        sem3.wait()
+        if let err3 { fail("resume failed: \(err3)") }
+        let wire = probe.bytesDownloaded - before
+        print("http resume: \(big.path) finished from byte 1000: wire bytes \(wire) (expected \(big.bytes - 1000)), identical: \((try? Data(contentsOf: rdest)) == localBig)")
+        precondition(wire == big.bytes - 1000 && (try? Data(contentsOf: rdest)) == localBig)
+        print("http total bytes over the network: \(probe.bytesDownloaded)")
+        exit(0)
+    }
+
+    /// `QMCVerify real-prepare`: a project in the scratch library and one persisted request (2 takes of 30 s, planner on,
+    /// no lyrics: the model writes them). The queue is paused while it is written; the app binary then works it off.
+    static func realPrepare() {
+        let paths = Paths(root: dataRoot())
+        let store = try! Store(paths: paths)
+        struct NoRun: EngineRunner {
+            func generate(_ cmd: GenerateCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
+                .died(reason: "prepare only", exitCode: nil, signal: nil)
+            }
+            func cancel(id: String) {}
+        }
+        let q = try! Queue(store: store, runner: NoRun())
+        try! q.pause()
+        // QMC_P5_LYRICS (text): a second request with typed lyrics in the same project (the planner does not write lyrics).
+        let typed = ProcessInfo.processInfo.environment["QMC_P5_LYRICS"] ?? ""
+        let p = try! store.projectSummaries().first { $0.project.title == "Real engine" }?.project ?? store.createProject(title: "Real engine")
+        let d = DraftRequest(family: .acestep, variant: "turbo",
+                             prompt: typed.isEmpty ? "Warm synthwave with an airy female vocal, gated-reverb snare, analog bassline, nostalgic night drive"
+                                                   : "Melancholic synthwave ballad, warm Juno pads, airy female vocal with tape echo",
+                             lyrics: typed, duration: 30, takes: typed.isEmpty ? 2 : 1)
+        let r = try! q.enqueue(projectID: p.id, draft: d, seeds: typed.isEmpty ? [4101, 4102] : [4201])
+        try! store.setMeta(Queue.pausedKey, nil)
+        print("queued request \(r.id) (2 takes, 30 s, planner on) in project \(p.id)")
+        exit(0)
+    }
+
+    /// Imports the backup through the same QMCCore importer the app uses and persists one 2-take request in the queue
+    /// (paused while it is written, so nothing runs here). The real app binary then works it off with the stub.
+    static func smokePrepare() {
+        let paths = Paths(root: dataRoot())
+        let store = try! Store(paths: paths)
+        let t0 = Date()
+        let report = try! LegacyImporter.run(source: AppModel.backupFolder, into: store) { _, _ in }
+        var settings = QMCCore.Settings.load(from: paths.settingsURL)
+        settings.lastImport = report.record(source: AppModel.backupFolder)
+        try! settings.save(to: paths.settingsURL)
+        print("import: projects=\(report.projects) requests=\(report.requests) takes=\(report.takes) skipped=\(report.skippedExisting) audioCopied=\(report.audioCopied) bytes=\(report.bytesCopied) in \(Int(Date().timeIntervalSince(t0))) s")
+        struct NoRun: EngineRunner {
+            func generate(_ cmd: GenerateCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
+                .died(reason: "prepare only", exitCode: nil, signal: nil)
+            }
+            func cancel(id: String) {}
+        }
+        let q = try! Queue(store: store, runner: NoRun())
+        try! q.pause()
+        let pid = try! store.projectSummaries().first { $0.project.title == "Synthwave" }?.id ?? store.projectSummaries()[0].id
+        let d = DraftRequest(family: .acestep, variant: "turbo", prompt: "Smoke test: warm analog pads, slow tempo", bpm: 90,
+                             key: "D minor", duration: 12, takes: 2)
+        let r = try! q.enqueue(projectID: pid, draft: d)
+        try! store.setMeta(Queue.pausedKey, nil)
+        print("queued request \(r.id) (2 takes) in project \(pid)")
+        exit(0)
+    }
+}
+
+@MainActor
+final class VerifyDelegate: NSObject, NSApplicationDelegate {
+    let out: URL
+    let reuse: Bool
+    var window: VerifyWindow!
+    var app: AppModel!
+    var failures: [String] = []
+    var controlLog: [String] = []
+    var totalControls = 0
+    var badControls: [String] = []
+
+    init(out: URL, reuse: Bool) { self.out = out; self.reuse = reuse }
+
+    var capture: String?
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        Task { @MainActor in
+            if let c = capture { await runCapture(c); exit(failures.isEmpty ? 0 : 1) }
+            await run()
+            exit(failures.isEmpty ? 0 : 1)
+        }
+    }
+
+    /// `capture-install-c`: install sheet state C driven by the real engine's recorded `convert_progress` numbers and the real
+    /// download size; `capture-feed`: the scratch library of the real end-to-end run (two real takes, the lyrics the model wrote).
+    func runCapture(_ which: String) async {
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let root = dataRoot()
+        let model = AppModel(paths: Paths(root: root), engineURL: nil, tokens: MemoryTokenStore(), startTimers: false)
+        model.player.outputGain = 0
+        app = model
+        show(model)
+        if which == "capture-install-c" {
+            let session = ProcessInfo.processInfo.environment["QMC_REAL_SESSION"] ?? ""
+            let events = ((try? String(contentsOfFile: session, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { EngineEventParser.parse(String($0)) }
+            let conv = events.compactMap { e -> (String, Int, Int, Int64)? in
+                if case .convertProgress(_, let c, let t, let n, let b) = e { return (c, t, n, b) }; return nil }
+            check(conv.count > 100, "the recorded real session has \(conv.count) convert_progress events")
+            model.openInstall(.acestep, "turbo")
+            guard var s = model.installSheet else { fail("no sheet") }
+            s.bits = 8
+            s.freeBytes = 113_000_000_000
+            let total = s.downloadBytes
+            var p = InstallProgress()
+            p.phase = .downloading; p.downloadTotal = total; p.downloadedBytes = Int64(Double(total) * 0.38); p.currentFile = "model-00002-of-00004.safetensors"
+            s.progress = p
+            model.installSheet = s
+            await shot("install-c-download")
+            let mid = conv[Int(Double(conv.count) * 0.55)]
+            p.phase = .converting; p.downloadedBytes = total
+            p.component = mid.0; p.tensor = mid.1; p.tensors = mid.2; p.convertedBytes = mid.3
+            model.installSheet?.progress = p
+            await shot("install-c-convert")
+            print("install-c: total download \(total) bytes; convert event \(mid.1)/\(mid.2) of \(mid.0), \(mid.3) bytes written (recorded from the real engine)")
+        } else {
+            if let t = model.projects.first(where: { $0.project.title == "Real engine" }) { model.selectProject(t.id) }
+            model.reloadFeed()
+            let done = model.entries.flatMap(\.takes).filter { $0.status == .done }
+            check(done.count >= 2, "the feed shows \(done.count) finished takes")
+            model.expandedLyrics = Set(model.entries.map(\.id))
+            if let t = done.first { model.playTake(t) }
+            await shot("feed-real", settle: 1.5)
+            print("feed: \(model.entries.count) request(s), \(done.count) done takes; lyrics: \(model.entries.first?.request.lyrics.prefix(40) ?? "")")
+        }
+        let log = out.appendingPathComponent("controls.txt")
+        try? controlLog.joined(separator: "\n\n").write(to: log, atomically: true, encoding: .utf8)
+    }
+
+    // MARK: Window + capture
+
+    func show(_ model: AppModel, w: CGFloat = 1440, h: CGFloat = 900) {
+        let hosting = NSHostingView(rootView: MainView(app: model))
+        if window == nil {
+            window = VerifyWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+        }
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        resize(w, h)
+    }
+
+    func resize(_ w: CGFloat, _ h: CGFloat) {
+        window.setFrame(NSRect(x: 20, y: 40, width: w, height: h), display: true, animate: false)
+        WindowConfigurator.configure(window)
+    }
+
+    func settle(_ s: Double = 0.8) async {
+        try? await Task.sleep(nanoseconds: UInt64(s * 1e9))
+    }
+
+    func png(of window: NSWindow, to url: URL) {
+        let view = window.contentView!.superview ?? window.contentView!
+        view.layoutSubtreeIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    func shot(_ name: String, w: CGFloat = 1440, h: CGFloat = 900, settle s: Double = 0.9) async {
+        if window.frame.width != w || window.frame.height != h { resize(w, h) }
+        await settle(s)
+        let url = out.appendingPathComponent("\(name).png")
+        png(of: window, to: url)
+        record(name)
+        print("shot \(name) \(Int(w))x\(Int(h)) -> \(url.lastPathComponent)")
+    }
+
+    /// Dumps every measured control of the current state; anything not 32 or 28 pt tall is a failure.
+    func record(_ name: String) {
+        let recs = ControlFrameRegistry.shared.records.values.filter { ControlFrameRegistry.measuredKinds.contains($0.kind) }
+        var lines: [String] = []
+        for r in recs.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) {
+            let h = r.frame.height.rounded()
+            let ok = ControlFrameRegistry.allowedHeights.contains(h)
+            totalControls += 1
+            if !ok { badControls.append("\(name): \(r.kind) '\(r.label)' h=\(h)") }
+            lines.append("\(ok ? "ok " : "BAD") \(r.kind.padding(toLength: 9, withPad: " ", startingAt: 0)) \(r.label.padding(toLength: 24, withPad: " ", startingAt: 0)) x=\(Int(r.frame.minX)) y=\(Int(r.frame.minY)) w=\(Int(r.frame.width)) h=\(r.frame.height) pointer=\(r.pointer ? "yes" : "no")")
+        }
+        controlLog.append("## \(name) (\(recs.count) controls)\n" + lines.joined(separator: "\n"))
+    }
+
+    func check(_ ok: Bool, _ what: String) {
+        print("\(ok ? "PASS" : "FAIL"): \(what)")
+        if !ok { failures.append(what) }
+    }
+
+    func records(label: String) -> [ControlRecord] { ControlFrameRegistry.shared.records.values.filter { $0.label == label } }
+
+    // MARK: Run
+
+    func run() async {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: out, withIntermediateDirectories: true)
+        let root = dataRoot()
+        let env = ProcessInfo.processInfo.environment
+        setenv("STUB_STEPS", "32", 1)
+        setenv("STUB_STEP_MS", env["STUB_STEP_MS"] ?? "1000", 1)
+        setenv("STUB_SECONDS", "1.0", 1)
+        let paths = Paths(root: root)
+        if !reuse { try? fm.removeItem(at: root) }
+        try? paths.ensureDirectories()
+
+        // 1. First launch: the import sheet over an empty scratch library.
+        let first = AppModel(paths: Paths(root: fm.temporaryDirectory.appendingPathComponent("qmc-verify-empty-\(UUID().uuidString)")),
+                             engineURL: nil, tokens: MemoryTokenStore(), startTimers: false)
+        first.player.outputGain = 0
+        first.presentImportIfFirstLaunch()
+        check(first.importSheet != nil, "first launch with an empty library and a 0.3 backup shows the import sheet")
+        show(first)
+        await shot("import")
+        first.shutdown()
+        try? fm.removeItem(at: first.paths.root)
+
+        // 2. The working library: import the backup into the scratch root through the model (import sheet path).
+        app = AppModel(paths: paths, engineURL: stubURL(), tokens: MemoryTokenStore(token: "hf_test"), startTimers: true)
+        app.player.outputGain = 0
+        show(app)
+        if reuse, ((try? app.store.counts().takes) ?? 0) > 0 {
+            print("reusing the imported scratch library")
+        } else {
+            app.presentImportIfFirstLaunch()
+            await app.startImport()
+            let c = try! app.store.counts()
+            print("imported: projects=\(c.projects) requests=\(c.requests) takes=\(c.takes)")
+            check(c.takes > 0, "import copied tracks into the scratch library (\(c.takes))")
+        }
+        for b in [8] {
+            fakeConverted(paths.modelsDir, part: "shared", variant: nil, bits: b)
+            for v in ["turbo", "sft"] { fakeConverted(paths.modelsDir, part: "dit", variant: v, bits: b) }
+        }
+        for id in ["stableaudio3-medium", "minimax3-q8"] {
+            let d = paths.modelsDir.appendingPathComponent(id)
+            try? fm.createDirectory(at: d, withIntermediateDirectories: true)
+            try? Data(repeating: 0, count: 1024).write(to: d.appendingPathComponent("weights.bin"))
+        }
+        app.refreshStatus()
+        app.reloadAll()
+        if let s = app.projects.first(where: { $0.project.title == "Synthwave" }) ?? app.projects.first { app.selectProject(s.id) }
+        app.reloadFeed()
+
+        // Composer as in the mockup.
+        let aceText = "Melancholic synthwave ballad, 1986 night drive: warm Juno pads, gated-reverb snare, slow analog bassline, airy female vocal with tape echo, wide chorus lift."
+        app.draft = ComposerDraft()
+        app.draft.family = .acestep; app.draft.variant = "sft"
+        app.draft.prompt = aceText
+        app.draft.bpmText = "92"; app.draft.key = "D minor"; app.draft.lengthText = "3:00"
+        app.draft.lyrics = "[Verse 1]\nNeon on the water, engines in the rain\nYou left the radio playing our refrain\n\n[Chorus]\nDrive me to the morning, drive me out of time\nEvery light is falling into line"
+        app.draft.takes = 2
+        app.generate()
+        check(app.generateProblem == nil, "Generate with a complete description queues the request")
+
+        let deadline = Date().addingTimeInterval(90)
+        while Date() < deadline, (app.progress?.step ?? 0) < 12 { await settle(0.25) }
+        check((app.progress?.step ?? 0) >= 12, "per-take progress from engine events reaches step 12 / 32 (step \(app.progress?.step ?? -1))")
+        check(app.generatingCount == 1 && app.waitingCount == 1, "queue pill counts: \(app.generatingCount) generating, \(app.waitingCount) waiting")
+
+        // Player on a finished take of the third entry.
+        let done = app.entries.flatMap(\.takes).filter { $0.status == .done }
+        if done.count > 2 { app.playTake(done[2]) }
+        check(app.player.isLoaded, "player loaded a take (\(app.player.duration) s)")
+        app.player.seek(fraction: 0.37)
+        if !app.player.isPlaying { app.player.play() }
+        app.expandedLyrics = Set(app.entries.prefix(2).map(\.id))
+        await shot("main")
+        let titles = app.projects.map(\.project.title)
+        check(app.projects.contains { $0.isGenerating } && titles == titles.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending },
+              "the rail is alphabetical while a project generates: \(titles)")
+        check(app.queueEstimate.map { $0.hasPrefix("est. ") && !$0.hasSuffix(" s") } == true, "queue estimate wording: \(app.queueEstimate ?? "-")")
+        check(Display.stageLabel(app.progress?.stage) == "Diffusion", "stage word of the running take: \(Display.stageLabel(app.progress?.stage))")
+        let entryW = records(label: "entry.first").first?.frame.width ?? 0
+        print("feed entry width at 1440 pt: \(entryW)")
+        await behaviours()
+
+        // Popover states.
+        app.popup = .models; await shot("picker")
+        app.popup = .settings; await shot("settings")
+        app.popup = .none; await shot("lyrics")
+        app.popup = .key; await shot("music")
+        app.popup = .queue; await shot("queue")
+        app.popup = .none
+
+        app.selectModel(.stableaudio3, "medium"); await shot("sa3")
+
+        // Missing model + empty description (Generate says what is missing).
+        app.requireInstalledModels = true
+        app.refreshStatus()
+        app.draft.family = .heartmula; app.draft.variant = "happy-new-year"; app.draft.prompt = ""
+        check(app.generateLabel.hasPrefix("Download"), "a model that is not on disk makes the button say \"\(app.generateLabel)\"")
+        app.generate()
+        check(app.generateProblem?.field == "prompt" && app.generateProblem?.message.contains("tags") == true,
+              "Generate says what is missing: \"\(app.generateProblem?.message ?? "-")\"")
+        await shot("missing")
+        app.draft.prompt = "synthwave, synthesizer, nostalgic"
+        app.generate()
+        check(app.installSheet?.family == .heartmula, "with the description written, Generate opens the install sheet")
+        app.installSheet = nil
+        app.requireInstalledModels = false
+        app.draft.family = .acestep; app.draft.variant = "sft"
+        app.draft.prompt = aceText
+
+        app.toggleRail(); await shot("collapsed"); app.toggleRail()
+        app.searchQuery = "drive"; await shot("search"); app.searchQuery = ""
+        // The mockup's empty project has nothing running: the queue pill and Pause are hidden because the queue is empty.
+        app.cancelRunning()
+        let drained = Date().addingTimeInterval(30)
+        while Date() < drained, app.queueActive { await settle(0.25) }
+        check(!app.queueActive, "the queue drained before the empty-project capture")
+        app.closePlayer()  // the mockup's empty state has no player
+        let before = app.selectedProjectID
+        if let id = app.createProject() { app.selectProject(id) }
+        await shot("empty")
+        check(records(label: "queue").isEmpty && records(label: "pause").isEmpty, "the empty project with an empty queue shows no queue pill and no Pause")
+        if let b = before { app.selectProject(b) }
+        app.expandedLyrics = []
+
+        // Install sheet: A (first ACE-Step model), B (second), D (not enough disk).
+        let emptyModels = root.deletingLastPathComponent().appendingPathComponent("models-empty-\(UUID().uuidString)")
+        try? fm.createDirectory(at: emptyModels, withIntermediateDirectories: true)
+        app.setModelsFolder(emptyModels)
+        app.openInstall(.acestep, "sft")
+        app.installSheet?.freeBytes = 113_000_000_000
+        await shot("install-a")
+        fakeConverted(emptyModels, part: "shared", variant: nil, bits: 8)
+        fakeConverted(emptyModels, part: "dit", variant: "sft", bits: 8)
+        app.refreshStatus()
+        app.openInstall(.acestep, "turbo")
+        app.installSheet?.freeBytes = 113_000_000_000
+        await shot("install-b")
+        try? fm.removeItem(at: ModelLayout.familyDir(emptyModels))
+        app.refreshStatus()
+        app.openInstall(.acestep, "sft")
+        app.installSheet?.freeBytes = 21_000_000_000
+        await shot("install-d")
+        app.install()
+        check(app.installSheet?.message?.contains("Not enough space") == true && app.installSheet?.isInstalling == false,
+              "Install with too little disk is refused before anything is downloaded: \(app.installSheet?.message ?? "-")")
+        app.installSheet = nil
+        app.setModelsFolder(nil)
+        try? fm.removeItem(at: emptyModels)
+
+        // Settings window, both enhancer states (the main window's views are removed first so only its controls are measured).
+        window.contentView = NSView()
+        await settle(0.3)
+        // A second model over the same scratch library, its settings file saying the enhancer is installed.
+        var enhancerOn = QMCCore.Settings.load(from: paths.settingsURL)
+        enhancerOn.rewriterInstalled = true
+        try? enhancerOn.save(to: paths.settingsURL)
+        let sApp = AppModel(paths: paths, engineURL: nil, tokens: MemoryTokenStore(token: "hf_test"), startTimers: false)
+        let sw = VerifyWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 620), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        sw.title = "Settings"
+        sw.appearance = NSAppearance(named: .darkAqua)
+        sw.backgroundColor = NSColor(red: 0.082, green: 0.106, blue: 0.141, alpha: 1)
+        let host = NSHostingView(rootView: SettingsView(app: sApp))
+        sw.contentView = host
+        sw.makeKeyAndOrderFront(nil)
+        func shotSettings(_ name: String) async {
+            let fit = host.fittingSize
+            sw.setFrame(NSRect(x: 60, y: 60, width: 680, height: fit.height + 28), display: true)
+            await settle(0.8)
+            png(of: sw, to: out.appendingPathComponent("\(name).png"))
+            record(name)
+            print("shot \(name) 680x\(Int(sw.frame.height))")
+        }
+        await shotSettings("settings-window")
+        check(!records(label: "remove enhancer").isEmpty && records(label: "install enhancer").isEmpty, "Settings, enhancer installed: Remove is drawn, Install is not")
+        sApp.removeEnhancer()
+        await shotSettings("settings-window-absent")
+        check(!records(label: "install enhancer").isEmpty && records(label: "remove enhancer").isEmpty, "Settings, enhancer absent: Install is drawn, Remove is not")
+        sApp.shutdown()
+        sw.orderOut(nil)
+        sw.contentView = NSView()
+
+        // ~2800 pt wide.
+        app.toast = nil
+        show(app, w: 2800, h: 1200)
+        await shot("main-wide", w: 2800, h: 1200)
+        let wideEntry = records(label: "entry.first").first?.frame.width ?? 0
+        print("feed entry width at 2800 pt: \(wideEntry)")
+        check(wideEntry > 0 && wideEntry <= Double(1100) + 0.5, "the entry follows the mockup's 1100 pt cap at 2800 pt (\(wideEntry))")
+
+        try? controlLog.joined(separator: "\n\n").write(to: out.appendingPathComponent("controls.txt"), atomically: true, encoding: .utf8)
+        print("controls measured: \(totalControls); not 32/28: \(badControls.count)")
+        for b in badControls { print("  BAD \(b)") }
+        check(badControls.isEmpty, "every control height is 32 or 28 pt (\(totalControls) controls in \(controlLog.count) states)")
+        let engineBefore = app.engineProcessID
+        app.shutdown()
+        print("engine pid at quit: \(engineBefore.map(String.init) ?? "none")")
+        if let pid = engineBefore {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            check(kill(pid, 0) != 0, "the engine process \(pid) is gone after shutdown")
+        }
+        print(failures.isEmpty ? "ALL CHECKS PASSED" : "FAILURES: \(failures.count)")
+    }
+
+    // MARK: Behaviours (not visible in a capture)
+
+    func behaviours() async {
+        let take = app.entries.prefix(3).flatMap(\.takes).first { $0.status == .done }!
+        let entry = app.entries.first { $0.takes.contains { $0.id == take.id } }!
+        let proj = app.projects.first!
+        app.hoveredTakeID = nil; app.hoveredEntryID = nil; app.hoveredProjectID = nil
+        await settle(0.5)
+        check(records(label: "take.finder.\(take.id)").isEmpty && records(label: "reuse prompt").isEmpty && records(label: "project.rename").isEmpty,
+              "without hover no take / entry / project actions are shown")
+        app.hoveredTakeID = take.id; app.hoveredEntryID = entry.id; app.hoveredProjectID = proj.id
+        await settle(0.5)
+        check(!records(label: "take.finder.\(take.id)").isEmpty && !records(label: "take.delete.\(take.id)").isEmpty, "hovering a take reveals Show in Finder and Delete")
+        check(!records(label: "reuse prompt").isEmpty && !records(label: "reuse settings").isEmpty && !records(label: "delete request").isEmpty,
+              "hovering an entry reveals Reuse prompt / Reuse settings / Delete")
+        check(!records(label: "project.rename").isEmpty && !records(label: "project.delete").isEmpty, "hovering a project reveals rename and delete")
+        for r in ControlFrameRegistry.shared.records.values where r.label.hasPrefix("take.finder") || r.label == "reuse prompt" || r.label == "project.rename" {
+            check(ControlFrameRegistry.allowedHeights.contains(r.frame.height.rounded()), "hover action '\(r.label)' is \(r.frame.height) pt (S = 28)")
+        }
+        app.hoveredTakeID = nil; app.hoveredEntryID = nil; app.hoveredProjectID = nil
+
+        app.draft.bpmText = "92"; app.draft.key = "D minor"; app.draft.language = "en"; app.draft.lengthText = "3:00"
+        app.selectModel(.heartmula, "happy-new-year")
+        let d = app.makeDraftRequest()
+        check(app.draft.bpmText == "92" && app.draft.key == "D minor" && app.draft.language == "en", "greyed fields keep their value on HeartMuLa")
+        check(d.bpm == nil && d.key.isEmpty && d.language.isEmpty, "…and are not sent to a model that cannot use them")
+        app.selectModel(.stableaudio3, "medium")
+        check(app.makeDraftRequest().bpm == 92 && app.makeDraftRequest().language.isEmpty, "Stable Audio 3 sends tempo and key, not language")
+        let lyricsBefore = app.draft.lyrics
+        check(app.lyricsGreyed && app.draft.lyrics == lyricsBefore && app.makeDraftRequest().lyrics.isEmpty, "lyrics with an instrumental-only model: kept, greyed, not sent")
+        app.selectModel(.acestep, "sft")
+        check(app.draft.bpmText == "92" && app.draft.key == "D minor" && !app.lyricsGreyed, "values are still there after switching back")
+
+        let p = app.dragProvider(for: take)
+        let url = app.audioURL(take)!
+        let provided: URL? = await withCheckedContinuation { c in
+            p.loadItem(forTypeIdentifier: "public.file-url", options: nil) { item, _ in
+                if let d = item as? Data { c.resume(returning: URL(dataRepresentation: d, relativeTo: nil)) }
+                else if let u = item as? URL { c.resume(returning: u) } else { c.resume(returning: nil) }
+            }
+        }
+        check(provided != nil && provided!.standardizedFileURL.path == url.standardizedFileURL.path,
+              "dragging a take provides the URL of its audio file (\(url.lastPathComponent); provider gave \(provided?.lastPathComponent ?? "nil"))")
+
+        let wasPlaying = app.player.isPlaying
+        check(!app.handleKey(character: " ", firstResponder: NSTextView()) && app.player.isPlaying == wasPlaying, "Space is ignored while a text view has focus")
+        check(!app.handleKey(character: " ", firstResponder: NSTextField()) && app.player.isPlaying == wasPlaying, "Space is ignored while a text field has focus")
+        check(app.handleKey(character: " ", firstResponder: nil) && app.player.isPlaying != wasPlaying, "Space toggles the player otherwise")
+        if app.player.isPlaying != wasPlaying { app.player.toggle() }
+        if !app.player.isPlaying { app.player.play() }
+
+        app.resizeRail(to: 5000); let hi = app.railWidth
+        app.resizeRail(to: 10); let lo = app.railWidth
+        app.resizeRail(to: 312); app.commitRail()
+        let saved = UIPrefs.load(from: app.paths.root.appendingPathComponent("ui.json")).railWidth
+        check(hi == 420 && lo == 220 && saved == 312, "rail width is clamped (\(lo)…\(hi)) and remembered (ui.json: \(saved))")
+        app.resetRail()
+        check(app.railWidth == 280 && UIPrefs.load(from: app.paths.root.appendingPathComponent("ui.json")).railWidth == 280, "resetting the rail returns to 280 and is remembered")
+        await settle(0.5)
+
+        let measured = ControlFrameRegistry.shared.records.values.filter { ["button", "icon", "segmented", "stepper"].contains($0.kind) }
+        let noPointer = measured.filter { !$0.pointer }
+        print("pointer: \(measured.count - noPointer.count) of \(measured.count) buttons/icons/segmented/steppers have the pointing hand; without (disabled): \(noPointer.map(\.label))")
+        check(measured.count > 10, "controls report their cursor (\(measured.count) measured)")
+    }
+}
