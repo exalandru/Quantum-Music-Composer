@@ -7,6 +7,7 @@ import QMCEngine
 //
 //   qmc-engine --serve                         protocol v1 over stdin/stdout (src/engine/PROTOCOL.md)
 //   qmc-engine convert --family stableaudio3 --part dit|shared|all --bits 8|6|4 --out DIR [--snapshot DIR]
+//   qmc-engine convert --family heartmula --part lm|codec|all --bits 8|6|4 --out DIR [--mula DIR --codec DIR --gen DIR]
 //   qmc-engine convert --variant turbo|sft --part dit|shared|all --bits 8|6|4 --out DIR
 //                      [--root Ace-Step1.5-snapshot] [--dit variant-snapshot] [--planner lm-4B-snapshot]
 //                      one conversion, `convert_progress` / `converted` / `error` lines on stdout
@@ -43,6 +44,36 @@ if args.contains("--serve") {
     src.setEventHandler { server.removePart(); exit(0) }
     src.resume()
     server.run()
+} else if args.count > 1, args[1] == "convert", arg("--family") == "heartmula" {
+    guard let part = arg("--part").flatMap({ HeartPart(rawValue: $0) }), let bits = arg("--bits").flatMap({ Int($0) }), let out = arg("--out"),
+          let mula = (arg("--mula") ?? snapshot("HeartMuLa/HeartMuLa-oss-3B-happy-new-year")?.path),
+          let codec = (arg("--codec") ?? snapshot("HeartMuLa/HeartCodec-oss-20260123")?.path),
+          let gen = (arg("--gen") ?? snapshot("HeartMuLa/HeartMuLaGen")?.path)
+    else {
+        FileHandle.standardError.write(Data("usage: qmc-engine convert --family heartmula --part lm|codec|all --bits 8|6|4 --out DIR [--mula DIR --codec DIR --gen DIR]\n".utf8))
+        exit(2)
+    }
+    do {
+        let r = try HeartConverter.convert(
+            HeartConvertRequest(
+                mula: URL(fileURLWithPath: mula, isDirectory: true), codec: URL(fileURLWithPath: codec, isDirectory: true),
+                gen: URL(fileURLWithPath: gen, isDirectory: true), bits: bits, out: URL(fileURLWithPath: out), part: part),
+            progress: { p in
+                if p.tensor % 100 == 0 || p.tensor == p.tensors {
+                    Out.emit(["event": "convert_progress", "id": "cli", "component": p.component, "tensor": p.tensor, "tensors": p.tensors, "bytesWritten": p.bytesWritten])
+                }
+            })
+        Out.emit(["event": "converted", "id": "cli", "out": r.out.path, "bytes": r.bytes, "seconds": r.seconds, "peakMemoryGB": r.peakMemoryGB, "peakFootprintGB": r.peakFootprintGB])
+    } catch {
+        let code: String
+        switch error as? QMCError {
+        case .weights?: code = "weights"
+        case .invalid?: code = "invalid"
+        default: code = "runtime"
+        }
+        Out.emit(["event": "error", "id": "cli", "code": code, "message": "\(error)", "completed": [Int]()])
+        exit(1)
+    }
 } else if args.count > 1, args[1] == "convert", arg("--family") == "stableaudio3" {
     guard let part = arg("--part").flatMap({ ConvertPart(rawValue: $0) }), let bits = arg("--bits").flatMap({ Int($0) }), let out = arg("--out"),
           let snap = (arg("--snapshot") ?? snapshot("stabilityai/stable-audio-3-medium")?.path)

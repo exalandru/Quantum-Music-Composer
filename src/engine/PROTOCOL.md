@@ -4,7 +4,7 @@ The app (`QMCCore.EngineHost`) talks to one persistent `qmc-engine --serve` proc
 object per line, UTF-8, `\n`-terminated. **stdout carries protocol lines only**; logs go to stderr (the host
 redirects them to `<data>/logs/engine.log`). Modelled on Quantum Image Studio's `src/engine/PROTOCOL.md`.
 This file is the contract as built (moved from `.hermes/plans/PROTOCOL-draft.md`; the differences are listed at the end).
-Built and witnessed: families `acestep` (`turbo`, `sft`) and `stableaudio3` (Medium), `convert` for both. Every other family answers `error` `invalid` "… not built yet".
+Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium) and `heartmula` (3B happy-new-year + HeartCodec), `convert` for all three. Every other family answers `error` `invalid` "… not built yet".
 
 ## Lifetime
 - Spawned with `posix_spawn` in its own process group (`POSIX_SPAWN_SETPGROUP`); prints `ready` first.
@@ -77,7 +77,7 @@ Not built (`error` `invalid`). Planned: `{id, weights: <dir>, target: <family>, 
 
 | `event` | Fields | When |
 |---|---|---|
-| `ready` | `protocol: 1`, `pid`, `families` (`["acestep", "stableaudio3"]`) | once |
+| `ready` | `protocol: 1`, `pid`, `families` (`["acestep", "stableaudio3", "heartmula"]`) | once |
 | `loading` / `loaded` | `id`, `component` (`planner` \| `text_encoder` \| `condition` \| `dit` \| `vae`; stableaudio3: `text_encoder` \| `dit` \| `decoder`; later `rewriter`, `runtime`), `seconds` (loaded) | component not resident |
 | `stage` | `id`, `stage` (`plan` \| `encode` \| `diffuse` \| `decode`), `take` (0-based; only `diffuse` and `decode`) | phase change |
 | `progress` | `id`, `stage`, `step`, `steps`, `take` (diffuse/decode) | `plan`: every 8 planner tokens, `step` = tokens so far in the phase, `steps` = 0 in phase 1 (unknown) and the number of codes (5 × duration) in phase 2. `diffuse`: after each step, 1-based, `steps` total. `decode`: before each VAE chunk, `step` = chunk index (0-based), `steps` = chunk count |
@@ -120,3 +120,29 @@ dit_cfg, lm_top_k, output_format `wav24`), mapping its stdout (`[AR] Frame i/n`,
 7. The terminal event is written after the engine is free again (see Lifetime). The DiT is dropped before the planner loads, so with the planner on it is reloaded per request.
 8. `EngineHost`'s decoder (`EngineEventParser`) parses every event except `convert_progress` / `converted` (returns `nil`, the line is ignored): the app has no convert client yet.
 9. P6a: family `stableaudio3` (Medium): `ready.families` gains it; `generate` fields as in the table above (duration 1–380, `params.steps` only, 44.1 kHz output, bpm/key folded into the prompt); `convert` with `weights.snapshot`; `loading`/`loaded`/`convert_progress` `component` gained `decoder`. No event or field was removed or renamed. The app's `EngineEventParser` already accepts every event used (`loading`, `loaded`, `stage`, `progress`, `take`, `done`, `error`, `cancelled`); `convert_progress` / `converted` are still ignored there.
+10. P7a: family `heartmula` (HeartMuLa 3B happy-new-year + HeartCodec-oss-20260123). Additions only; nothing was removed or renamed.
+    - `ready.families` gains `heartmula`. `error` `invalid` "family heartmula is not built yet" is gone (`minimax3`, `yue2` still answer it).
+    - `generate`, `family: "heartmula"`. `weights`, converted (product): `{"converted": <lm dir>, "shared": <codec dir>}` (`convert --family heartmula`; family, part and
+      bits are checked, `bits` of both directories must be equal; the lm directory also carries `config.json`, `tokenizer.json`, `gen_config.json`); raw (parity tests):
+      `{"mula": <HeartMuLa-oss-3B-happy-new-year snapshot>, "codec": <HeartCodec-oss-20260123 snapshot>, "gen": <HeartMuLaGen snapshot>}`.
+      `prompt` = the **tags** (≤ 1000 chars; comma- or newline-separated, normalised as QMC 0.3 `normalize_tags`: stripped, empty entries dropped; at least one tag, else `invalid`).
+      `lyrics` (≤ 4096): sung text with section markers. `instrumental: true`, or empty / blank lyrics, sends QMC 0.3's `[Intro]\n\n[Interlude]\n\n[Interlude]\n\n[Outro]` as the lyrics
+      and appends the tag `instrumental` (QMC 0.3: `instrumental or not lyrics.strip()`). `bpm`, `key`, `timeSignature`, `language` → `invalid` "does not apply to heartmula"
+      (the model has no such control). `duration`: seconds, 1–360, default 120 (QMC 0.3 cap 360, default 120; above 360 → `invalid`, where 0.3 silently clamped); it is an upper bound:
+      the model ends a song by itself with an end token, so `take.duration` may be shorter. The loop runs `int(duration · 1000) / 80` frames after the first one (as the reference),
+      so a request for 5 s yields at most 63 frames = 5.04 s. `takes`, `format` as for the other families (output 48 kHz stereo, 24-bit).
+      `params` (unknown key → `invalid`): `temperature` (0.1–2, default 1.0), `topK` (integer 1–200, default 50), `cfgScale` (1–10, default 3.0; QMC 0.3 values; `1` turns the
+      unconditional branch off). The seed of a take seeds the sampler (MLX streams, not torch's: a 0.3 seed does not reproduce a 0.3 song) and the codec's per-window noise.
+    - `convert`, `family: "heartmula"`: `{id, family, weights: {"mula", "codec", "gen"} (the three snapshots), bits: 8|6|4, out, part: "lm"|"codec"|"all"}`. `lm`: the Linears of the
+      28 + 3 layers at `bits`, everything else bf16 (rules in PORT-NOTES); `codec`: the decoder half of HeartCodec, fp32, weight norm folded, the encoder and the EMA state dropped;
+      `all`: `out/lm` and `out/codec` plus a top-level manifest with `part: "all"`. `.partial` rename, cancel and refusals as for the other families.
+      `convert_progress.component`: `lm` | `codec`. `qmc-model.json`: `family: "heartmula"`, `part` `lm` | `codec`, `sourceRevision` of the three repositories.
+      Without the protocol: `qmc-engine convert --family heartmula --part … --bits … --out … [--mula … --codec … --gen …]`.
+    - Events. `loading` / `loaded` `component`: `lm` | `codec`. `stage`: `encode` (no `take`), then per take `generate` (the LM) and `decode` (the codec), each with `take`.
+      `progress` `stage: "generate"`: one event per frame, before the frame is computed; `step` = frames already generated (1-based, the prompt pass counts as the first),
+      `steps` = the cap + 1 (an upper bound: the song may end earlier). `progress` `stage: "decode"`: before each codec window, `step` = window index (0-based), `steps` = window count
+      (windows are 29.76 s with a 4.16 s overlap; 1 for a song of up to 372 frames = 29.76 s). `take`: `duration` = seconds actually written. `done` as before. No `planned` event, no planner.
+    - Cancel: honoured before every LM frame (≈ 30–80 ms), before every codec Euler step (10 per window) and before every window; the cancelled take writes nothing, finished takes stay.
+    - Residency: one family at a time. Per take the LM loads, generates and is **released**, then the codec loads, decodes and is released (`.sequential`); nothing of the family stays
+      resident between takes or requests except the tokenizer (`unload` drops it; measured against keeping both, PORT-NOTES "P7a"). Another family's request, `convert` and `unload` release it.
+    - The app's `EngineEventParser` (read, not changed) takes `stage` / `component` as free strings and needs no change to parse these events; how the app's progress view labels the new stage names `generate` / `decode` is the app step's.

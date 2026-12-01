@@ -103,6 +103,21 @@ final class Server: @unchecked Sendable {
     private func runConvert(_ o: [String: Any]) -> [String: Any] {
         let id = (o["id"] as? String) ?? ""
         do {
+            if (o["family"] as? String) == "heartmula" {
+                let c = try HeartConvertCommand.parse(o)
+                pipeline.unload()
+                let r = try HeartConverter.convert(
+                    HeartConvertRequest(mula: c.mula, codec: c.codec, gen: c.gen, bits: c.bits, out: c.out, part: c.part),
+                    progress: { p in
+                        Out.emit(["event": "convert_progress", "id": id, "component": p.component, "tensor": p.tensor, "tensors": p.tensors, "bytesWritten": p.bytesWritten])
+                    },
+                    isCancelled: { self.shouldStop })
+                MLX.Memory.clearCache()
+                return [
+                    "event": "converted", "id": id, "out": r.out.path, "bytes": r.bytes, "seconds": r.seconds, "peakMemoryGB": r.peakMemoryGB,
+                    "peakFootprintGB": r.peakFootprintGB,
+                ]
+            }
             if (o["family"] as? String) == "stableaudio3" {
                 let c = try SA3ConvertCommand.parse(o)
                 pipeline.unload()
@@ -224,9 +239,49 @@ final class Server: @unchecked Sendable {
         }
     }
 
+    private func runGenerateHeart(_ o: [String: Any]) async -> [String: Any] {
+        let id = (o["id"] as? String) ?? ""
+        var completed: [Int] = []
+        do {
+            let req = try HeartGenerateRequest.parse(o)
+            let t0 = Date()
+            let pipe = try pipeline.configureHeart(for: req)
+            let hooks = makeHooks(id)
+            if shouldStop { throw QMCError.cancelled }
+            var hr = HeartRequest(tags: req.tags, lyrics: req.lyrics, duration: req.duration)
+            hr.sampling = req.sampling
+            let prepared = try await pipe.prepare(hr, hooks: hooks)
+            var peakBytes = 0  // MLX's peak over the takes (the pipeline resets the counter between its stages)
+            for (i, take) in req.takes.enumerated() {
+                if shouldStop { throw QMCError.cancelled }
+                let tt = Date()
+                let r = try pipe.render(prepared, seed: take.seed, take: i, hooks: hooks)
+                if shouldStop { throw QMCError.cancelled }
+                try writeTake(r.audio, to: take.out, format: req.format, sampleRate: Heart.sampleRate)
+                let tm = r.timings
+                peakBytes = max(peakBytes, tm.peakMemoryBytes)
+                Out.log(String(format: "heartmula take %d: %d frames%@, lm %.1f s (load %.2f), codec %.1f s (load %.2f), MLX peak lm %.2f GB codec %.2f GB", i, tm.frames,
+                               tm.endedOnEOS ? " (end token)" : " (cap)", tm.lm, tm.load, tm.codec, tm.codecLoad, Double(tm.lmPeakMemoryBytes) / 1e9, Double(tm.codecPeakMemoryBytes) / 1e9))
+                completed.append(i)
+                Out.emit([
+                    "event": "take", "id": id, "take": i, "seed": take.seed, "out": take.out, "seconds": Date().timeIntervalSince(tt),
+                    "duration": Double(r.audio.dim(0)) / Double(Heart.sampleRate), "sampleRate": Heart.sampleRate,
+                ])
+            }
+            return [
+                "event": "done", "id": id, "seconds": Date().timeIntervalSince(t0), "peakMemoryGB": Double(peakBytes) / 1e9,
+                "peakFootprintGB": lifetimePeakFootprintGB(),
+            ]
+        } catch {
+            removePart()
+            return terminal(error, id: id, completed: completed)
+        }
+    }
+
     private func runGenerate(_ o: [String: Any]) async -> [String: Any] {
         let id = (o["id"] as? String) ?? ""
         if (o["family"] as? String) == "stableaudio3" { return await runGenerateSA3(o) }
+        if (o["family"] as? String) == "heartmula" { return await runGenerateHeart(o) }
         var completed: [Int] = []
         do {
             let req = try GenerateRequest.parse(o)
@@ -296,6 +351,8 @@ final class ResidentPipeline: @unchecked Sendable {
     private var key: String?
     private var sa3: SA3Pipeline?
     private var sa3Key: String?
+    private var heart: HeartPipeline?
+    private var heartKey: String?
     private let lock = NSLock()
 
     func unload() {
@@ -306,7 +363,38 @@ final class ResidentPipeline: @unchecked Sendable {
         sa3?.unload()
         sa3 = nil
         sa3Key = nil
+        heart?.unload()
+        heart = nil
+        heartKey = nil
         MLX.Memory.clearCache()
+    }
+
+    func configureHeart(for r: HeartGenerateRequest) throws -> HeartPipeline {
+        lock.lock(); defer { lock.unlock() }
+        let w = r.weights
+        let layout: HeartWeightLayout
+        if let c = w["converted"] {
+            guard let s = w["shared"] else { throw QMCError.weights("weights.shared is missing (the converted LM needs the converted codec directory)") }
+            layout = try HeartWeightLayout.converted(lm: URL(fileURLWithPath: c, isDirectory: true), codec: URL(fileURLWithPath: s, isDirectory: true))
+        } else if let m = w["mula"], let c = w["codec"], let g = w["gen"] {
+            let l = HeartWeightLayout.raw(mula: URL(fileURLWithPath: m, isDirectory: true), codec: URL(fileURLWithPath: c, isDirectory: true), gen: URL(fileURLWithPath: g, isDirectory: true))
+            try l.validateRaw()
+            layout = l
+        } else {
+            throw QMCError.weights("weights needs {converted, shared} or {mula, codec, gen}")
+        }
+        if pipeline != nil { pipeline?.unload(); pipeline = nil; key = nil }
+        if sa3 != nil { sa3?.unload(); sa3 = nil; sa3Key = nil }
+        let k = "\(layout.lmFiles.map(\.path).joined(separator: ","))|\(layout.mula?.path ?? "")|\(layout.codecFiles.map(\.path).joined(separator: ","))|\(layout.codecDir?.path ?? "")|\(layout.bits)"
+        if let p = heart {
+            if k != heartKey { p.reconfigure(layout: layout) }
+        } else {
+            heart = HeartPipeline(layout: layout)
+        }
+        // measurement knob (tools/bench/footprints.sh): keep the LM and the codec resident together
+        heart!.residency = ProcessInfo.processInfo.environment["QMC_HEART_RESIDENCY"] == "coexist" ? .coexist : .sequential
+        heartKey = k
+        return heart!
     }
 
     func configureSA3(for r: SA3GenerateRequest) throws -> SA3Pipeline {
@@ -328,6 +416,7 @@ final class ResidentPipeline: @unchecked Sendable {
             pipeline = nil
             key = nil
         }
+        if heart != nil { heart?.unload(); heart = nil; heartKey = nil }
         let k = "\(layout.ditFiles.map(\.path).joined(separator: ","))|\(layout.decoderFiles.map(\.path).joined(separator: ","))|\(layout.bits)"
         if let p = sa3 {
             if k != sa3Key { p.reconfigure(layout: layout) }
@@ -347,6 +436,7 @@ final class ResidentPipeline: @unchecked Sendable {
             sa3 = nil
             sa3Key = nil
         }
+        if heart != nil { heart?.unload(); heart = nil; heartKey = nil }
         let w = r.weights
         let layout: ACEWeightLayout
         if let c = w["converted"] {

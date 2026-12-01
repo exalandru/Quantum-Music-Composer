@@ -5,6 +5,9 @@
 #   tools/bench/footprints.sh [--out tools/bench/footprints-acestep.json] [--root $QUANTUM_DEV_DATA/QMC/converted/footprints] [--keep]
 #   tools/bench/footprints.sh --family stableaudio3 [--out tools/bench/footprints-stableaudio3.json]   (8 and 6 bits: disk per part,
 #                             convert time and peak, generate 30 s and 180 s: wall and peak footprint)
+#   tools/bench/footprints.sh --family heartmula [--out tools/bench/footprints-heartmula.json]   (8 and 6 bits: disk per part (lm, codec),
+#                             convert time and peak, generate 30 s and 120 s: wall and peak footprint; plus the 30 s run with LM and codec
+#                             resident together (QMC_HEART_RESIDENCY=coexist) at 8 bits, the residency measurement)
 #   tools/bench/footprints.sh --acestep-240s    (adds `generate240s` to variants.turbo.precisions.8 of footprints-acestep.json: turbo, 8 bit,
 #                             planner on, 240 s: the long-duration footprint that was never measured)
 #
@@ -159,6 +162,90 @@ src_bytes = {"model.safetensors": os.path.getsize(os.path.realpath(f"{snap}/mode
 res = {
     "family": "stableaudio3", "variants": {"medium": {"precisions": prec}}, "sourceBytes": src_bytes,
     "request": "prompt of one sentence + bpm / key hints, 8 steps (the 0.3 default, no guidance), 1 take, fresh engine process, converted weights just written (page cache warm); durations 30 s and 180 s",
+    "machine": json.loads(machine), "measuredAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+    "engine": "qmc-engine, swift build -c release (MLX Swift 0.33.0)",
+}
+json.dump(res, open(out, "w"), indent=2, sort_keys=True)
+print(f"wrote {out}")
+PY
+  exit 0
+fi
+
+if [[ "$FAMILY" == "heartmula" ]]; then
+  (( OUT_SET == 1 )) || OUT="$ROOT_DIR/tools/bench/footprints-heartmula.json"
+  MULA="$(ls -d "$HF_HOME"/hub/models--HeartMuLa--HeartMuLa-oss-3B-happy-new-year/snapshots/* | head -1)"
+  CODEC="$(ls -d "$HF_HOME"/hub/models--HeartMuLa--HeartCodec-oss-20260123/snapshots/* | head -1)"
+  HGEN="$(ls -d "$HF_HOME"/hub/models--HeartMuLa--HeartMuLaGen/snapshots/* | head -1)"
+  for bits in 8 6; do
+    if (( $(free_gb) < FREE_FLOOR_GB + 12 )); then echo "less than $((FREE_FLOOR_GB + 12)) GB free: stopping" >&2; exit 3; fi
+    dir="$WORK/heart-${bits}"
+    rm -rf "$dir"
+    for part in lm codec; do
+      echo "== convert heartmula $bits-bit $part" >&2
+      /usr/bin/time -l "$BIN" convert --family heartmula --mula "$MULA" --codec "$CODEC" --gen "$HGEN" --part "$part" --bits "$bits" --out "$dir/$part" \
+        > "$TMP/convert-heart-${bits}-${part}.out" 2> "$TMP/convert-heart-${bits}-${part}.time"
+    done
+    for sub in lm codec; do du -sk "$dir/$sub" | awk '{print $1 * 1024}' > "$TMP/size-heart-${bits}-${sub}.txt"; done
+    variants=("sequential:30" "sequential:120")
+    (( bits == 8 )) && variants+=("coexist:30")
+    for v in "${variants[@]}"; do
+      mode="${v%%:*}"; dur="${v##*:}"
+      echo "== generate heartmula $bits-bit (${dur} s, $mode)" >&2
+      req=$(python3 - "$dir" "$dur" <<'PY'
+import json, sys
+d, dur = sys.argv[1], float(sys.argv[2])
+print(json.dumps({
+    "cmd": "generate", "id": "fp", "family": "heartmula", "weights": {"converted": f"{d}/lm", "shared": f"{d}/codec"},
+    "prompt": "piano,happy,wedding,synthesizer,romantic",
+    "lyrics": "[Intro]\n\n[Verse]\nThe sun creeps in across the floor\nI hear the traffic outside the door\nThe coffee pot begins to hiss\nIt is another morning just like this\n\n[Chorus]\nEvery day the light returns\nEvery day the fire burns\nWe keep on walking down this street\nMoving to the same steady beat\n\n[Verse]\nThe hours tick deeply into noon\nChasing shadows, chasing the moon\n\n[Outro]\nJust another day\nEvery single day\n",
+    "duration": dur,
+}))
+PY
+)
+      QMC_HEART_RESIDENCY="$mode" python3 "$GEN" "$BIN" "$TMP" "heart-${bits}-${mode}-${dur}" "$req" > "$TMP/gen-heart-${bits}-${mode}-${dur}.json"
+    done
+    (( KEEP == 1 )) || rm -rf "$dir"
+  done
+  python3 - "$TMP" "$OUT" "$MULA" "$CODEC" "$(machine_json)" <<'PY'
+import datetime, json, os, re, sys
+tmp, out, mula, codec, machine = sys.argv[1:6]
+def parse_time(path):
+    t = open(path).read()
+    real = float(re.search(r"([\d.]+)\s+real", t).group(1))
+    rss = int(re.search(r"(\d+)\s+maximum resident set size", t).group(1))
+    fp = int(re.search(r"(\d+)\s+peak memory footprint", t).group(1))
+    return {"wallSeconds": real, "peakRSSGB": round(rss / 1e9, 2), "peakFootprintGB": round(fp / 1e9, 2)}
+def converted_event(path):
+    for line in open(path):
+        e = json.loads(line)
+        if e["event"] == "converted":
+            return e
+        if e["event"] == "error":
+            raise SystemExit(f"convert failed: {e}")
+def size(k):
+    return int(open(f"{tmp}/size-{k}.txt").read())
+prec = {}
+for bits in ("8", "6"):
+    entry = {"measured": True, "convertedBytes": {}, "convert": {}}
+    for part in ("lm", "codec"):
+        ev = converted_event(f"{tmp}/convert-heart-{bits}-{part}.out")
+        t = parse_time(f"{tmp}/convert-heart-{bits}-{part}.time")
+        entry["convertedBytes"][part] = ev["bytes"]
+        entry["convert"][part] = {**t, "engineSeconds": round(ev["seconds"], 2), "mlxPeakGB": round(ev["peakMemoryGB"], 2), "bytesOnDiskDu": size(f"heart-{bits}-{part}")}
+    entry["convertedBytes"]["total"] = entry["convertedBytes"]["lm"] + entry["convertedBytes"]["codec"]
+    entry["convert"]["wallSeconds"] = round(entry["convert"]["lm"]["wallSeconds"] + entry["convert"]["codec"]["wallSeconds"], 2)
+    entry["convert"]["peakFootprintGB"] = max(entry["convert"]["lm"]["peakFootprintGB"], entry["convert"]["codec"]["peakFootprintGB"])
+    entry["convert"]["peakRSSGB"] = max(entry["convert"]["lm"]["peakRSSGB"], entry["convert"]["codec"]["peakRSSGB"])
+    entry["generate30s"] = json.load(open(f"{tmp}/gen-heart-{bits}-sequential-30.json"))
+    entry["generate120s"] = json.load(open(f"{tmp}/gen-heart-{bits}-sequential-120.json"))
+    if bits == "8":
+        entry["generate30sCoexist"] = json.load(open(f"{tmp}/gen-heart-8-coexist-30.json"))
+    prec[bits] = entry
+sizes = lambda d: sum(os.path.getsize(os.path.realpath(os.path.join(d, f))) for f in os.listdir(d) if f.endswith(".safetensors"))
+res = {
+    "family": "heartmula", "variants": {"happy-new-year": {"precisions": prec}}, "sourceBytes": {"lm": sizes(mula), "codec": sizes(codec)},
+    "request": "tags + a 16-line lyric, seed 1234, cfg 3, top-k 50, temperature 1, 1 take, fresh engine process, converted weights just written (page cache warm); durations 30 s and 120 s (audioSecondsWritten says how much the model wrote: it ends a song by itself)",
+    "residency": "generate30s* are sequential (LM released before the codec loads); generate30sCoexist keeps both resident (QMC_HEART_RESIDENCY=coexist)",
     "machine": json.loads(machine), "measuredAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
     "engine": "qmc-engine, swift build -c release (MLX Swift 0.33.0)",
 }

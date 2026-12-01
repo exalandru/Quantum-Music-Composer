@@ -17,3 +17,20 @@ copied. Weights: stabilityai/stable-audio-3-medium (revision d4d3579395a8ac0df4a
 License; the text encoder is Google's T5Gemma (t5gemma-b-b-ul2), subject to the Gemma Terms of Use (https://ai.google.dev/gemma/terms). Both
 are fetched by the user and never shipped in this repository.
 soniqo/speech-swift (a Swift Stable Audio 3 port) was named in the research inventory; it was not cloned or read and nothing was adapted from it.
+
+HeartMuLa 3B happy-new-year and HeartCodec (P7a). The Swift implementation (Heart*.swift) is written from the official reference,
+HeartMuLa/heartlib (https://github.com/HeartMuLa/heartlib, Apache-2.0, commit 5858ca8f1ffe58d62be7c007ea55f1033c5ca456), whose PyTorch package is the
+numerical reference in tools/goldens (dev-time, never shipped). Weights: HeartMuLa/HeartMuLa-oss-3B-happy-new-year (41d4faafc5bde6990bf8505daa70840fb3c4a3e7),
+HeartMuLa/HeartCodec-oss-20260123 (58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f) and the tokenizer of HeartMuLa/HeartMuLaGen (6f76e891c10ef8ae50fa6f2fb48fab783f3ce1d7),
+all Apache-2.0, fetched by the user and never shipped in this repository.
+xocialize/mlx-heartmula-swift (MIT, https://github.com/xocialize/mlx-heartmula-swift, commit 286ec73) was read and parts of its structure were adapted, not copied
+verbatim, and then checked against our own goldens: the 9-column prompt layout and the MuQ-slot replacement (`promptEmbedding`), the frame loop
+(`generate_frame` / `_forward`: a CFG batch of two, the local decoder restarted per frame, the end-token rule), the Llama-3 RoPE frequency table
+(`Llama3ScaledRoPE.apply_scaling`, with torch's reciprocal-then-multiply fp32 arithmetic), the codec window arithmetic (372-frame windows, hop 320,
+104 latents of in-context, float64 linear crossfade) and the SQ-Codec decoder layout (causal convolutions, `round(9x)/9` grid, stereo as batch).
+Differences: our own modules instead of mlx-swift `Module` trees (weights are read by the `Weights` / `Lin` helpers shared with the other families),
+the converter and its rules, the protocol, residency and cancellation, and the sampler's RNG (MLX key streams). Its MIT licence text is reproduced here:
+  MIT License. Copyright (c) 2026 Xocialize. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files, to deal in the software without restriction, including without limitation the rights to use, copy, modify, merge,
+  publish, distribute, sublicense, and/or sell copies, subject to the inclusion of this copyright notice and permission notice in all copies or
+  substantial portions of the software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.

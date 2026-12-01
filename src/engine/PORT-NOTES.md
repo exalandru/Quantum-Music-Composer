@@ -323,3 +323,123 @@ Protocol in PROTOCOL.md (change 9). Footprints: `tools/bench/footprints-stableau
 (The first 8-bit 30 s run includes a cold text-encoder load, 1.2 s; the 6-bit row loaded it in 0.3 s.) The ACE-Step 240 s row (turbo, 8 bit, planner on): 48.9 s wall, 11.64 GB peak footprint (plan 21.8 s, diffuse 17.3 s, decode 9.4 s); in `footprints-acestep.json` as `generate240s`.
 Not claimed anywhere here: audio quality. Parity and footprints only.
 
+
+
+# HeartMuLa 3B happy-new-year + HeartCodec (P7a)
+
+Reference: `HeartMuLa/heartlib @ 5858ca8f1ffe58d62be7c007ea55f1033c5ca456` (QMC 0.3's pin; `origin/main` 1647883 has no change under `src/` since it, only README / assets: `git diff 5858ca8 origin/main -- src` is empty; the branch `feat/happy-new-year` (2026-02-13)
+is the older lineage from before the encoder/decoder split and was not used; the README recommends happy-new-year + HeartCodec-oss-20260123 with no commit named: 5858ca8 kept), torch 2.10.0, transformers 4.57.0,
+torchtune 0.4.0, fp32 on CPU (`build/goldens-venv-heart`, `tools/goldens/setup-venv-heart.sh`). Weights: `HeartMuLa/HeartMuLa-oss-3B-happy-new-year@41d4faafc5bde6990bf8505daa70840fb3c4a3e7` (15.75 GB fp32),
+`HeartMuLa/HeartCodec-oss-20260123@58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f` (6.64 GB fp32; the checkpoint holds the decoder and the 84 M-parameter SQ-Codec encoder in the same shards, so the encoder is not
+separable by file: the converter drops its tensors), tokenizer + `gen_config.json` from `HeartMuLa/HeartMuLaGen@6f76e891c10ef8ae50fa6f2fb48fab783f3ce1d7`. (QMC 0.3 pinned other revisions of the same repos, 41f6fc68... /
+f889dab...; these are the heads of the Hub today.) Goldens: `tools/goldens/heartmula_capture.py` -> `$QUANTUM_DEV_DATA/QMC/goldens/heartmula/` (165 MB). Swift: `Heart*.swift`; parts adapted from
+`xocialize/mlx-heartmula-swift` are listed in `NOTICE`.
+
+## What the reference does that a reading of the code does not tell
+- The prompt is `[tags ids ; one MuQ slot ; lyrics ids]`: tags lower-cased and wrapped in `<tag>..</tag>`, lyrics lower-cased, BOS 128000 / EOS 128001 added when missing. The MuQ slot's embedding is `muq_linear(zeros(512))`,
+  i.e. the bias alone; the CFG row replaces every text embedding (and that slot) with `unconditional_text_embedding`. So `muq_linear.weight` is never used and the converter drops it.
+- A frame = backbone step at batch 2 (cond, uncond) -> `codebook0_head` -> CFG `uncond + (cond - uncond) * cfg` -> top-k sample; then the 3-layer local decoder is restarted per frame ([last hidden ; embed(c0)] at positions 0, 1, then one
+  embedding at positions 2..7) -> `h @ audio_head[i-1]` for codebook i. Sampling is `argmax(softmax(top-k filtered logits / T) / q)`, `q ~ Exp(1)`. The song ends when any code of the *conditional* row is >= 8193; that frame is dropped.
+  The loop runs `max_audio_length_ms // 80` frames after the first one (a request for 5 s = 63 frames = 5.04 s). QMC 0.3 passes cfg 3.0 (heartlib's own default is 1.5), top-k 50, T 1.0, default 120 s, cap 360 s.
+- torchtune's `Llama3ScaledRoPE`: interleaved pairs, theta from `apply_scaling` (factor 32, low 1, high 4, old context 8192) done in torch fp32 with `Tensor.__rtruediv__` = reciprocal-then-multiply; the angle is `pos * theta` rounded to fp32. Host table, as ACE/SA3.
+- HeartCodec: window 29.76 s = 372 frames, hop 320 frames, 104 latents (52 frames) of in-context carried from the previous window; codes shorter than a window or not on the hop grid are *repeated* (`cat(codes, codes)`) and cut;
+  10 Euler steps with CFG 1.25 on `[x; x], [ctx; ctx], [0; mu]`; `t_span = linspace(0, 1, 11)` in fp32; the estimator is a 24 + 6 block adaLN-single Llama with interleaved RoPE over the whole head (base 10000, angles in the activation dtype);
+  the SQ-Codec decoder rounds its input to a 1/9 grid (`torch.round(9 x) / 9`, half to even), every conv is causal except the first (k5, symmetric), the up-convs drop their last `stride` samples, stereo is the two 128-channel halves of the 256-channel latent
+  decoded as a batch; windows are blended with a float64 `linspace(0, 1, 199680)` crossfade and the song is cut to `int(F / 12.5 * 48000)` samples.
+- `zero_cond_embedding1` only reaches frames outside `latent_length`, which a 29.76 s window never has: dropped by the converter. The RVQ's EMA state (`cluster_size`, `embed_avg`, `initted`) and `project_in` are encoder-side: dropped.
+
+## Findings from the goldens
+- **The first codec golden was wrong.** `np32(t) = t.to(float32).contiguous().cpu()` returns the *same storage* for a fp32 CPU tensor and the reference overwrites its window audio in place with the crossfade: the recorded SQ output of window 0 was
+  the blended samples (relL2 1.8e-2 against a correct decode; 11,387 samples above 1e-3, all in the two window edges, maxAbs 0.14). The recorder now copies; this is the same trap as the "recording hooks must copy" note of the parity skill. Found by slicing
+  the error by time (one window edge of 40 slices), confirmed by running the reference twice and in float64 (swift 1.3e-6 from float64, the reference's own fp32 1.2e-6).
+- **`round(9 x)` makes the end-to-end audio hypersensitive to 1e-6 latent noise.** Fixed 600 codes, fp32 everywhere: one latent of 380,928 lands within 4e-6 of a rounding tie, flips one grid step, and moves ~10 samples by up to 8e-3: the full decode is
+  6.8e-4 relL2 from the reference although every block is 1e-6. The test therefore asserts the stitching and SQ-Codec over the reference's *own* latents at 5e-6 (measured 1.5e-6), and the full decode at 1e-3 with the flip count asserted <= 2.
+  Consequence for the precision decision below: the audio distance of any lower precision is dominated by flips and is not a usable metric; the latents and the flip count are.
+- HF tokenizer: `HeartMuLaGen` ships `tokenizer.json` without `tokenizer_config.json`; swift-transformers' `AutoTokenizer.from(modelFolder:)` throws `missingConfig`: `HeartTokenizer` builds the minimal config (`PreTrainedTokenizerFast`) itself. The 4 prompts' ids are equal to the reference.
+- Backbone and local decoder both run at batch 2 (cond row, unconditional row); the two rows' logits are combined by CFG for every codebook and the one sampled token is repeated to both rows, so the two KV caches see the same codes and differ only in their text.
+
+## Dtype contract
+| Part | Dtype |
+|---|---|
+| LM weights in memory | bf16 (embeddings, norms, heads, projection; converted Linears 8 / 6 bit), activations bf16 (the reference's `heartmula_dtype`); fp32 compute is available for the tight parity tests (raw fp32 weights) |
+| LM sampling: logits, CFG, top-k, softmax | fp32 |
+| RoPE tables (LM, codec) | host fp32 as torch builds them |
+| Codec weights | fp32 as shipped (weight norm folded in fp32), compute fp32 |
+| Codec timestep sinusoid, Euler time arithmetic, crossfade | host fp32 / fp32 / float64 |
+| MLX TF32 | `MLX_ENABLE_TF32` only matters on GPUs with the NAX matmul (M5); this M3 Ultra has none, so the fp32 codec ran without TF32 here whatever the variable says. **Not verified on NAX hardware**: xocialize found the fp32 codec needs `MLX_ENABLE_TF32=0` there. The engine does not set it (it would change the other families' numerics on M5, a decision this step does not take): open item for the app step / an M5 run. |
+
+## Parity (fp32 compute unless noted; `HeartParityTests`, `HeartCodecParityTests`; lines in `build/agents/p7a/parity*.tsv`)
+| Block | Reference | relL2 | Tolerance |
+|---|---|---|---|
+| Prompt ids, 4 prompts (+ MuQ index, length) | tokenizers | equal | exact |
+| Backbone c0 logits (cond / uncond rows), 24 teacher-forced frames, 45-token prompt | torch fp32 CPU | 1.46e-6 | 1.5e-5 |
+| Last hidden | | 2.25e-6 | 1.5e-5 |
+| Local decoder logits cb 1..7 (cond / uncond rows) | | 2.06e-6 | 1.5e-5 |
+| CFG-guided logits, all 24 x 8 sampled rows (prefill frame 2.6e-6) | | 5.45e-6 | 1.5e-5 |
+| CFG combination on the recorded raw rows | | 0 | 1e-6 |
+| `sample_topk` replay: recorded guided logits + recorded exponential draws -> recorded token, 192 positions | | 0 wrong | exact |
+| Free-running generation with the recorded draws (the Swift logits choose the tokens), 24 frames | | 0 differing codes of 192 | exact |
+| End-token rule (id 8195 at frame 5, codebook 3 -> 5 frames kept), cap rule (1 + maxFrames) | | equal | exact |
+| bf16 weights + compute vs fp32 reference (guided / c0 / cb1-7 / last hidden) | yardstick: the reference's own bf16 run | 2.22e-2 / 6.93e-3 / 8.35e-3 / 9.55e-3 vs 2.11e-2 / 6.48e-3 / 7.78e-3 / 9.37e-3 | 1.5 x the yardstick |
+| RVQ dequantisation (60 frames) / `cond_feature_emb` | | 1.2e-7 / 7.0e-7 | 1e-6 |
+| Flow estimator, steps 1 and 6, windows 0 and 1 (CFG batch of 2) | | 1.1e-6 .. 1.3e-6 | 2e-5 |
+| 10-step CFG solve, window 0 (no in-context) / window 1 (104 in-context latents) | | 1.2e-6 / 1.2e-6 | 2e-5 |
+| SQ-Codec decoder, window 0 | | 1.24e-6 | 1e-5 |
+| SQ-Codec + crossfade + cut over the reference's latents, 2 windows; crossfade region alone | | 1.5e-6; 1.2e-6 | 5e-6 |
+| Full decode of 600 codes (2 windows, chained in-context), one rounding-tie flip | | 6.8e-4 | 1e-3, flips <= 2 |
+| Codec cancel: boundary of window 1 (window 0 = 10 Euler steps, window 1 none), mid-window (before step 4) | | as expected | exact |
+Not asserted: token-level reproduction of a *torch* song from a seed (torch's `exponential_` stream is not MLX's; the draws are injected in the tests), audio quality.
+
+## Convert rules, measured (`HeartQuantMeasureTests`, opt-in `QMC_HEART_MEASURE=1`; `build/agents/p7a/measure.tsv`)
+Affine, group 64, 8 or 6 bits (4 accepted, never a default); weights are cast to bf16 first, `scales` / `biases` stored bf16.
+
+| LM candidate (teacher-forced 24 frames, bf16 compute, vs fp32 goldens) | GB | guided | c0 | cb 1-7 | last hidden |
+|---|---|---|---|---|---|
+| reference's own bf16 (yardstick) | | 2.108e-2 | 6.48e-3 | 7.78e-3 | 9.37e-3 |
+| 8 bit, the 31 layers' Linears (chosen) | 4.94 | 2.450e-2 | 8.57e-3 | 1.017e-2 | 1.242e-2 |
+| 8 bit + `projection` | 4.93 | 2.458e-2 | 8.57e-3 | 1.037e-2 | 1.242e-2 |
+| 8 bit + heads (codebook 0 + the seven) | 4.75 | 2.456e-2 | 8.63e-3 | 1.031e-2 | 1.242e-2 |
+| 8 bit + both | 4.74 | 2.464e-2 | 8.63e-3 | 1.050e-2 | 1.242e-2 |
+| 6 bit, the 31 layers' Linears (chosen) | 4.16 | 3.975e-2 | 1.702e-2 | 2.323e-2 | 2.767e-2 |
+| 6 bit + heads | 3.92 | 3.995e-2 | 1.733e-2 | 2.373e-2 | 2.767e-2 |
+8 bit sits 1.16x above the reference's own bf16 distance, 6 bit 1.9x. `projection`, `codebook0_head` and the seven audio heads cost +0.6..3 % error for 0.2 GB (4 %): left bf16, they are the last matmuls before the sampler.
+Embeddings (text 0.79 GB, audio 0.40 GB), norms, `unconditional_text_embedding` and the MuQ bias stay bf16. The stacked `audio_head` `[7, 3072, 8197]` is stored as seven Linears `audio_heads.i.weight` `[8197, 3072]`.
+
+| Codec candidate (fp32 compute unless noted) | GB | estimator steps 1/6, two windows | window latents | grid flips of 380,928 |
+|---|---|---|---|---|
+| reference bf16 (yardstick) | | 8.3e-3 / 3.0e-2, 8.8e-3 / 2.3e-2 | 5.57e-2, 5.06e-2 | 35,862 |
+| reference fp16 | | 7.2e-4 / 1.7e-3, 8.1e-4 / 1.5e-3 | 3.33e-3, 3.19e-3 | 2,387 |
+| fp32 stored (**chosen**) | 6.29 | 1.1e-6 / 1.3e-6, 1.1e-6 / 1.3e-6 | 1.2e-6, 1.2e-6 | 1 |
+| bf16 stored, fp32 compute | 3.32 | 2.2e-3 / 2.3e-3, 2.2e-3 / 2.3e-3 | 3.98e-3, 3.69e-3 | 3,004 |
+| bf16 stored, bf16 compute | 3.32 | 2.8e-3 / 3.3e-3, 2.8e-3 / 3.2e-3 | 4.71e-3, 4.36e-3 | 3,573 |
+| 8 bit Linears | 2.04 | 2.3e-3 / 2.9e-3, 2.4e-3 / 2.9e-3 | 6.76e-3, 6.52e-3 | 5,121 |
+| 6 bit Linears | 1.71 | 2.8e-3 / 5.8e-3, 3.5e-3 / 6.1e-3 | 1.76e-2, 1.76e-2 | 12,964 |
+Decision: **the codec stays fp32 on disk and in compute** (6.29 GB; the encoder's 0.34 GB is dropped). The brief's bar ("bf16 only if equal within the reference's own bf16 distance") is met by bf16 storage (latents 14x inside the reference's bf16, 0.8 % of the grid values
+flipped against the reference's 9.4 %, about the reference's fp16 level), but that bar only says it is not worse than torch bf16, which the authors call audibly degraded (README) and which this step cannot judge by ear or claim anything about. The saving it would
+buy is 3 GB of disk and of codec-stage memory. The measurement is kept so the owner can take it: converting the estimator Linears to bf16 is `HeartRules.estimatorBF16` (one flag, plus the `weightDType` the layout reports), the loader and every test already handle it.
+Nothing is quantized in the codec (8 bit moves the latents 1.7x more than bf16 storage, 6 bit 4.4x).
+
+## Quantized parity (`HeartQuantParityTests`; converted `fixtures/heart-<bits>/{lm,codec}` vs the fp32 goldens, bf16 compute, same 24 frames)
+Bounds = 1.5 x the measured value of that bit width, rounded up to two significant digits: 8 bit guided 2.450e-2 -> 3.7e-2, c0 8.568e-3 -> 1.3e-2, cb1-7 1.017e-2 -> 1.6e-2, last 1.242e-2 -> 1.9e-2;
+6 bit 3.975e-2 -> 6.0e-2, 1.702e-2 -> 2.6e-2, 2.323e-2 -> 3.5e-2, 2.767e-2 -> 4.2e-2. Also asserted: 6 bit is further from the reference than 8 bit for every quantity (a loader that ignored the bit width would pass the bounds);
+the converted 8-bit layer Linear equals quantizing the raw weight at load bit for bit (packed words, scales, biases); the converted codec's estimator / SQ-Codec outputs equal the raw codec's exactly (0); the folded weight-norm conv equals `g v / ||v||`
+(host Double check, 1e-5) and the stored value equals the loader's fold (0); the head split is the bf16 transpose (0).
+
+## Serving, residency, footprints
+Protocol: PROTOCOL.md change 10. **Residency measured, not assumed**: LM 8 bit (5.37 GB MLX peak with the prompt pass and a KV cache of 376 frames) and the fp32 codec (10.48 GB MLX peak at 30 s: 6.3 GB of weights + the SQ-Codec's activations over
+a whole 29.76 s window) *do* fit together on this 96 GB Mac, but resident together they peak at 15.43 GB MLX / 15.6-15.9 GB footprint against 10.5 / 10.8-10.9 GB when the LM is released before the codec loads, for the same wall time (17.8 s vs 18.0 s at 30 s; the codec
+loads in 0.23 s from the page cache, the LM in 0.2 s). Sequential is the default (`HeartResidency.sequential`; `QMC_HEART_RESIDENCY=coexist` exists for the measurement only). An earlier version showed identical footprints for both: a `let model` in `render` kept the LM
+alive through the codec stage; the stage peaks (`heartmula take ...` line on stderr) exposed it. Measured on the way: LM 376 frames in 7.5 s (50 frames/s with CFG = 4.0x real time), codec window 9.6 s for 29.8 s of audio.
+`tools/bench/footprints.sh --family heartmula` -> `tools/bench/footprints-heartmula.json` (release build, M3 Ultra 96 GB, fresh engine process, weights page-cache warm, seed 1234, one take):
+| bits | lm on disk | codec on disk | convert wall (lm + codec) / peak footprint | 30 s: wall / peak footprint | 120 s: wall / peak footprint (audio written) | 30 s resident together |
+|---|---|---|---|---|---|---|
+| 8 | 4.94 GB | 6.29 GB | 8.2 s / 8.42 GB | 18.0 s / 10.77 GB | 32.9 s / 10.92 GB (70.9 s: the model ended the song) | 17.8 s / 15.64 GB |
+| 6 | 4.16 GB | 6.29 GB | 8.2 s / 8.65 GB | 17.1 s / 10.92 GB | 51.8 s / 10.89 GB (120.1 s) | |
+The footprint is the codec stage's (weights + SQ-Codec activations over a whole window, identical for 30 s and 120 s). Chunking the SQ-Codec over time would lower it (it is causal); not done: the reference decodes whole windows and this step ports, it does not redesign. A 24 GB Mac has ~10.9 GB.
+The 8-bit LM ended the 120 s request at 70.9 s by itself; the 6-bit one ran to the cap: whether 8 bit ends songs early more often than 6 bit is not something one seed can say (the research inventory quotes xocialize on the 8-bit LM overrunning the length cap about twice as often, unverified here; one seed, one prompt: the opposite). Not claimed.
+
+## Mutation
+`HeartFlavor.scaleFactor` 32 -> 8 (Llama-3 RoPE scaling): `testLMFP32TeacherForcedSamplerAndEOS` fails (guided logits 5.17e-4, c0 2.11e-4, last hidden 2.97e-4 against 1.5e-5); the cb1-7 logits and the bf16 test do not see it (the local decoder only sees positions 0..7; the bf16 bound is 2e-2). Reverted by restoring the saved copy, `diff` empty (`build/agents/p7a/mutation.log`).
+
+## Not done
+Reference-audio (MuQ) conditioning, 3B-RL (dropped by plan D9), the codec encoder, an SQ-Codec time-chunked decode (memory), `MLX_ENABLE_TF32` on NAX GPUs (unverifiable here), a seed-compatible RNG with torch (impossible: different streams).

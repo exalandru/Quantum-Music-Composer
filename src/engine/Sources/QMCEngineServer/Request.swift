@@ -41,14 +41,14 @@ struct GenerateRequest {
     let plannerSeed: UInt64?
     let format: String
 
-    static let families = ["acestep", "stableaudio3"]
+    static let families = ["acestep", "stableaudio3", "heartmula"]
 
     static func parse(_ o: [String: Any]) throws -> GenerateRequest {
         func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
         guard let id = o["id"] as? String, !id.isEmpty else { throw bad("generate needs a string id") }
         guard let family = o["family"] as? String else { throw bad("generate needs a family") }
         guard families.contains(family) else {
-            let known = ["heartmula", "minimax3", "yue2"]
+            let known = ["minimax3", "yue2"]
             throw bad(known.contains(family) ? "family \(family) is not built yet" : "unknown family \(family)")
         }
         guard let vname = o["variant"] as? String, let variant = ACEVariant(rawValue: vname) else {
@@ -250,5 +250,103 @@ struct SA3ConvertCommand {
             throw bad("convert stableaudio3 needs weights.snapshot (an absolute path)")
         }
         return SA3ConvertCommand(id: id, snapshot: URL(fileURLWithPath: snap, isDirectory: true), bits: bits, out: URL(fileURLWithPath: out), part: part)
+    }
+}
+
+/// A validated `generate` request for family `heartmula` (HeartMuLa 3B happy-new-year + HeartCodec).
+struct HeartGenerateRequest {
+    static let knownParams: Set<String> = ["temperature", "topK", "cfgScale"]
+
+    let id: String
+    let weights: [String: String]
+    /// The tags as the model reads them (`Heart.normalizeTags`).
+    let tags: String
+    let lyrics: String
+    let duration: Double
+    let takes: [GenerateRequest.Take]
+    let sampling: HeartSampling
+    let format: String
+
+    static func parse(_ o: [String: Any]) throws -> HeartGenerateRequest {
+        func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
+        guard let id = o["id"] as? String, !id.isEmpty else { throw bad("generate needs a string id") }
+        guard let w = o["weights"] as? [String: Any] else { throw bad("generate needs weights") }
+        var weights: [String: String] = [:]
+        for (k, v) in w {
+            guard let s = v as? String, s.hasPrefix("/") else { throw bad("weights.\(k) must be an absolute path") }
+            weights[k] = s
+        }
+        let prompt = (o["prompt"] as? String) ?? ""
+        let lyrics = (o["lyrics"] as? String) ?? ""
+        if prompt.count > 1000 { throw bad("prompt is longer than 1000 characters") }
+        if lyrics.count > 4096 { throw bad("lyrics are longer than 4096 characters") }
+        // HeartMuLa is conditioned on tags and lyrics only
+        for k in ["bpm", "key", "timeSignature", "language"] where !(o[k] == nil || o[k] is NSNull) { throw bad("\(k) does not apply to heartmula") }
+        var instrumental = false
+        if let v = o["instrumental"], !(v is NSNull) {
+            guard isBool(v), let b = v as? Bool else { throw bad("instrumental must be a boolean") }
+            instrumental = b
+        }
+        // QMC 0.3: empty lyrics are an instrumental request
+        let noWords = instrumental || lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let tags = Heart.normalizeTags(prompt, instrumental: noWords)
+        if Heart.normalizeTags(prompt, instrumental: false).isEmpty { throw bad("HeartMuLa needs tags: give a few, separated by commas") }
+        var duration = Heart.defaultSeconds
+        if let v = o["duration"], !(v is NSNull) {
+            guard let n = v as? NSNumber, !isBool(v) else { throw bad("duration must be a number") }
+            duration = n.doubleValue
+            if !(1 ... Heart.maxSeconds).contains(duration) { throw bad("duration must be 1...\(Int(Heart.maxSeconds)) seconds for heartmula") }
+        }
+        guard let rawTakes = o["takes"] as? [[String: Any]], (1 ... 8).contains(rawTakes.count) else { throw bad("takes must hold 1 to 8 entries") }
+        var takes: [GenerateRequest.Take] = []
+        for t in rawTakes {
+            guard let n = t["seed"] as? NSNumber, !isBool(t["seed"] as Any), n.doubleValue >= 0, let out = t["out"] as? String, out.hasPrefix("/") else {
+                throw bad("each take needs a uint64 seed and an absolute out path")
+            }
+            takes.append(GenerateRequest.Take(seed: n.uint64Value, out: out))
+        }
+        let format = (o["format"] as? String) ?? "wav"
+        guard ["wav", "flac"].contains(format) else { throw bad("format must be wav or flac") }
+        let p = (o["params"] as? [String: Any]) ?? [:]
+        for k in p.keys where !knownParams.contains(k) { throw bad("unknown param \(k)") }
+        func num(_ k: String, _ r: ClosedRange<Double>) throws -> Double? {
+            guard let v = p[k], !(v is NSNull) else { return nil }
+            guard let n = v as? NSNumber, !isBool(v), r.contains(n.doubleValue) else { throw bad("params.\(k) must be a number in \(r.lowerBound)...\(r.upperBound)") }
+            return n.doubleValue
+        }
+        var s = HeartSampling()
+        if let t = try num("temperature", 0.1 ... 2) { s.temperature = Float(t) }
+        if let k = try num("topK", 1 ... 200) {
+            guard k == k.rounded() else { throw bad("params.topK must be an integer") }
+            s.topK = Int(k)
+        }
+        if let c = try num("cfgScale", 1 ... 10) { s.cfgScale = Float(c) }
+        return HeartGenerateRequest(
+            id: id, weights: weights, tags: tags, lyrics: noWords ? Heart.instrumentalLyrics : lyrics, duration: duration, takes: takes, sampling: s, format: format)
+    }
+}
+
+/// A validated `convert` request for family `heartmula`.
+struct HeartConvertCommand {
+    let id: String
+    let mula: URL
+    let codec: URL
+    let gen: URL
+    let bits: Int
+    let out: URL
+    let part: HeartPart
+
+    static func parse(_ o: [String: Any]) throws -> HeartConvertCommand {
+        func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
+        guard let id = o["id"] as? String, !id.isEmpty else { throw bad("convert needs a string id") }
+        guard let bits = (o["bits"] as? NSNumber)?.intValue, [8, 6, 4].contains(bits) else { throw bad("bits must be 8, 6 or 4") }
+        guard let out = o["out"] as? String, out.hasPrefix("/") else { throw bad("out must be an absolute path") }
+        guard let ps = o["part"] as? String, let part = HeartPart(rawValue: ps) else { throw bad("part must be lm, codec or all") }
+        guard let w = o["weights"] as? [String: Any] else { throw bad("convert needs weights") }
+        func url(_ k: String) throws -> URL {
+            guard let s = w[k] as? String, s.hasPrefix("/") else { throw bad("convert heartmula needs weights.\(k) (an absolute path)") }
+            return URL(fileURLWithPath: s, isDirectory: true)
+        }
+        return HeartConvertCommand(id: id, mula: try url("mula"), codec: try url("codec"), gen: try url("gen"), bits: bits, out: URL(fileURLWithPath: out), part: part)
     }
 }

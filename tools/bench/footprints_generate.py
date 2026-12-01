@@ -18,7 +18,7 @@ out = os.path.join(tmp, f"gen-{name}.wav")
 req["takes"] = [{"seed": 1234, "out": out}]
 t0 = time.time()
 p.stdin.write(json.dumps(req) + "\n"); p.stdin.flush()
-loads = {}; done = None; stages = {}
+loads = {}; done = None; stages = {}; written = None
 while True:
     line = p.stdout.readline()
     if not line:
@@ -29,6 +29,8 @@ while True:
         stages.setdefault(e["stage"], round(now, 2))
     if e["event"] == "loaded":
         loads[e["component"]] = e["seconds"]
+    if e["event"] == "take":
+        written = e["duration"]  # the audio actually written (HeartMuLa ends a song by itself, so it can be shorter than asked)
     if e["event"] in ("done", "error", "cancelled"):
         done = e
         break
@@ -44,5 +46,5 @@ os.remove(out) if os.path.exists(out) else None
 print(json.dumps({
     "wallSeconds": round(wall, 2), "engineSeconds": round(done["seconds"], 2), "peakFootprintGB": round(done["peakFootprintGB"], 2),
     "peakMemoryGB": round(done["peakMemoryGB"], 2), "processPeakFootprintGB": round(process_peak, 2),
-    "loadSeconds": {k: round(v, 2) for k, v in loads.items()}, "stageStartSeconds": stages, "audioSeconds": req["duration"], "outputBytes": size,
+    "loadSeconds": {k: round(v, 2) for k, v in loads.items()}, "stageStartSeconds": stages, "audioSeconds": req["duration"], "audioSecondsWritten": written, "outputBytes": size,
 }))
