@@ -84,6 +84,33 @@ public struct ConvertCommand: Equatable, Sendable {
     }
 }
 
+/// One `enhance` command: the description of a request rewritten for `target` by the local rewriter (src/engine/PROTOCOL.md § enhance).
+/// `weights` = `{"rewriter": <directory>}`. `greedy` / `seed` are the engine's deterministic test mode (the app never sets them).
+public struct EnhanceCommand: Equatable, Sendable {
+    public var id: String
+    public var weights: [String: String]
+    public var target: Family
+    public var prompt: String
+    public var instrumental: Bool
+    public var hasLyrics: Bool
+    public var language: String
+    public var greedy: Bool
+    public var seed: UInt64?
+    public init(id: String, weights: [String: String], target: Family, prompt: String, instrumental: Bool = false, hasLyrics: Bool = false,
+                language: String = "", greedy: Bool = false, seed: UInt64? = nil) {
+        self.id = id; self.weights = weights; self.target = target; self.prompt = prompt; self.instrumental = instrumental
+        self.hasLyrics = hasLyrics; self.language = language; self.greedy = greedy; self.seed = seed
+    }
+    public func json() -> [String: Any] {
+        var o: [String: Any] = ["cmd": "enhance", "id": id, "weights": weights, "target": target.rawValue, "prompt": prompt,
+                                "instrumental": instrumental, "hasLyrics": hasLyrics]
+        if !language.isEmpty { o["language"] = language }
+        if greedy { o["greedy"] = true }
+        if let seed { o["seed"] = seed }
+        return o
+    }
+}
+
 public enum EngineEvent: Equatable, Sendable {
     case ready(protocolVersion: Int, pid: Int, families: [String])
     case loading(id: String, component: String)
@@ -93,6 +120,8 @@ public enum EngineEvent: Equatable, Sendable {
     case planned(id: String, meta: JSONObject)
     case take(id: String, take: Int, seed: UInt64, out: String, seconds: Double, duration: Double, sampleRate: Int)
     case done(id: String, seconds: Double, peakMemoryGB: Double?, peakFootprintGB: Double?)
+    /// The terminal `done` of an `enhance`: the rewritten description (`changed` false: left as it was, `note` says why).
+    case enhanced(id: String, prompt: String, changed: Bool, note: String, attempts: Int, seconds: Double)
     case convertProgress(id: String, component: String, tensor: Int, tensors: Int, bytesWritten: Int64)
     case converted(id: String, out: String, bytes: Int64, seconds: Double, peakMemoryGB: Double?, peakFootprintGB: Double?)
     case cancelled(id: String, completed: [Int])
@@ -102,7 +131,7 @@ public enum EngineEvent: Equatable, Sendable {
     public var id: String? {
         switch self {
         case .loading(let id, _), .loaded(let id, _, _), .stage(let id, _, _), .progress(let id, _, _, _, _),
-             .planned(let id, _), .take(let id, _, _, _, _, _, _), .done(let id, _, _, _), .cancelled(let id, _),
+             .planned(let id, _), .take(let id, _, _, _, _, _, _), .done(let id, _, _, _), .enhanced(let id, _, _, _, _, _), .cancelled(let id, _),
              .convertProgress(let id, _, _, _, _), .converted(let id, _, _, _, _, _):
             return id
         case .error(let id, _, _, _): return id
@@ -111,7 +140,7 @@ public enum EngineEvent: Equatable, Sendable {
     }
 
     public var isTerminal: Bool {
-        switch self { case .done, .converted, .cancelled, .error: return true; default: return false }
+        switch self { case .done, .enhanced, .converted, .cancelled, .error: return true; default: return false }
     }
 }
 
@@ -147,6 +176,9 @@ public enum EngineEventParser {
             return .take(id: i, take: t, seed: seed, out: out, seconds: dbl("seconds") ?? 0,
                          duration: dbl("duration") ?? 0, sampleRate: int("sampleRate") ?? 0)
         case "done":
+            if let p = str("prompt") {  // an `enhance` answers with the description in its `done`
+                return id.map { .enhanced(id: $0, prompt: p, changed: (o["changed"] as? Bool) ?? false, note: str("note") ?? "", attempts: int("attempts") ?? 0, seconds: dbl("seconds") ?? 0) }
+            }
             return id.map { .done(id: $0, seconds: dbl("seconds") ?? 0, peakMemoryGB: dbl("peakMemoryGB"), peakFootprintGB: dbl("peakFootprintGB")) }
         case "convert_progress":
             guard let i = id, let c = str("component") else { return nil }
@@ -286,6 +318,12 @@ public final class EngineHost: @unchecked Sendable {
     /// Runs one `convert` request (ACE-Step weights -> MLX affine prequantized directory) to `converted` / `cancelled` /
     /// `error`. One request at a time, like `generate`: `failed(code: "busy")` while another runs.
     public func convert(_ cmd: ConvertCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
+        await submit(id: cmd.id, json: cmd.json(), onEvent: onEvent)
+    }
+
+    /// Runs one `enhance` request to its terminal event (`.enhanced` arrives through `onEvent`, the outcome is `.done`). One request at a time,
+    /// like `generate`: `failed(code: "busy")` while another runs.
+    public func enhance(_ cmd: EnhanceCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
         await submit(id: cmd.id, json: cmd.json(), onEvent: onEvent)
     }
 
@@ -561,6 +599,7 @@ public final class EngineHost: @unchecked Sendable {
             if ev.isTerminal {
                 switch ev {
                 case .done(_, let sec, let mem, let foot): finishActive(.done(seconds: sec, peakMemoryGB: mem, peakFootprintGB: foot))
+                case .enhanced(_, _, _, _, _, let sec): finishActive(.done(seconds: sec, peakMemoryGB: nil, peakFootprintGB: nil))
                 case .converted(_, let out, let bytes, let sec, _, let foot):
                     finishActive(.converted(out: out, bytes: bytes, seconds: sec, peakFootprintGB: foot))
                 case .cancelled(_, let c): finishActive(.cancelled(completed: c))

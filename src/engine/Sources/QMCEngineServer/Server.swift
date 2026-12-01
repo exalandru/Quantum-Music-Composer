@@ -11,6 +11,7 @@ final class Server: @unchecked Sendable {
     private var quitRequested = false
     private var currentPart: String?
     let pipeline = ResidentPipeline()
+    let rewriter = ResidentRewriter()
     private var currentScratch: String?
     private var currentChild: pid_t = 0
 
@@ -84,17 +85,19 @@ final class Server: @unchecked Sendable {
             return
         }
         switch cmd {
-        case "generate", "convert":
+        case "generate", "convert", "enhance":
             let id = (o["id"] as? String) ?? ""
             guard begin(id) else {
                 Out.emit(["event": "error", "id": id, "code": "busy", "message": "another request is running", "completed": [Int]()])
                 return
             }
             Task.detached { [self] in
-                finish(cmd == "generate" ? await runGenerate(o) : runConvert(o))
+                switch cmd {
+                case "generate": finish(await runGenerate(o))
+                case "enhance": finish(await runEnhance(o))
+                default: finish(runConvert(o))
+                }
             }
-        case "enhance":
-            Out.emit(["event": "error", "id": (o["id"] as? String) ?? "", "code": "invalid", "message": "enhance is not built yet", "completed": [Int]()])
         case "cancel":
             lock.lock(); if activeID != nil, (o["id"] as? String) == activeID { cancelRequested = true }; lock.unlock()
         case "unload":
@@ -103,6 +106,7 @@ final class Server: @unchecked Sendable {
                 Out.emit(["event": "error", "code": "busy", "message": "cannot unload while a request is running", "completed": [Int]()])
             } else {
                 pipeline.unload()
+                rewriter.unload()
                 Out.emit(["event": "unloaded"])
             }
         case "quit":
@@ -117,6 +121,7 @@ final class Server: @unchecked Sendable {
 
     private func runConvert(_ o: [String: Any]) -> [String: Any] {
         let id = (o["id"] as? String) ?? ""
+        rewriter.unload()  // convert unloads every resident model first (it is memory-heavy)
         do {
             if (o["family"] as? String) == "heartmula" {
                 let c = try HeartConvertCommand.parse(o)
@@ -295,6 +300,8 @@ final class Server: @unchecked Sendable {
 
     private func runGenerate(_ o: [String: Any]) async -> [String: Any] {
         let id = (o["id"] as? String) ?? ""
+        // The rewriter stays beside a music model only where both fit the memory budget (RewriterResidency).
+        if !RewriterResidency.coResident() { rewriter.unload() }
         if (o["family"] as? String) == "stableaudio3" { return await runGenerateSA3(o) }
         if (o["family"] as? String) == "heartmula" { return await runGenerateHeart(o) }
         if (o["family"] as? String) == "minimax3" { return await runGenerateMiniMax(o) }

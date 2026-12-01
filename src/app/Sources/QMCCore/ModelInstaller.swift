@@ -218,6 +218,54 @@ public final class ModelInstaller: @unchecked Sendable {
     }
 
     private var isCancelled: Bool { lock.withLock { cancelled } }
+    fileprivate func resetCancel() { lock.withLock { cancelled = false } }
+    fileprivate func downloadForRewriter(_ plan: InstallPlan, _ p: inout InstallProgress, _ progress: @escaping @Sendable (InstallProgress) -> Void) async throws {
+        try await download(plan, &p, progress)
+    }
+
+    /// The rewriter's files (downloaded, or the local cache's) go to `<out>.partial/`, the manifest is written, and the directory is renamed to `out`.
+    /// A local-cache file is cloned (APFS, same volume: no extra space) or copied; the cache itself is never touched.
+    fileprivate func placeRewriter(into out: URL, base: InstallProgress, progress: @escaping @Sendable (InstallProgress) -> Void) throws {
+        let fm = FileManager.default
+        let repo = config.sources.rewriter
+        let partial = URL(fileURLWithPath: out.path + ".partial")
+        try? fm.removeItem(at: out); try? fm.removeItem(at: partial)
+        do {
+            try fm.createDirectory(at: partial, withIntermediateDirectories: true)
+            var written: Int64 = 0
+            for (i, f) in repo.files.enumerated() {
+                if isCancelled { throw InstallError.cancelled }
+                let src = stagePathForRewriter(f)
+                let dst = partial.appendingPathComponent(f.path)
+                var isLink = false
+                if let v = try? src.resourceValues(forKeys: [.isSymbolicLinkKey]) { isLink = v.isSymbolicLink == true }
+                if isLink { try copyFile(from: src.resolvingSymlinksInPath(), to: dst) } else { try fm.moveItem(at: src, to: dst) }
+                let size = Self.size(of: dst) ?? 0
+                if size != f.bytes { throw InstallError.sizeMismatch(file: f.path, expected: f.bytes, got: size) }
+                written += f.bytes
+                var q = base
+                q.component = f.path; q.tensor = i + 1; q.tensors = repo.files.count; q.convertedBytes = written
+                progress(q)
+            }
+            let manifest: [String: Any] = [
+                "format": 1, "family": ModelLayout.rewriterFamily, "part": "model", "bits": ModelLayout.rewriterBits,
+                "files": repo.files.map { ["name": $0.path, "bytes": $0.bytes] as [String: Any] },
+                "sourceRevision": [repo.id: repo.revision], "createdBy": "QMC installer (the Enhance rewriter as published, not converted)",
+            ]
+            try fm.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys]).write(to: partial.appendingPathComponent(ModelLayout.manifestName))
+            try fm.moveItem(at: partial, to: out)
+        } catch let e as InstallError {
+            try? fm.removeItem(at: partial)
+            throw e
+        } catch {
+            try? fm.removeItem(at: partial)
+            throw InstallError.convertFailed(error.localizedDescription)
+        }
+        if ConvertedManifest.read(dir: out, part: "model", variant: nil, bits: ModelLayout.rewriterBits, familyName: ModelLayout.rewriterFamily) == nil {
+            throw InstallError.convertFailed("\(out.lastPathComponent) has no valid qmc-model.json")
+        }
+    }
 
     /// Installs one ACE-Step variant at `bits`. Throws `InstallError`; on `cancelled` and on a conversion failure everything
     /// this installation wrote is removed (a network failure keeps the partial downloads, they resume next time).
@@ -244,40 +292,7 @@ public final class ModelInstaller: @unchecked Sendable {
         }
         do {
             try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-            p.phase = .downloading
-            p.downloadTotal = plan.fetchBytes
-            progress(p)
-            var done: Int64 = 0
-            var usedLocal: Int64 = 0
-            // Staging layout `<staging>/<repo dir>/<file>`: real files for downloads, symlinks into the local source.
-            for r in plan.repos {
-                for f in plan.files(of: r) {
-                    if isCancelled { throw InstallError.cancelled }
-                    let dest = stagePath(r, f)
-                    if Self.size(of: dest) == f.bytes { continue }
-                    try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    if let src = localCopy(r, f) {
-                        try? fm.removeItem(at: dest)
-                        try fm.createSymbolicLink(at: dest, withDestinationURL: src)
-                        usedLocal += f.bytes
-                        continue
-                    }
-                    p.currentFile = f.path
-                    let base = done
-                    let baseP = p
-                    let got = try await fetch(repo: r, file: f, to: dest) { fileBytes in
-                        var q = baseP
-                        q.downloadedBytes = base + fileBytes
-                        progress(q)
-                    }
-                    _ = got
-                    done += f.bytes
-                    p.downloadedBytes = done
-                    progress(p)
-                }
-            }
-            lock.withLock { _bytesFromLocal += usedLocal }
-            if isCancelled { throw InstallError.cancelled }
+            try await download(plan, &p, progress)
 
             // MiniMax Music 3 (interim runtime): nothing to convert, the files are placed as published.
             if ModelLayout.family(ofVariant: variant) == .minimax3 {
@@ -357,6 +372,45 @@ public final class ModelInstaller: @unchecked Sendable {
         } catch {
             throw InstallError.network(error.localizedDescription)
         }
+    }
+
+    /// Fetches (or links from the local source) every file of the plan into the staging folder; `p` ends at `.downloading` with the bytes done.
+    private func download(_ plan: InstallPlan, _ p: inout InstallProgress, _ progress: @escaping @Sendable (InstallProgress) -> Void) async throws {
+        let fm = FileManager.default
+        p.phase = .downloading
+        p.downloadTotal = plan.fetchBytes
+        progress(p)
+        var done: Int64 = 0
+        var usedLocal: Int64 = 0
+        // Staging layout `<staging>/<repo dir>/<file>`: real files for downloads, symlinks into the local source.
+        for r in plan.repos {
+            for f in plan.files(of: r) {
+                if isCancelled { throw InstallError.cancelled }
+                let dest = stagePath(r, f)
+                if Self.size(of: dest) == f.bytes { continue }
+                try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if let src = localCopy(r, f) {
+                    try? fm.removeItem(at: dest)
+                    try fm.createSymbolicLink(at: dest, withDestinationURL: src)
+                    usedLocal += f.bytes
+                    continue
+                }
+                p.currentFile = f.path
+                let base = done
+                let baseP = p
+                let got = try await fetch(repo: r, file: f, to: dest) { fileBytes in
+                    var q = baseP
+                    q.downloadedBytes = base + fileBytes
+                    progress(q)
+                }
+                _ = got
+                done += f.bytes
+                p.downloadedBytes = done
+                progress(p)
+            }
+        }
+        lock.withLock { _bytesFromLocal += usedLocal }
+        if isCancelled { throw InstallError.cancelled }
     }
 
     /// MiniMax Music 3: the five GGUF files (downloaded, or the local cache's) go to `<out>.partial/`, the installer's manifest is written, and
@@ -618,5 +672,90 @@ private final class TransferJob: NSObject, URLSessionDataDelegate, @unchecked Se
         if let error { finish(InstallError.network(error.localizedDescription)); return }
         onBytes(position)
         finish(nil)
+    }
+}
+
+// MARK: - The Enhance rewriter
+
+/// The Enhance rewriter (Qwen3-4B-Instruct-2507, 4 bits) goes through the same machinery as the music models (pinned revision, resume,
+/// local hub cache, size and checksum checks, staging, cancel that deletes what it wrote); it is not converted, so its "convert" step is
+/// placing the files as published, like MiniMax's. Settings → Prompt enhancer is where it is installed and removed.
+extension ModelInstaller {
+    public static let rewriterVariant = "qwen3-4b"
+
+    /// What installing the rewriter would do now, or `nil` when it is installed.
+    public func rewriterPlan(models: InstalledModels? = nil) -> InstallPlan? {
+        let have = models ?? InstalledModels.scan(models: config.models)
+        if have.rewriterBytes != nil { return nil }
+        let repo = config.sources.rewriter
+        var fetch: [(repo: SourceRepo, file: SourceFile)] = []
+        var local = 0
+        var localBytes: Int64 = 0
+        var bytes: Int64 = 0
+        for f in repo.files {
+            if localCopy(repo, f) != nil { local += 1; localBytes += f.bytes; continue }
+            let dest = stagePathForRewriter(f)
+            if Self.size(of: dest) == f.bytes { continue }
+            let partial = Self.size(of: URL(fileURLWithPath: dest.path + ".incomplete")) ?? 0
+            fetch.append((repo, f))
+            bytes += f.bytes - min(partial, f.bytes)
+        }
+        return InstallPlan(variant: Self.rewriterVariant, bits: ModelLayout.rewriterBits, needShared: false, needDit: true, repos: [repo], fetch: fetch,
+                           localFiles: local, localBytes: localBytes, fetchBytes: bytes, convertedBytes: localBytes)
+    }
+
+    fileprivate func stagePathForRewriter(_ f: SourceFile) -> URL {
+        ModelLayout.stagingDir(config.models).appendingPathComponent(config.sources.rewriter.hubDirectoryName, isDirectory: true).appendingPathComponent(f.path)
+    }
+
+    /// Installs the rewriter into `<models>/rewriter/qwen3-4b/`. Throws `InstallError`; on `cancelled` and on a placement failure everything
+    /// this installation wrote is removed (a network failure keeps the partial downloads, they resume next time).
+    @discardableResult
+    public func installRewriter(progress: @escaping @Sendable (InstallProgress) -> Void) async throws -> InstallPlan? {
+        resetCancel()
+        let fm = FileManager.default
+        guard let plan = rewriterPlan() else { var p = InstallProgress(); p.phase = .done; progress(p); return nil }
+        var p = InstallProgress()
+        progress(p)
+        let free = config.freeBytes(config.models)
+        if plan.neededBytes > free {
+            throw InstallError.notEnoughDisk(needed: plan.neededBytes, free: free, volume: config.volumeName(config.models))
+        }
+        let staging = ModelLayout.stagingDir(config.models)
+        let out = ModelLayout.rewriterDir(config.models)
+        do {
+            try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+            try await downloadForRewriter(plan, &p, progress)
+            p.phase = .converting
+            p.currentFile = ""
+            progress(p)
+            try placeRewriter(into: out, base: p, progress: progress)
+            p.phase = .finishing
+            progress(p)
+            p.freedBytes = Self.downloadedBytes(in: staging)
+            try? fm.removeItem(at: staging)
+            p.phase = .done
+            progress(p)
+            return plan
+        } catch let e as InstallError {
+            if e == .cancelled || { if case .convertFailed = e { return true }; return false }() {
+                try? fm.removeItem(at: out); try? fm.removeItem(atPath: out.path + ".partial"); try? fm.removeItem(at: staging)
+            }
+            throw e
+        } catch {
+            throw InstallError.network(error.localizedDescription)
+        }
+    }
+
+    /// Removes the rewriter. Returns the bytes freed.
+    @discardableResult
+    public static func removeRewriter(models: URL) -> Int64 {
+        let dir = ModelLayout.rewriterDir(models)
+        let n = FileManager.default.fileExists(atPath: dir.path) ? Disk.directorySize(dir) : 0
+        try? FileManager.default.removeItem(at: dir)
+        // the family folder goes with its last occupant
+        let family = dir.deletingLastPathComponent()
+        if (try? FileManager.default.contentsOfDirectory(atPath: family.path))?.isEmpty == true { try? FileManager.default.removeItem(at: family) }
+        return n
     }
 }

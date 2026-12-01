@@ -444,6 +444,14 @@ public struct SettingsView: View {
     @Bindable var app: AppModel
     public init(app: AppModel) { self.app = app }
 
+    /// The enhancer row's second line: size on disk, or the installation in progress, or what went wrong.
+    private var enhancerSub: String {
+        if let e = app.rewriterError { return e }
+        if let s = app.rewriterInstallStatus { return s + " · Apache-2.0" }
+        if let n = app.installedModels.rewriterBytes { return "\(Fmt.gb(n)) on disk · Apache-2.0 · the Enhance button" }
+        return "Not installed · \(Fmt.gb(ModelSources.rewriter.totalBytes)) · Apache-2.0 · the Enhance button"
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: Theme.s4) {
             group("Library") {
@@ -467,13 +475,13 @@ public struct SettingsView: View {
                 }
             }
             group("Prompt enhancer") {
-                row("Qwen3-4B Instruct · 4 bits", sub: app.settings.rewriterInstalled ? "2.3 GB on disk · Apache-2.0 · the Enhance button"
-                    : "Not installed · 2.3 GB · Apache-2.0 · the Enhance button") {
-                    if app.settings.rewriterInstalled {
+                row("Qwen3-4B Instruct · 4 bits", sub: enhancerSub) {
+                    if app.rewriterInstall != nil {
+                        Button { app.cancelEnhancerInstall() } label: { Text("Cancel") }.buttonStyle(QMCButtonStyle(label: "cancel enhancer install"))
+                    } else if app.rewriterInstalled {
                         Button { app.removeEnhancer() } label: { Text("Remove") }.buttonStyle(QMCButtonStyle(kind: .danger, label: "remove enhancer"))
                     } else {
-                        Button { app.showToast("The enhancer arrives with the engine") } label: { Text("Install") }
-                            .buttonStyle(QMCButtonStyle(label: "install enhancer"))
+                        Button { app.installEnhancer() } label: { Text("Install") }.buttonStyle(QMCButtonStyle(label: "install enhancer"))
                     }
                 }
             }

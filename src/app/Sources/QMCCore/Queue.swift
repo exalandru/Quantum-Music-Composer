@@ -51,6 +51,8 @@ public final class Queue: @unchecked Sendable {
     private var paused: Bool
     private var runningID: String?
     private var userCancelled = false
+    /// Other users of the one engine (Enhance): while any holds it, no request is started (a request that is running finishes first).
+    private var holds = 0
     public var onEvent: (@Sendable (QueueEvent) -> Void)?
 
     /// - Parameter weights: the weights directories of a request's model (`{"converted": …, "shared": …}`); throws
@@ -151,6 +153,27 @@ public final class Queue: @unchecked Sendable {
                              waiting: try waitingIDs().compactMap { try store.request(id: $0) }, paused: p)
     }
 
+    /// Takes the engine for something that is not a song (Enhance): resolves once the request that is running (if any) has ended; from
+    /// then on no request starts until `releaseEngine()`. Requests enqueued meanwhile wait, they do not fail. Returns `false` when the
+    /// calling task was cancelled while waiting (nothing is held then).
+    public func acquireEngine() async -> Bool {
+        lock.withLock { holds += 1 }
+        while lock.withLock({ pumping }) {
+            if Task.isCancelled { releaseEngine(); return false }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        if Task.isCancelled { releaseEngine(); return false }
+        return true
+    }
+
+    public func releaseEngine() {
+        lock.withLock { holds = max(0, holds - 1) }
+        kick()
+    }
+
+    /// True while a request is running or a hold is waiting for it.
+    public var engineIsHeld: Bool { lock.withLock { holds > 0 } }
+
     /// Resolves when the queue has nothing running and nothing it may start (empty, or paused).
     public func waitUntilIdle(timeout: TimeInterval = 60) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -166,7 +189,7 @@ public final class Queue: @unchecked Sendable {
     /// Starts working through the queue unless paused (call after launch to continue a persisted queue).
     public func kick() {
         lock.lock()
-        if pumping || paused { lock.unlock(); return }
+        if pumping || paused || holds > 0 { lock.unlock(); return }
         pumping = true
         lock.unlock()
         Task { await self.pump() }
@@ -175,7 +198,7 @@ public final class Queue: @unchecked Sendable {
     private func claimNext() -> ComposeRequest? {
         lock.lock(); defer { lock.unlock() }
         var next: ComposeRequest?
-        if !paused {
+        if !paused && holds == 0 {
             next = (try? store.queuedRequestIDs())?.lazy.compactMap { try? self.store.request(id: $0) }
                 .first { $0.status == .queued }
         }

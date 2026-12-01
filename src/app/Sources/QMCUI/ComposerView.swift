@@ -86,18 +86,30 @@ struct ComposerView: View {
                     .font(Theme.fontXS()).foregroundStyle(Theme.down)
             }
             HStack(spacing: Theme.s2) {
-                Button { app.enhance() } label: {
-                    HStack(spacing: Theme.s1) { Image(systemName: "sparkles").font(.system(size: Theme.iconSm)); Text("Enhance") }
-                }
-                .buttonStyle(QMCButtonStyle(label: "enhance"))
-                .help("Rewrite the description for this model (arrives with the engine)")
-                if app.draft.undoPrompt != nil {
-                    Button { app.undoEnhance() } label: {
-                        HStack(spacing: Theme.s1) { Image(systemName: "arrow.uturn.backward").font(.system(size: Theme.iconSm)); Text("Undo") }
+                if app.enhanceBusy {
+                    ProgressView().controlSize(.small)
+                        .accessibilityIdentifier("composer.enhance.busy")
+                    Button { app.cancelEnhance() } label: { Text("Cancel") }
+                        .buttonStyle(QMCButtonStyle(label: "cancel enhance"))
+                } else {
+                    Button { app.enhance() } label: {
+                        HStack(spacing: Theme.s1) { Image(systemName: "sparkles").font(.system(size: Theme.iconSm)); Text("Enhance") }
                     }
-                    .buttonStyle(QMCButtonStyle(label: "undo"))
+                    .buttonStyle(QMCButtonStyle(label: "enhance"))
+                    .help("Rewrite the description the way \(ModelNames.name(family: app.draft.family, variant: app.draft.variant)) likes it")
+                    .accessibilityIdentifier("composer.enhance")
+                    if app.draft.undoPrompt != nil {
+                        Button { app.undoEnhance() } label: {
+                            HStack(spacing: Theme.s1) { Image(systemName: "arrow.uturn.backward").font(.system(size: Theme.iconSm)); Text("Undo") }
+                        }
+                        .buttonStyle(QMCButtonStyle(label: "undo"))
+                        .accessibilityIdentifier("composer.enhance.undo")
+                    }
                 }
-                if let n = app.enhanceNote { Text(n).font(Theme.fontXS()).foregroundStyle(Theme.faint) }
+                if let n = app.enhanceNote {
+                    Text(n).font(Theme.fontXS()).foregroundStyle(app.enhanceNoteIsError ? Theme.down : Theme.faint)
+                        .accessibilityIdentifier("composer.enhance.note")
+                }
             }
         }
     }

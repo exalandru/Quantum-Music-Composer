@@ -188,6 +188,46 @@ func convert(_ cmd: [String: Any]) {
     idle()
 }
 
+/// `enhance`: answers `done` with the description rewritten as "<prompt> [enhanced for <target>]". The prompt steers it: containing
+/// "FAILURE" the answer is a refusal, "UNCHANGED" the description is left as it was, "SLOW" it takes 1.5 s (progress events, cancellable),
+/// "NOWEIGHTS" a `weights` error. `STUB_ENHANCE_LOG` appends one line per request (id, target, hasLyrics, instrumental).
+func enhance(_ cmd: [String: Any]) {
+    let id = cmd["id"] as? String ?? ""
+    let prompt = cmd["prompt"] as? String ?? ""
+    let target = cmd["target"] as? String ?? ""
+    func idle() { stateLock.lock(); busy = false; cancelRequested = false; let q = quitRequested; stateLock.unlock(); if q { exit(0) } }
+    if let log = env["STUB_ENHANCE_LOG"] {
+        let line = "\(id) \(target) hasLyrics=\(cmd["hasLyrics"] ?? "-") instrumental=\(cmd["instrumental"] ?? "-") prompt=\(prompt)\n"
+        if let h = FileHandle(forWritingAtPath: log) ?? { FileManager.default.createFile(atPath: log, contents: nil); return FileHandle(forWritingAtPath: log) }() {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        }
+    }
+    if prompt.contains("NOWEIGHTS") {
+        emit(["event": "error", "id": id, "code": "weights", "message": "rewriter weights incomplete: model.safetensors is missing", "completed": []]); idle(); return
+    }
+    emit(["event": "loading", "id": id, "component": "rewriter"])
+    emit(["event": "loaded", "id": id, "component": "rewriter", "seconds": 0.01])
+    emit(["event": "stage", "id": id, "stage": "rewrite"])
+    let slow = prompt.contains("SLOW")
+    for n in 1...(slow ? 30 : 2) {
+        usleep(UInt32((slow ? 50 : 5) * 1000))
+        emit(["event": "progress", "id": id, "stage": "rewrite", "step": n * 8, "steps": 450, "attempt": 1])
+        if shouldStop() {
+            emit(["event": "cancelled", "id": id, "completed": []]); idle(); return
+        }
+    }
+    if prompt.contains("FAILURE") {
+        emit(["event": "error", "id": id, "code": "runtime", "message": "The enhancer could not write a valid description this time: it uses markdown (bold, bullets, numbering, headers or backticks).", "completed": []]); idle(); return
+    }
+    if prompt.contains("UNCHANGED") {
+        emit(["event": "done", "id": id, "seconds": 0.1, "prompt": prompt.trimmingCharacters(in: .whitespacesAndNewlines), "changed": false,
+              "note": "The description is already as full as the limit allows.", "attempts": 0]); idle(); return
+    }
+    emit(["event": "done", "id": id, "seconds": 0.1, "prompt": "\(prompt) [enhanced for \(target)]", "changed": true, "note": "", "attempts": 1,
+          "peakMemoryGB": 0.1, "peakFootprintGB": 1.0])
+    idle()
+}
+
 emit(["event": "ready", "protocol": 1, "pid": Int(getpid()),
       "families": ["acestep", "stableaudio3", "heartmula", "minimax3"]])
 
@@ -212,6 +252,12 @@ while let line = readLine(strippingNewline: true) {
         busy = true; cancelRequested = false
         stateLock.unlock()
         Thread.detachNewThread { convert(o) }
+    case "enhance":
+        stateLock.lock()
+        if busy { stateLock.unlock(); emit(["event": "error", "id": o["id"] ?? "", "code": "busy", "message": "busy", "completed": []]); continue }
+        busy = true; cancelRequested = false
+        stateLock.unlock()
+        Thread.detachNewThread { enhance(o) }
     case "cancel":
         stateLock.lock(); if busy { cancelRequested = true }; stateLock.unlock()
     case "unload":

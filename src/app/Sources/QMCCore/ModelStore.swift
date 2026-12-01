@@ -48,6 +48,13 @@ public enum ModelLayout {
     /// The `part` of the manifest (and of the `convert` command) for the shared and the model directory of a family.
     public static func sharedPart(_ family: Family) -> String { family == .heartmula ? "codec" : "shared" }
     public static func ditPart(_ family: Family) -> String { family == .heartmula ? "lm" : family == .minimax3 ? "gguf" : "dit" }
+    /// The Enhance rewriter (not a music family: no precision choice, no conversion): `<models>/rewriter/qwen3-4b/`, the files as published and the
+    /// installer's manifest (`family: "rewriter"`, `part: "model"`, `bits: 4`).
+    public static let rewriterFamily = "rewriter"
+    public static let rewriterBits = 4
+    public static func rewriterDir(_ models: URL) -> URL {
+        models.appendingPathComponent(rewriterFamily, isDirectory: true).appendingPathComponent("qwen3-4b", isDirectory: true)
+    }
     public static func stagingDir(_ models: URL) -> URL { models.appendingPathComponent(stagingName, isDirectory: true) }
 }
 
@@ -66,9 +73,14 @@ public struct ConvertedManifest: Decodable, Equatable, Sendable {
     /// The manifest of a converted directory, or `nil` when it is missing, unreadable, of another family/part/bits, or when
     /// a file it lists is missing or has another size (an interrupted copy or a damaged disk).
     public static func read(dir: URL, part: String, variant: String?, bits: Int, family: Family = .acestep) -> ConvertedManifest? {
+        read(dir: dir, part: part, variant: variant, bits: bits, familyName: ModelLayout.manifestFamily(family))
+    }
+
+    /// As above for a manifest whose `family` is not a music family (the Enhance rewriter's).
+    public static func read(dir: URL, part: String, variant: String?, bits: Int, familyName: String) -> ConvertedManifest? {
         guard let data = try? Data(contentsOf: dir.appendingPathComponent(ModelLayout.manifestName)),
               let m = try? JSONDecoder().decode(ConvertedManifest.self, from: data),
-              m.family == ModelLayout.manifestFamily(family), m.part == part, m.bits == bits, variant == nil || m.variant == variant else { return nil }
+              m.family == familyName, m.part == part, m.bits == bits, variant == nil || m.variant == variant else { return nil }
         let fm = FileManager.default
         for f in m.files {
             let size = (try? fm.attributesOfItem(atPath: dir.appendingPathComponent(f.name).path)[.size] as? NSNumber)?.int64Value
@@ -94,6 +106,9 @@ public struct InstalledModels: Equatable, Sendable {
     public var sharedHeartBytes: [Int: Int64] = [:]
     public var ditBytes: [String: [Int: Int64]] = [:]
 
+    /// Bytes of the Enhance rewriter when its directory is complete (every file of the manifest there at its size), else `nil`.
+    public var rewriterBytes: Int64?
+
     public init() {}
 
     /// Precisions with a valid shared directory of `family`.
@@ -108,6 +123,8 @@ public struct InstalledModels: Equatable, Sendable {
 
     public static func scan(models: URL) -> InstalledModels {
         var r = InstalledModels()
+        r.rewriterBytes = ConvertedManifest.read(dir: ModelLayout.rewriterDir(models), part: "model", variant: nil, bits: ModelLayout.rewriterBits,
+                                                 familyName: ModelLayout.rewriterFamily)?.totalBytes
         for b in bitsOptions {
             if let m = ConvertedManifest.read(dir: ModelLayout.sharedDir(models, bits: b), part: "shared", variant: nil, bits: b) {
                 r.shared.insert(b); r.sharedBytes[b] = m.totalBytes

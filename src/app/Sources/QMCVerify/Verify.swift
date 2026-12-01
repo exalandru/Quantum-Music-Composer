@@ -33,6 +33,15 @@ func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int, fam
     try? JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
 }
 
+/// A rewriter directory as the installer leaves it (one small file and the manifest): the Settings row's "installed" state.
+func writeFakeRewriter(models: URL) {
+    let dir = ModelLayout.rewriterDir(models)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? Data(count: 16).write(to: dir.appendingPathComponent("model.safetensors"))
+    let m: [String: Any] = ["format": 1, "family": "rewriter", "part": "model", "bits": 4, "files": [["name": "model.safetensors", "bytes": 16]]]
+    try? JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
+}
+
 func stubURL() -> URL {
     let u = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent()
         .appendingPathComponent("StubQMCEngine")
@@ -95,6 +104,15 @@ enum VerifyMain {
             app.setActivationPolicy(.regular)
             let d = VerifyDelegate(out: URL(fileURLWithPath: args[2], isDirectory: true), reuse: true)
             d.capture = "capture-sa3-real"
+            delegate = d
+            app.delegate = d
+            app.run()
+        case "capture-enhance-real":
+            guard args.count >= 3 else { fail("usage: QMC_P9_ENGINE=… QMC_P9_MODELS=… QMC_P9_HF=… QMCVerify capture-enhance-real <out-dir>") }
+            let app = NSApplication.shared
+            app.setActivationPolicy(.regular)
+            let d = VerifyDelegate(out: URL(fileURLWithPath: args[2], isDirectory: true), reuse: true)
+            d.capture = "capture-enhance-real"
             delegate = d
             app.delegate = d
             app.run()
@@ -558,6 +576,7 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         model.player.outputGain = 0
         app = model
         show(model)
+        if which == "capture-enhance-real" { await captureEnhanceReal(root: root); return }
         if which == "capture-heart-real" {
             // The real scratch library of the end-to-end run (two real takes) with the converted models of the same run.
             let real = AppModel(paths: Paths(root: root), engineURL: nil, tokens: MemoryTokenStore(), startTimers: false)
@@ -683,6 +702,99 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         }
         let log = out.appendingPathComponent("controls.txt")
         try? controlLog.joined(separator: "\n\n").write(to: log, atomically: true, encoding: .utf8)
+    }
+
+    /// P9 end to end through the app's own code (`AppModel`, the Settings row, the Enhance button) with the built app's engine and the real
+    /// rewriter: install it from Hugging Face into `QMC_P9_MODELS`, then Enhance one ACE-Step description and one HeartMuLa tag list (with
+    /// lyrics beside it), each shot before / busy / after / after Undo. Scratch library `QMC_DATA_ROOT`; never the user's.
+    func captureEnhanceReal(root: URL) async {
+        let env = ProcessInfo.processInfo.environment
+        guard let engine = env["QMC_P9_ENGINE"], let models = env["QMC_P9_MODELS"] else { fail("QMC_P9_ENGINE and QMC_P9_MODELS are required") }
+        let engineURL = URL(fileURLWithPath: engine)
+        let paths = Paths(root: root)
+        try? paths.ensureDirectories()
+        var st = QMCCore.Settings.load(from: paths.settingsURL)
+        st.modelsFolder = models
+        st.localHFCache = env["QMC_P9_HF"]
+        st.lastImport = .init(source: "p9 scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
+        try! st.save(to: paths.settingsURL)
+        check(root.path.contains("qmc-p9"), "the library is the scratch one: \(root.path)")
+        let real = AppModel(paths: paths, engineURL: engineURL, tokens: MemoryTokenStore(),
+                            startTimers: false, engineEnvironment: ["QMC_MLX_METALLIB": engineURL.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path])
+        real.player.outputGain = 0
+        app = real
+        real.ensureProject()
+        show(real)
+
+        // Settings → Prompt enhancer: absent, installing, installed.
+        let sw = VerifyWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 620), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        sw.title = "Settings"; sw.appearance = NSAppearance(named: .darkAqua)
+        sw.backgroundColor = NSColor(red: 0.082, green: 0.106, blue: 0.141, alpha: 1)
+        let host = NSHostingView(rootView: SettingsView(app: real))
+        sw.contentView = host; sw.makeKeyAndOrderFront(nil)
+        func shotSettings(_ name: String) async {
+            let fit = host.fittingSize
+            sw.setFrame(NSRect(x: 60, y: 60, width: 680, height: fit.height + 28), display: true)
+            await settle(0.8)
+            png(of: sw, to: out.appendingPathComponent("\(name).png"))
+            print("shot \(name) 680x\(Int(sw.frame.height))")
+        }
+        print("enhancer installed at start: \(real.rewriterInstalled)")
+        if !real.rewriterInstalled {
+            await shotSettings("enhance-settings-absent")
+            let t0 = Date()
+            real.installEnhancer()
+            var last = Date.distantPast, shotMid = false
+            while real.rewriterInstall != nil {
+                if Date().timeIntervalSince(last) > 5 { last = Date(); print("  [\(Int(Date().timeIntervalSince(t0))) s] \(real.rewriterInstallStatus ?? "-")") }
+                if !shotMid, (real.rewriterInstall?.downloadedBytes ?? 0) > 200_000_000 { shotMid = true; await shotSettings("enhance-settings-installing") }
+                await settle(0.25)
+            }
+            print("install: finished in \(Int(Date().timeIntervalSince(t0))) s, error=\(real.rewriterError ?? "none")")
+        }
+        real.refreshStatus()
+        check(real.rewriterInstalled, "the enhancer is installed (manifest read back: \(real.installedModels.rewriterBytes ?? 0) bytes)")
+        await shotSettings("enhance-settings-installed")
+        sw.orderOut(nil)
+        show(real)
+
+        func run(_ title: String, family: Family, variant: String, prompt: String, lyrics: String, instrumental: Bool) async {
+            real.selectModel(family, variant)
+            real.draft.prompt = prompt; real.draft.lyrics = lyrics; real.draft.instrumental = instrumental
+            real.draft.bpmText = ""; real.draft.key = ""
+            let before = real.draft.prompt
+            await shot("enhance-\(title)-1-before", settle: 0.8)
+            let t0 = Date()
+            real.enhance()
+            check(real.enhanceBusy, "\(title): Enhance is busy right after the press")
+            await settle(0.6)
+            await shot("enhance-\(title)-2-busy", settle: 0.2)
+            while real.enhanceBusy { await settle(0.25); if Date().timeIntervalSince(t0) > 240 { break } }
+            let secs = Date().timeIntervalSince(t0)
+            print("\(title): \(String(format: "%.1f", secs)) s; note=\(real.enhanceNote ?? "-") error=\(real.enhanceNoteIsError)")
+            print("\(title) BEFORE: \(before.debugDescription)")
+            print("\(title) AFTER : \(real.draft.prompt.debugDescription)")
+            check(!real.enhanceBusy && !real.enhanceNoteIsError, "\(title): finished without an error")
+            check(real.draft.prompt != before && real.draft.undoPrompt == before, "\(title): the description was rewritten and Undo holds the exact text before")
+            check(real.draft.lyrics == lyrics, "\(title): the lyrics are unchanged")
+            await shot("enhance-\(title)-3-after", settle: 0.8)
+            real.undoEnhance()
+            check(real.draft.prompt == before && real.draft.undoPrompt == nil, "\(title): Undo restored exactly the text before")
+            await shot("enhance-\(title)-4-undo", settle: 0.8)
+        }
+        await run("ace", family: .acestep, variant: "sft",
+                  prompt: "melancholic synthwave night drive, juno pads, linndrum, saxophone solo", lyrics: "", instrumental: true)
+        await run("heart", family: .heartmula, variant: "happy-new-year",
+                  prompt: "synthwave, night drive, female voice, nostalgic", lyrics: VerifyMain.heartLyrics, instrumental: false)
+        // a second press with the rewriter already resident, and a refusal said in place for an empty description
+        real.selectModel(.acestep, "sft")
+        real.draft.prompt = "  "
+        real.enhance()
+        check(real.enhanceNote == "Write a few words first: there is nothing to build on" && real.enhanceNoteIsError, "an empty description is refused in place")
+        await shot("enhance-empty-note", settle: 0.5)
+        print("engine pid \(real.engineProcessID.map(String.init) ?? "-")")
+        real.shutdown()
+        print("shutdown done")
     }
 
     // MARK: Window + capture
@@ -926,9 +1038,7 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         window.contentView = NSView()
         await settle(0.3)
         // A second model over the same scratch library, its settings file saying the enhancer is installed.
-        var enhancerOn = QMCCore.Settings.load(from: paths.settingsURL)
-        enhancerOn.rewriterInstalled = true
-        try? enhancerOn.save(to: paths.settingsURL)
+        writeFakeRewriter(models: QMCCore.Settings.load(from: paths.settingsURL).modelsURL(in: paths))
         let sApp = AppModel(paths: paths, engineURL: nil, tokens: MemoryTokenStore(token: "hf_test"), startTimers: false)
         let sw = VerifyWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 620), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         sw.title = "Settings"

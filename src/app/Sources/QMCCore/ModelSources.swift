@@ -140,6 +140,24 @@ public enum ModelSources {
             SourceFile("MiniMax-Music3-condition_encoder-F32.gguf", 100672192, sha256: "ebb69ec6e6d730b4dcc48ba1b51da4f201514cbaaa7cae0c8d6259d3b178efb0"),
             SourceFile("MiniMax-Music3-vocoder-F32.gguf", 306102784, sha256: "4eaa451e54fa755cfe7b0fd15b0bfe64458db35b822e1d250488d0a2a363507d"),
         ])
+    /// The Enhance rewriter (QMC 0.3's `enhance/catalogue.py`): Qwen3-4B-Instruct-2507 at 4 bits, as `mlx-community` publishes it, pinned to the
+    /// revision 0.3 used. Not converted: `qmc-engine` (mlx-swift-lm) reads these files as published; the installer downloads (or copies from the local
+    /// Hugging Face cache) and verifies them. Only what the loader reads (no README, no `.gitattributes`). Apache-2.0, public, no licence gate.
+    public static let rewriter = SourceRepo(
+        id: "mlx-community/Qwen3-4B-Instruct-2507-4bit", role: "rewriter", revision: "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b", files: [
+            SourceFile("added_tokens.json", 707, sha256: nil),
+            SourceFile("chat_template.jinja", 4040, sha256: nil),
+            SourceFile("config.json", 938, sha256: nil),
+            SourceFile("generation_config.json", 238, sha256: nil),
+            SourceFile("merges.txt", 1671853, sha256: nil),
+            SourceFile("model.safetensors", 2263022417, sha256: "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f"),
+            SourceFile("model.safetensors.index.json", 63964, sha256: nil),
+            SourceFile("special_tokens_map.json", 613, sha256: nil),
+            SourceFile("tokenizer.json", 11422654, sha256: "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+            SourceFile("tokenizer_config.json", 5440, sha256: nil),
+            SourceFile("vocab.json", 2776833, sha256: nil),
+        ])
+
     /// The planner (the 8B language model): the first row of the install sheet; the other four files are the second.
     public static let miniMaxPlannerFile = "MiniMax-Music3-language_model-Q8_0.gguf"
 
@@ -162,12 +180,14 @@ public struct ModelSourceSet: Equatable, Sendable {
     public var heartGen: SourceRepo
     /// The MiniMax Music 3 GGUF repository (no conversion).
     public var miniMax: SourceRepo
+    /// The Enhance rewriter (no conversion).
+    public var rewriter: SourceRepo
     public init(root: SourceRepo, planner: SourceRepo, turbo: SourceRepo, sft: SourceRepo,
                 sa3: SourceRepo = ModelSources.stableAudio3Medium, heartLM: SourceRepo = ModelSources.heartMuLaLM,
                 heartCodec: SourceRepo = ModelSources.heartMuLaCodec, heartGen: SourceRepo = ModelSources.heartMuLaGen,
-                miniMax: SourceRepo = ModelSources.miniMaxQ8) {
+                miniMax: SourceRepo = ModelSources.miniMaxQ8, rewriter: SourceRepo = ModelSources.rewriter) {
         self.root = root; self.planner = planner; self.turbo = turbo; self.sft = sft; self.sa3 = sa3
-        self.heartLM = heartLM; self.heartCodec = heartCodec; self.heartGen = heartGen; self.miniMax = miniMax
+        self.heartLM = heartLM; self.heartCodec = heartCodec; self.heartGen = heartGen; self.miniMax = miniMax; self.rewriter = rewriter
     }
     public static let pinned = ModelSourceSet(root: ModelSources.aceStepRoot, planner: ModelSources.aceStepPlanner,
                                               turbo: ModelSources.aceStepTurbo, sft: ModelSources.aceStepSFT)

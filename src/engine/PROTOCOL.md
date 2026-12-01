@@ -23,7 +23,7 @@ Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium
 |---|---|
 | `generate` | One request, one or more takes (seeds). One GPU job at a time: `error` `busy` (with the new request's `id`) otherwise. |
 | `convert` | Official snapshot → MLX affine prequantized directory (8 / 6 / 4 bits, group 64), atomic `<out>.partial/` rename. Unloads residents first. |
-| `enhance` | Rewrite a description for a target model with the local rewriter LLM. **Not built:** `error` `invalid`. |
+| `enhance` | Rewrite the description of a request for a target family with the local rewriter LLM (Qwen3-4B-Instruct-2507, 4 bits, as published). One GPU job at a time like `generate` (`busy`). See § enhance. |
 | `cancel` `{id}` | Cooperative: between load phases, planner tokens, diffusion steps, VAE chunks, tensors (`convert`). For `minimax3`: `SIGTERM` to the child's process group, `SIGKILL` after 5 s; the terminal event is written when the group is gone. Stale or unknown id ignored. |
 | `unload` | Release every resident model (`Memory.clearCache()`), answer `unloaded`. While a request runs: `error` `busy` without `id`, nothing released. |
 | `quit` | Exit after the current boundary; a running request ends `cancelled`. |
@@ -71,8 +71,31 @@ The planner runs once per request (same lyrics/metadata, different diffusion see
 - Without the protocol: `qmc-engine convert --family stableaudio3 --part … --bits … --out … [--snapshot …]`.
 
 ### `enhance`
-Not built (`error` `invalid`). Planned: `{id, weights: <dir>, target: <family>, prompt, instrumental, hasLyrics, language}` → `done` with `prompt`,
-`changed`, `note`. Rules = QMC 0.3 `qmc/enhance/prompt.py` (enforced in Swift, not left to the model).
+Rewrites **the description only** (QMC 0.3 `qmc/enhance`, the behaviour contract): ACE-Step's caption, Stable Audio's prompt, MiniMax's structured caption, HeartMuLa's tags.
+Lyrics are never sent and never touched; the engine learns only whether there are any.
+
+| Field | Type | Req. | Notes |
+|---|---|---|---|
+| `id` | string | yes | echoed on every event |
+| `weights` | `{"rewriter": <dir>}` | yes | absolute path of the published directory (`config.json`, `tokenizer.json`, `tokenizer_config.json`, `*.safetensors`; if `qmc-model.json` is there, every file it lists must have its size). Missing / truncated → `error` `weights` naming the file. The engine never downloads |
+| `target` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` | yes | picks 0.3's profile (what the model wants its description to look like); `yue2` → `invalid` "not built yet" |
+| `prompt` | string | yes | ≤ 1000 characters, not blank (`invalid` "Write a few words first…") |
+| `instrumental` | bool | no | the toggle |
+| `hasLyrics` | bool | no | whether there are lyrics (not the lyrics). The piece counts as instrumental when `instrumental`, when the family does not sing (Stable Audio) or when there are no lyrics (0.3 `context_for`) |
+| `language` | string | no | informational (as 0.3) |
+| `greedy`, `seed` | bool, uint | no | the deterministic test mode: temperature 0 and a seeded sampler. The product samples at 0.3's temperature 0.6 / top-p 0.9 with a fresh seed |
+
+Procedure = 0.3's: a description of 850 characters or more is answered unchanged without reading the weights (`changed: false`, `note`); otherwise up to 3 attempts of
+system prompt (per-family profile, tempo / key / voice / negation rules) + the idea, each reply cleaned (`<think>`, fences, labels, quotes), repaired (structured captions),
+and checked (`check`: length, chatter, markdown, placeholders, section tags, durations and timestamps, tempo and key where the family has a field, vocals in an instrumental piece,
+negation where the family cannot read it, headings and fields of a structured caption, the tag-list shape, and that the user's words were not dropped); a refusal is sent back to the model with the broken
+rules named; on the last attempt a reply that is over the limit and nothing else is cut at its last whole line or sentence. 450 new tokens at most per attempt. All of it is Swift (`EnhanceRules.swift`),
+tested differentially against 0.3's Python (`Tests/QMCEngineTests/Fixtures`).
+
+Events: `loading` / `loaded` `component: "rewriter"` (when it is not resident), `stage` `rewrite`, `progress` `stage: "rewrite"` (`step` = tokens of this attempt so far, every 8; `steps` 450; `attempt`), and the terminal
+`done` with **`prompt`** (the description to use; the request's own when nothing changed), **`changed`**, **`note`** (why it was left as it was, else ""), `attempts`, `seconds`, `peakMemoryGB`, `peakFootprintGB`,
+`rewriterResident` (whether the rewriter stayed loaded). Errors: `invalid`, `weights`, `busy` (another request is running), `runtime` with 0.3's words when every attempt was refused
+("The enhancer could not write a valid description this time: <the broken rules>."). `cancel` is honoured before every token (`cancelled`); nothing is written anywhere.
 
 ## Events (stdout)
 
@@ -101,7 +124,10 @@ Exactly one terminal event per accepted request (`done` | `cancelled` | `error`;
   with the planner on (the default) the DiT is reloaded each request (0.1–2 s from the page cache). Switching `turbo`/`sft` swaps the DiT
   only (the VAE stays); the text encoder, the condition modules and the planner are never resident between requests. `unload` releases all.
 - `convert` unloads everything first.
-- The rewriter has its own slot (as QIS: kept on Macs ≥ 48 GB, released before heavy work otherwise) — not built.
+- **The rewriter** (Qwen3-4B, 4 bit) has its own slot beside the music family's. Rule (`RewriterResidency`): it stays resident after an `enhance` only where the largest music peak (14.0 GB: HeartMuLa 8 bit 13.86, MiniMax's child
+  13.58, ACE-Step SFT 12.99; the app's `ModelFootprints`) **plus the rewriter's own peak (3.4 GB) plus the 8 GB the app keeps free** fits the physical memory: 25.4 GB, so from 32 GB up; below that an `enhance` first unloads the music
+  family and unloads the rewriter when it is done, and a `generate` unloads the rewriter first. `convert` and `unload` always release it. Measured (release build, M3 Ultra 96 GB, `build/agents/p9/residency.json`): the rewriter alone 2.95 GB MLX peak,
+  3.38 GB `phys_footprint` peak, 2.93 GB resident afterwards; beside a music family it adds 2.35 GB (ACE-Step SFT 20 s: lifetime peak 11.18 → 13.52 GB; HeartMuLa 20 s: 13.82 → 16.14; Stable Audio 20 s: 5.07 → 7.33).
 
 - **stableaudio3**: per request: `stage` `encode` → the T5Gemma encoder loads, encodes, is released → DiT + decoder (if not resident) → per take: `diffuse` (one progress event per step), `decode` (one progress event per decoder chunk of 128 latents, `step` = chunk index, `steps` = chunk count), `take`. DiT and decoder stay resident between requests of this family (1.5 GB + 0.85 GB); another family's request, `convert` or `unload` releases them. No planner: no `plan` stage, no `planned` event.
 
@@ -114,7 +140,7 @@ See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the bun
 3. `done` gained `peakFootprintGB`; `converted` carries both peaks; `convert_progress.component` names as above (QIS-like fields).
 4. `progress` for `stage: plan` (no `take`, `steps` 0 while unknown) and for `decode` (per VAE chunk) are specified; `planned.meta` also carries `plannedOnce`.
 5. `stage` events of `plan` and `encode` have no `take` (the app starts a take on the first event that has one).
-6. Durations 10–600 for acestep; `enhance` answers `invalid` (not built); `unload` while busy answers `busy` without `id`.
+6. Durations 10–600 for acestep; `unload` while busy answers `busy` without `id`. (`enhance` was `invalid` "not built" until P9.)
 7. The terminal event is written after the engine is free again (see Lifetime). The DiT is dropped before the planner loads, so with the planner on it is reloaded per request.
 8. `EngineHost`'s decoder (`EngineEventParser`) parses every event except `convert_progress` / `converted` (returns `nil`, the line is ignored): the app has no convert client yet.
 9. P6a: family `stableaudio3` (Medium): `ready.families` gains it; `generate` fields as in the table above (duration 1–380, `params.steps` only, 44.1 kHz output, bpm/key folded into the prompt); `convert` with `weights.snapshot`; `loading`/`loaded`/`convert_progress` `component` gained `decoder`. No event or field was removed or renamed. The app's `EngineEventParser` already accepts every event used (`loading`, `loaded`, `stage`, `progress`, `take`, `done`, `error`, `cancelled`); `convert_progress` / `converted` are still ignored there.
@@ -175,3 +201,7 @@ See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the bun
       "MiniMax Music 3 finished without writing audio". The scratch directory (`$TMPDIR/qmc-minimax-<uuid>`: the job file, the WAV, the replay JSON `mm-synth` writes) is removed in every case.
     - **Residency.** Nothing of MiniMax is resident in the engine (the child frees its models at exit). A `minimax3` request first releases whatever family is resident (`unload`), so the child has
       the GPU; the next request of another family loads again.
+13. P9: `enhance` (§ enhance above). Additions only; nothing was removed or renamed. `weights` for it is `{"rewriter": <dir>}` (an object like every other family's, the draft showed a bare directory);
+    its terminal event is the existing `done` carrying `prompt` / `changed` / `note` / `attempts` / `rewriterResident` (a host tells it from a `generate`'s `done` by the `prompt` field); `loading` / `loaded` gain `component` `rewriter`; `stage` `rewrite` and
+    `progress` `stage: "rewrite"` are new names of free strings. `EngineEventParser` maps a `done` with a `prompt` to a new `EngineEvent.enhanced` (terminal); the app's host finishes the request `done`. The app's `qmc-model.json` for the rewriter
+    (`family: "rewriter"`, `part: "model"`, `bits: 4`) is written by its installer, read by the app and checked by the engine when present. mlx-swift-lm gains the `MLXHuggingFace` product (the tokenizer loader macro) in the engine package.

@@ -244,10 +244,27 @@ public final class AppModel {
 
     // Composer
     public var draft = ComposerDraft() {
-        didSet { if oldValue != draft { generateProblem = nil } }
+        didSet {
+            if oldValue != draft { generateProblem = nil }
+            // Typing in the description (or changing the model) forgets what Undo would restore; Enhance's own edits do not.
+            if !applyingEnhance, draft.undoPrompt != nil, oldValue.prompt != draft.prompt || oldValue.family != draft.family { draft.undoPrompt = nil }
+            if oldValue.family != draft.family, enhanceState == .idle { enhanceNote = nil; enhanceNoteIsError = false }
+        }
     }
     public private(set) var generateProblem: Problem?
+    /// Enhance: the line under the description (what is happening, what was left as it was, or what went wrong, in place).
     public var enhanceNote: String?
+    public private(set) var enhanceNoteIsError = false
+    public private(set) var enhanceState: EnhanceState = .idle
+    @ObservationIgnored private var enhanceTask: Task<Void, Never>?
+    @ObservationIgnored private var enhanceRequestID: String?
+    /// While Enhance puts its result into the draft, the edit is not "the user typing" (which forgets the Undo).
+    @ObservationIgnored private var applyingEnhance = false
+    /// Settings → Prompt enhancer: the installation in progress (`nil` when none), and why the last one failed.
+    public private(set) var rewriterInstall: InstallProgress?
+    public private(set) var rewriterError: String?
+    @ObservationIgnored private var rewriterInstaller: ModelInstaller?
+    @ObservationIgnored private var rewriterTask: Task<Void, Never>?
 
     // Queue / engine
     public private(set) var queueSnapshot: QueueSnapshot?
@@ -613,13 +630,180 @@ public final class AppModel {
         }
     }
 
-    public func enhance() {
-        enhanceNote = "Enhance arrives with the engine."
-        showToast("Enhance arrives with the engine")
+    // MARK: - Enhance
+
+    public enum EnhanceState: Equatable {
+        case idle
+        /// A song is being made: Enhance takes its turn when that request has ended.
+        case waiting
+        case running
     }
 
+    public var enhanceBusy: Bool { enhanceState != .idle }
+    public var rewriterInstalled: Bool { installedModels.rewriterBytes != nil }
+
+    private func setEnhanceNote(_ text: String?, error: Bool = false) { enhanceNote = text; enhanceNoteIsError = error }
+
+    /// Rewrites the description for the chosen model (QMC 0.3's contract: only the description; the lyrics stay, and only whether there
+    /// are any is told to the rewriter). The text before is kept for Undo. Nothing is replaced on any failure, and the failure is said
+    /// in place. The engine is one: a song that is being made finishes first, Enhance takes its turn, then the queue goes on.
+    public func enhance() {
+        guard enhanceState == .idle else { return }
+        let original = draft.prompt
+        if original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            setEnhanceNote("Write a few words first: there is nothing to build on", error: true); return
+        }
+        guard rewriterInstalled else {
+            setEnhanceNote("The prompt enhancer is not installed. Install it in Settings, under Prompt enhancer (about 2.3 GB).", error: true); return
+        }
+        guard let host else { setEnhanceNote("No engine is attached: the bundled qmc-engine is missing.", error: true); return }
+        let family = draft.family
+        let id = "enhance-" + UUID().uuidString.prefix(8)
+        let cmd = EnhanceCommand(
+            id: id, weights: ["rewriter": ModelLayout.rewriterDir(settings.modelsURL(in: paths)).path], target: family, prompt: original,
+            instrumental: draft.instrumental, hasLyrics: !draft.lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, language: draft.language)
+        enhanceRequestID = id
+        let waiting = queue.runningRequestID != nil
+        enhanceState = waiting ? .waiting : .running
+        setEnhanceNote(waiting ? "Waiting for the song that is being made…" : "Rewriting…")
+        let queue: Queue = self.queue
+        enhanceTask = Task { [weak self] in
+            guard await queue.acquireEngine() else {
+                await MainActor.run { [weak self] in self?.enhanceEnded() }
+                return
+            }
+            await MainActor.run { [weak self] in if self?.enhanceState == .waiting { self?.enhanceState = .running; self?.setEnhanceNote("Rewriting…") } }
+            let box = LockedBox<EngineEvent?>(nil)
+            let outcome = await host.enhance(cmd) { ev in
+                switch ev {
+                case .enhanced: box.set(ev)
+                case .loading(_, let c) where c == "rewriter":
+                    Task { @MainActor [weak self] in self?.setEnhanceNote("Loading the enhancer…") }
+                case .loaded:
+                    Task { @MainActor [weak self] in self?.setEnhanceNote("Rewriting…") }
+                default: break
+                }
+            }
+            queue.releaseEngine()
+            await MainActor.run { [weak self] in self?.enhanceFinished(outcome, result: box.get, original: original, family: family) }
+        }
+    }
+
+    private func enhanceEnded() {
+        enhanceState = .idle
+        enhanceTask = nil
+        enhanceRequestID = nil
+    }
+
+    private func enhanceFinished(_ outcome: GenerateOutcome, result: EngineEvent?, original: String, family: Family) {
+        enhanceEnded()
+        switch outcome {
+        case .done:
+            guard case .enhanced(_, let text, let changed, let note, _, _)? = result else {
+                setEnhanceNote("The enhancer returned nothing.", error: true); return
+            }
+            guard draft.prompt == original, draft.family == family else {
+                setEnhanceNote("The description changed while it was being rewritten, so nothing was replaced.", error: true); return
+            }
+            if changed {
+                applyingEnhance = true
+                var d = draft
+                d.prompt = text
+                d.undoPrompt = original
+                draft = d
+                applyingEnhance = false
+            }
+            setEnhanceNote(note.isEmpty ? nil : note)
+            if changed { showToast("Rewritten by the enhancer · Undo restores yours") }
+        case .cancelled:
+            setEnhanceNote("Enhance cancelled · your description is untouched")
+        case .failed(let code, let message, _):
+            let text: String
+            switch code {
+            case "busy": text = "The engine is busy. Try again in a moment."
+            case "weights": text = message.isEmpty ? "The enhancer's files are missing or damaged. Reinstall it in Settings." : message + " Reinstall it in Settings, under Prompt enhancer."
+            default: text = message.isEmpty ? code : message
+            }
+            setEnhanceNote(text, error: true)
+        case .died(let reason, _, _):
+            setEnhanceNote(reason, error: true)
+        case .converted:
+            setEnhanceNote("The enhancer returned nothing.", error: true)
+        }
+    }
+
+    /// Stops a rewrite in progress (or the wait for the song that is being made). The description is never touched.
+    public func cancelEnhance() {
+        guard enhanceState != .idle else { return }
+        if enhanceState == .waiting { enhanceTask?.cancel(); return }
+        if let id = enhanceRequestID { host?.cancel(id: id) }
+    }
+
+    /// Restores exactly the text from before the last Enhance.
     public func undoEnhance() {
-        if let u = draft.undoPrompt { draft.prompt = u; draft.undoPrompt = nil }
+        guard let u = draft.undoPrompt else { return }
+        var d = draft
+        d.prompt = u
+        d.undoPrompt = nil
+        applyingEnhance = true
+        draft = d
+        applyingEnhance = false
+        setEnhanceNote(nil)
+    }
+
+    // MARK: - The enhancer's installation (Settings → Prompt enhancer)
+
+    public var rewriterInstallStatus: String? {
+        guard let p = rewriterInstall else { return nil }
+        switch p.phase {
+        case .preparing: return "Preparing…"
+        case .downloading: return "Downloading \(Fmt.gb(p.downloadedBytes)) of \(Fmt.gb(p.downloadTotal))"
+        case .converting: return "Placing the files…"
+        case .finishing, .done: return "Cleaning up…"
+        }
+    }
+
+    /// Installs the rewriter through the installer (pinned revision, resume, local cache, checksums); said in place on failure.
+    public func installEnhancer() {
+        guard rewriterInstall == nil else { return }
+        rewriterError = nil
+        rewriterInstall = InstallProgress()
+        let inst = makeInstaller()
+        rewriterInstaller = inst
+        rewriterTask = Task { [weak self] in
+            do {
+                try await inst.installRewriter { p in Task { @MainActor [weak self] in if self?.rewriterInstall != nil { self?.rewriterInstall = p } } }
+                await MainActor.run { [weak self] in self?.rewriterInstallEnded(nil) }
+            } catch {
+                await MainActor.run { [weak self] in self?.rewriterInstallEnded(error) }
+            }
+        }
+    }
+
+    private func rewriterInstallEnded(_ error: Error?) {
+        rewriterInstall = nil
+        rewriterInstaller = nil
+        rewriterTask = nil
+        if let error {
+            if (error as? InstallError) == .cancelled { showToast("Installation cancelled") } else { rewriterError = error.localizedDescription }
+        } else {
+            showToast("The prompt enhancer is installed")
+        }
+        refreshStatus()
+    }
+
+    public func cancelEnhancerInstall() { rewriterInstaller?.cancel() }
+
+    /// Removes the rewriter's files (the engine releases it with its other models when it is next unloaded; a running rewrite is not interrupted:
+    /// the button is disabled while one runs).
+    public func removeEnhancer() {
+        guard enhanceState == .idle, rewriterInstall == nil else { return }
+        let freed = ModelInstaller.removeRewriter(models: settings.modelsURL(in: paths))
+        rewriterError = nil
+        // the engine may hold the rewriter resident: drop it so the memory goes back, and no file is read after this
+        if let h = host, h.isRunning, !h.isBusy { Task { try? await h.unload() } }
+        refreshStatus()
+        showToast("The prompt enhancer was removed (\(Fmt.gb(freed)) freed)")
     }
 
     // MARK: - Reuse
@@ -1129,7 +1313,6 @@ public final class AppModel {
         tokenDraft = nil
     }
 
-    public func removeEnhancer() { settings.rewriterInstalled = false; saveSettings() }
 
     // MARK: - Toast, prefs, shutdown
 
