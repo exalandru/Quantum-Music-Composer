@@ -89,12 +89,13 @@ public enum LegacyImporter {
     }
 
     /// 0.3 param keys → the protocol's names. Unknown keys are kept as they are; `model` and `format` are not params.
-    static func mapParams(_ params: JSONObject) -> JSONObject {
+    static func mapParams(_ params: JSONObject, family: Family? = nil) -> JSONObject {
         let rename = ["thinking": "planner", "lm_temperature": "plannerTemperature", "cfg_scale": "guidance",
                       "apg_scale": "apgScale", "topk": "topK", "lm_top_k": "topK", "lm_cfg": "lmCfg",
                       "dit_cfg": "ditCfg"]
         var out: JSONObject = [:]
-        for (k, v) in params where k != "model" && k != "format" { out[rename[k] ?? k] = v }
+        // HeartMuLa's engine calls the guidance `cfgScale` (the other families take `guidance`).
+        for (k, v) in params where k != "model" && k != "format" { out[(family == .heartmula && k == "cfg_scale") ? "cfgScale" : (rename[k] ?? k)] = v }
         return out
     }
 
@@ -242,7 +243,7 @@ public enum LegacyImporter {
                 if existing == nil {
                     let r = first.request
                     var params: JSONObject = [:]
-                    if case .object(let p)? = r["params"] { params = mapParams(p) }
+                    if case .object(let p)? = r["params"] { params = mapParams(p, family: m.family) }
                     let allTakes = takes
                     let status = Store.settledStatus(of: allTakes)
                     let request = ComposeRequest(

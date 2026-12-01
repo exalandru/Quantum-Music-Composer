@@ -312,6 +312,10 @@ struct TakeRow: View {
                 app.player.seek(fraction: f)
             }
 
+            if let note = Display.earlyEnd(family: entry.request.family, requested: entry.request.duration, actual: take.duration) {
+                Text(note).font(Theme.fontXS()).foregroundStyle(Theme.faint).lineLimit(1).fixedSize()
+                    .help("The model ended this song itself; the length asked for is an upper bound.")
+            }
             Text(Fmt.clock(take.duration ?? 0)).font(Theme.mono).foregroundStyle(Theme.muted)
 
             if hover {

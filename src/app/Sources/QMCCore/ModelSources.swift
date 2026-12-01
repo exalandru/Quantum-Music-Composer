@@ -27,6 +27,8 @@ public struct SourceRepo: Equatable, Sendable, Identifiable {
     public var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
     /// `models--ACE-Step--acestep-v15-xl-turbo`, the hub cache directory name.
     public var hubDirectoryName: String { "models--" + id.replacingOccurrences(of: "/", with: "--") }
+    /// Repositories whose downloads are staged as `<hub dir>/snapshots/<revision>/` (the engine reads the commit from the folder name).
+    public var usesSnapshotLayout: Bool { ["snapshot", "mula", "codec", "gen"].contains(role) }
     /// The files of the repository's top level (no subfolder): what the SA3 DiT part reads.
     public var topLevelFiles: [SourceFile] { files.filter { !$0.path.contains("/") } }
 }
@@ -99,6 +101,33 @@ public enum ModelSources {
             SourceFile("t5gemma-b-b-ul2/tokenizer_config.json", 46437, sha256: nil),
         ])
 
+    /// HeartMuLa 3B happy-new-year: three repositories, only the files `qmc-engine convert --family heartmula` reads (the shards of each
+    /// index, the configs, the tokenizer; no README / .gitattributes). Revisions and LFS oids are those P7a fetched (the Hub's heads on
+    /// 2026-12-01; QMC 0.3's older pins are no longer heads). The codec's encoder tensors sit in the same shards and are dropped by `convert`.
+    public static let heartMuLaLM = SourceRepo(
+        id: "HeartMuLa/HeartMuLa-oss-3B-happy-new-year", role: "mula", revision: "41d4faafc5bde6990bf8505daa70840fb3c4a3e7", files: [
+            SourceFile("config.json", 308, sha256: nil),
+            SourceFile("model-00001-of-00004.safetensors", 4933188000, sha256: "4815367cdbddc0192abe3dbe81e2ae6a6e8978a39ad4dd1d26a20e445b3aeea6"),
+            SourceFile("model-00002-of-00004.safetensors", 4932808592, sha256: "f079416ba4c0570231f7a2830a2e95033336a8b3528d1c033a07923a25f4b5d7"),
+            SourceFile("model-00003-of-00004.safetensors", 4935901576, sha256: "b43cd60ff50033fa9a5e08c4eb26edff55d5e95e0a313592804ab026ed3b895d"),
+            SourceFile("model-00004-of-00004.safetensors", 950588000, sha256: "07c5f5820c0c00f0b8ad4544ed8a24ae1888f7d8c8a5d8bb3cdaba418a39cf2f"),
+            SourceFile("model.safetensors.index.json", 22579, sha256: nil),
+        ])
+
+    public static let heartMuLaCodec = SourceRepo(
+        id: "HeartMuLa/HeartCodec-oss-20260123", role: "codec", revision: "58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f", files: [
+            SourceFile("config.json", 981, sha256: nil),
+            SourceFile("model-00001-of-00002.safetensors", 4930472472, sha256: "50d2c022468a0e127992d99e02117d2efbad2b10fddc8ceaf09550f154e185d4"),
+            SourceFile("model-00002-of-00002.safetensors", 1707911436, sha256: "6f319d0f5b31858dfe98bd8fc89d3083cbfff74ac75a0531f1a7b86949197917"),
+            SourceFile("model.safetensors.index.json", 83875, sha256: nil),
+        ])
+
+    public static let heartMuLaGen = SourceRepo(
+        id: "HeartMuLa/HeartMuLaGen", role: "gen", revision: "6f76e891c10ef8ae50fa6f2fb48fab783f3ce1d7", files: [
+            SourceFile("gen_config.json", 101, sha256: nil),
+            SourceFile("tokenizer.json", 9085657, sha256: nil),
+        ])
+
     /// The repositories one ACE-Step variant needs for a full install: `shared` = root + planner (+ the variant's own repo,
     /// whose condition side the shared part is converted from); the DiT alone needs only its own repo.
     public static func aceStepDiT(_ variant: String) -> SourceRepo { variant == "turbo" ? aceStepTurbo : aceStepSFT }
@@ -112,9 +141,15 @@ public struct ModelSourceSet: Equatable, Sendable {
     public var sft: SourceRepo
     /// The one Stable Audio 3 Medium repository.
     public var sa3: SourceRepo
+    /// The three HeartMuLa repositories: song model, codec, tokenizer.
+    public var heartLM: SourceRepo
+    public var heartCodec: SourceRepo
+    public var heartGen: SourceRepo
     public init(root: SourceRepo, planner: SourceRepo, turbo: SourceRepo, sft: SourceRepo,
-                sa3: SourceRepo = ModelSources.stableAudio3Medium) {
+                sa3: SourceRepo = ModelSources.stableAudio3Medium, heartLM: SourceRepo = ModelSources.heartMuLaLM,
+                heartCodec: SourceRepo = ModelSources.heartMuLaCodec, heartGen: SourceRepo = ModelSources.heartMuLaGen) {
         self.root = root; self.planner = planner; self.turbo = turbo; self.sft = sft; self.sa3 = sa3
+        self.heartLM = heartLM; self.heartCodec = heartCodec; self.heartGen = heartGen
     }
     public static let pinned = ModelSourceSet(root: ModelSources.aceStepRoot, planner: ModelSources.aceStepPlanner,
                                               turbo: ModelSources.aceStepTurbo, sft: ModelSources.aceStepSFT)

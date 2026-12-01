@@ -33,13 +33,22 @@ public enum Display {
         return (a, b)
     }
 
-    /// The engine's stage ids as the feed words them: plan / encode / diffuse / decode → Planning / Encoding /
-    /// Diffusion / Decoding. Any other stage is capitalised as it comes.
+    /// A HeartMuLa song the model ended before the requested length ("ended at 1:11 of 2:00"), `nil` otherwise. The model ends a
+    /// song itself with an end token; the length asked for is an upper bound. Shorter by under a second is not an early end (the
+    /// engine writes whole 80 ms frames), and the other families write what was asked for.
+    public static func earlyEnd(family: Family, requested: Double?, actual: Double?) -> String? {
+        guard family == .heartmula, let requested, let actual, actual > 0, requested - actual >= 1 else { return nil }
+        return "ended at \(Catalogue.clock(actual)) of \(Catalogue.clock(requested))"
+    }
+
+    /// The engine's stage ids as the feed words them: plan / encode / generate / diffuse / decode → Planning / Encoding /
+    /// Composing / Diffusion / Decoding. Any other stage is capitalised as it comes.
     public static func stageLabel(_ stage: String?) -> String {
         guard let s = stage, !s.isEmpty else { return "Starting" }
         switch s.lowercased() {
         case "plan": return "Planning"
         case "encode": return "Encoding"
+        case "generate": return "Composing"
         case "diffuse": return "Diffusion"
         case "decode": return "Decoding"
         default: return s.prefix(1).uppercased() + s.dropFirst()

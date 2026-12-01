@@ -163,11 +163,11 @@ struct InstallSheet: View {
                 Text("kept (\(s.bits) bits)").font(Theme.mono).foregroundStyle(Theme.faint).frame(width: 130, alignment: .trailing)
             }
             // The model first, the parts it shares with its sibling after it, as drawn (install order is the reverse).
-            ForEach(s.components.filter { !$0.id.hasSuffix("-shared") } + s.components.filter { $0.id.hasSuffix("-shared") }) { c in
+            ForEach(s.components.filter { !$0.isShared } + s.components.filter { $0.isShared }) { c in
                 let have = s.have(c)
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(have ? "Shared parts" : c.label).font(Theme.fontSM()).foregroundStyle(have ? Theme.muted : Theme.text)
+                        Text(have && c.id != "heartmula-codec" ? "Shared parts" : c.label).font(Theme.fontSM()).foregroundStyle(have ? Theme.muted : Theme.text)
                         if !have && !c.caption.isEmpty {
                             Text(c.caption + (c.approximate ? " · size approximate" : ""))
                                 .font(Theme.fontXS()).foregroundStyle(Theme.faint)
@@ -346,7 +346,7 @@ struct InstallSheet: View {
     private func installingSection(_ s: InstallSheetState, _ p: InstallProgress) -> some View {
         let bits = s.bits
         let phaseIndex: Int = { switch p.phase { case .preparing, .downloading: return 0; case .converting: return 1; case .finishing, .done: return 2 } }()
-        let parts = s.missing.map { $0.id.hasSuffix("-shared") ? "text encoder · VAE · planner" : $0.label }.joined(separator: " · ")
+        let parts = s.missing.map { $0.isShared ? $0.sharedSummary : $0.label }.joined(separator: " · ")
         let downloadRight = p.downloadTotal == 0 && p.phase != .preparing ? "nothing to download"
             : "\(Fmt.gb(min(p.downloadedBytes, p.downloadTotal))) / \(Fmt.gb(p.downloadTotal))"
         let convertSub = p.tensors > 0 ? "\(p.component.replacingOccurrences(of: "_", with: " ")) · \(p.tensor) / \(p.tensors) tensors" : "starting the engine…"

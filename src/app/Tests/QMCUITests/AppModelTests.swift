@@ -76,21 +76,21 @@ final class AppModelTests: XCTestCase {
 
     func testGenerateSaysWhatIsMissing() throws {
         let (m, _) = try makeModel()
-        m.selectModel(.heartmula, "happy-new-year")
+        m.selectModel(.minimax3, "music-3")
         m.draft.prompt = ""
         XCTAssertTrue(m.requireInstalledModels)
-        XCTAssertEqual(m.generateLabel, "Download HeartMuLa 3B…")
+        XCTAssertEqual(m.generateLabel, "Download \(m.modelName)…")
         m.generate()
         XCTAssertEqual(m.generateProblem?.field, "prompt")
-        XCTAssertEqual(m.generateProblem?.message, "Write some tags first")
+        XCTAssertEqual(m.generateProblem?.message, "Write a description first")
         XCTAssertNil(m.installSheet, "a missing description is said first; the install sheet is not opened over it")
         // Editing the description clears the message.
         m.draft.prompt = "synthwave"
         XCTAssertNil(m.generateProblem)
         m.generate()
-        XCTAssertEqual(m.installSheet?.family, .heartmula)
+        XCTAssertEqual(m.installSheet?.family, .minimax3)
         m.install()
-        XCTAssertTrue(m.installSheet?.message?.contains("Only the ACE-Step and Stable Audio 3 models") == true, "other families have no installer yet")
+        XCTAssertTrue(m.installSheet?.message?.contains("Only the ACE-Step, Stable Audio 3 and HeartMuLa models") == true, "other families have no installer yet")
     }
 
     func testGenerateMessagesForOtherFields() throws {
@@ -477,7 +477,8 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(s.memoryGB(bits: 6), 11.98)
         s.models.dits = [:]
         XCTAssertTrue(s.sharedInstalledWith.isEmpty, "shared parts alone are not 'installed with SFT'")
-        XCTAssertNil(InstallSheetState(family: .heartmula, variant: "happy-new-year", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8))
+        XCTAssertNil(InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), "no figure yet for a family that is not built")
+        XCTAssertEqual(InstallSheetState(family: .heartmula, variant: "happy-new-year", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), 10.92, "HeartMuLa: the measured 120 s peak")
     }
 
     func testCoreInitialisersTheUIUses() throws {

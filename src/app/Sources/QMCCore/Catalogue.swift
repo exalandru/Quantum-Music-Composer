@@ -21,6 +21,11 @@ public struct ModelComponent: Equatable, Sendable, Identifiable {
     public var approximate: Bool
     /// What the part is, under its name in the install sheet ("diffusion model, 5.0B").
     public var caption: String = ""
+    /// The part several precisions or variants of a family share: its own converted directory, kept while any model of the
+    /// family needs it (ACE-Step / Stable Audio 3 `*-shared`, HeartMuLa's codec).
+    public var isShared: Bool { id.hasSuffix("-shared") || id == "heartmula-codec" }
+    /// What the installing step lists for a shared part ("text encoder · VAE · planner").
+    public var sharedSummary: String { id == "heartmula-codec" ? "HeartCodec audio decoder" : "text encoder · VAE · planner" }
 }
 
 /// A model's licence: the name the install sheet shows and the page its "read" link opens.
@@ -61,6 +66,8 @@ public struct Variant: Equatable, Sendable, Identifiable {
     public var components: [String]
     /// Longest song the model makes, in seconds.
     public var maxDuration: Double
+    /// Shortest song the model makes, in seconds (the engine's own floor).
+    public var minDuration: Double = Catalogue.minDuration
     /// `false` for a family whose engine is not written yet (the request is refused, the entry is shown).
     public var built: Bool
     /// How slow the model is, when it is slow enough to say so in the picker ("slow (~6× real time)").
@@ -161,13 +168,13 @@ public enum Catalogue {
         .init(id: "stableaudio3-shared", label: "T5Gemma text encoder",
               downloadBytes: ModelSources.stableAudio3Medium.totalBytes - ModelSources.stableAudio3Medium.topLevelFiles.reduce(0) { $0 + $1.bytes },
               approximate: false, caption: "0.3B · kept with the SAME decoder"),
-        // HeartMuLa 3B (happy-new-year) as the plan's catalogue sizes it, ~8 GB in all: the 8-bit song model (4.94 GB)
-        // and the fp16 HeartCodec (3.15 GB) of `mlx-community` (research-engine-inventory.md). Estimates until the
-        // installer measures the files it really downloads.
-        .init(id: "heartmula-codec", label: "HeartCodec", downloadBytes: bytes(3.15), approximate: true,
-              caption: "audio codec"),
+        // HeartMuLa 3B (happy-new-year): the three repositories the engine's `convert` reads, at the revisions P7a pinned
+        // (`ModelSources.heartMuLa*`): the song model (4 fp32 shards) and its tokenizer repo, and HeartCodec (2 shards).
+        .init(id: "heartmula-codec", label: "HeartCodec", downloadBytes: ModelSources.heartMuLaCodec.totalBytes, approximate: false,
+              caption: "audio codec · decoder kept at full precision"),
         .init(id: "heartmula-3b-happy-new-year", label: "HeartMuLa 3B (happy-new-year)",
-              downloadBytes: bytes(4.94), approximate: true, caption: "song model 3B"),
+              downloadBytes: ModelSources.heartMuLaLM.totalBytes + ModelSources.heartMuLaGen.totalBytes, approximate: false,
+              caption: "song model 3B · tokenizer"),
         .init(id: "minimax3-q8", label: "MiniMax Music 3 (Q8)", downloadBytes: bytes(12.83), approximate: false,
               caption: "planner 8B · diffusion model 2.4B · depth decoder · VAE (Q8 GGUF)"),
         // Not built: size from research-music-models.md (7.3 GB bf16).
@@ -267,17 +274,18 @@ public enum Catalogue {
             fields: [.lyrics, .instrumental, .duration],
             promptLabel: "Tags",
             promptPlaceholder: "synthwave, synthesizer, nostalgic, driving",
-            promptHelp: "Comma-separated tags (genre, instruments, mood), not a description. No tempo, key or "
-                + "language control; instrumental is a request, not a guarantee.",
+            promptHelp: "Comma-separated tags (genre, instruments, mood), not a description. HeartMuLa has no tempo, key or "
+                + "language control, and it is trained on sung songs: instrumental is a request, not a guarantee.",
             licence: Licence(name: "Apache-2.0", url: "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year"),
             variants: [
                 Variant(id: "happy-new-year", label: "3B", summary: "the 3B song model (happy-new-year release)",
-                        defaults: ["temperature": .double(1.0), "topK": .int(50), "guidance": .double(3.0)],
+                        defaults: ["temperature": .double(1.0), "topK": .int(50), "cfgScale": .double(3.0)],
                         controls: [control("temperature", "Temperature", .float, 0.1, 2, 0.05, "Sampling temperature."),
                                    control("topK", "Top-k", .int, 1, 200, 1, "Tokens sampled from at each step."),
-                                   control("guidance", "Guidance (CFG)", .float, 1, 10, 0.5,
-                                           "Classifier-free guidance for the tags and lyrics.")],
-                        components: ["heartmula-codec", "heartmula-3b-happy-new-year"], maxDuration: 360, built: true),
+                                   control("cfgScale", "Guidance (CFG)", .float, 1, 10, 0.5,
+                                           "Classifier-free guidance for the tags and lyrics. 1 turns it off.")],
+                        components: ["heartmula-codec", "heartmula-3b-happy-new-year"], maxDuration: 360, minDuration: 1, built: true,
+                        memoryGB: [8: 10.92, 6: 10.89], memoryMeasured: true),
             ], defaultVariantID: "happy-new-year"),
         FamilyInfo(
             family: .yue2, label: "YuE2",
@@ -344,7 +352,7 @@ public enum Catalogue {
             add(.badTimeSignature, "timeSignature", "Time signature is 2, 3, 4 or 6.")
         }
         if info.fields.contains(.duration), let s = d.duration {
-            if s < minDuration { add(.durationTooShort, "duration", "At least \(Int(minDuration)) seconds.") }
+            if s < variant.minDuration { add(.durationTooShort, "duration", "At least \(Int(variant.minDuration)) second\(variant.minDuration == 1 ? "" : "s").") }
             if s > variant.maxDuration {
                 add(.durationTooLong, "duration", "\(variant.label) makes up to \(clock(variant.maxDuration)).")
             }
@@ -384,8 +392,8 @@ public enum Catalogue {
         var parts: [String] = []
         let p = variant.defaults.merging(params) { _, new in new }
         if let s = p["steps"]?.intValue { parts.append("\(s) steps") }
-        if variant.controls.contains(where: { $0.key == "guidance" }), let g = p["guidance"]?.doubleValue {
-            parts.append("guidance \(trim(g))")
+        for key in ["guidance", "cfgScale"] where variant.controls.contains(where: { $0.key == key }) {
+            if let g = p[key]?.doubleValue { parts.append("guidance \(trim(g))") }
         }
         if let on = p["planner"]?.boolValue { parts.append("planner \(on ? "on" : "off")") }
         parts.append(randomSeed ? "random seed" : "fixed seed")

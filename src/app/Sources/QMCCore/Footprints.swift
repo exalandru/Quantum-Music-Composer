@@ -37,7 +37,16 @@ public enum ModelFootprints {
         ],
     ]
 
-    static func table(_ variant: String) -> [Int: AceFootprint]? { acestep[variant] ?? stableaudio3[variant] }
+    /// HeartMuLa 3B happy-new-year (`tools/bench/footprints-heartmula.json`, M3 Ultra 96 GB): `convertedBytes.{lm,codec}` and
+    /// `generate120s.peakFootprintGB` (the longest duration measured). The codec is fp32 at both precisions.
+    public static let heartmula: [String: [Int: AceFootprint]] = [
+        "happy-new-year": [
+            8: AceFootprint(bits: 8, ditBytes: 4_938_786_783, sharedBytes: 6_292_288_111, peakGB: 10.92),
+            6: AceFootprint(bits: 6, ditBytes: 4_156_286_961, sharedBytes: 6_292_288_213, peakGB: 10.89),
+        ],
+    ]
+
+    static func table(_ variant: String) -> [Int: AceFootprint]? { acestep[variant] ?? stableaudio3[variant] ?? heartmula[variant] }
 
     public static func footprint(variant: String, bits: Int) -> AceFootprint? { table(variant)?[bits] }
 

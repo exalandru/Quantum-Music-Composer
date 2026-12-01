@@ -70,6 +70,17 @@ enum VerifyMain {
             realPrepare()
         case "sa3-real":
             sa3Real()
+        case "heart-real":
+            heartReal()
+        case "capture-heart-real":
+            guard args.count >= 3 else { fail("usage: QMCVerify capture-heart-real <out-dir>") }
+            let app = NSApplication.shared
+            app.setActivationPolicy(.regular)
+            let d = VerifyDelegate(out: URL(fileURLWithPath: args[2], isDirectory: true), reuse: true)
+            d.capture = "capture-heart-real"
+            delegate = d
+            app.delegate = d
+            app.run()
         case "keychain-clear":
             KeychainTokenStore(service: p6bService).clear()
             print("test Keychain item \(p6bService): \(KeychainTokenStore(service: p6bService).read() == nil ? "deleted" : "STILL THERE")")
@@ -258,6 +269,58 @@ enum VerifyMain {
         exit(0)
     }
 
+    static let heartTags = "synthwave, synthesizer, nostalgic, driving, female vocal"
+    static let heartLyrics = "[Verse]\nNeon on the water, engines in the rain\nYou left the radio playing our refrain\n\n[Chorus]\nDrive me to the morning, drive me out of time\nEvery light is falling into line"
+
+    /// `QMCVerify heart-real <qmc-engine>`: HeartMuLa 3B happy-new-year through the real installer and the real engine from the local hub
+    /// cache (`QMC_P7B_HF`) into `QMC_P7B_MODELS` at 8 bits: 0 bytes downloaded, the converted directories and their manifests.
+    static func heartReal() {
+        let env = ProcessInfo.processInfo.environment
+        guard CommandLine.arguments.count >= 3 else { fail("usage: QMCVerify heart-real <qmc-engine>") }
+        let engine = URL(fileURLWithPath: CommandLine.arguments[2])
+        guard let m = env["QMC_P7B_MODELS"], let hf = env["QMC_P7B_HF"] else { fail("QMC_P7B_MODELS and QMC_P7B_HF are required") }
+        let models = URL(fileURLWithPath: m, isDirectory: true)
+        let paths = Paths(root: dataRoot())
+        try? paths.ensureDirectories()
+        var settings = QMCCore.Settings.load(from: paths.settingsURL)
+        settings.modelsFolder = models.path
+        settings.localHFCache = hf
+        settings.lastImport = .init(source: "p7b scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
+        try! settings.save(to: paths.settingsURL)
+        let host = EngineHost(config: .init(executable: engine, environment: ["QMC_MLX_METALLIB": engine.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path],
+                                            logURL: paths.engineLogURL))
+        let inst = ModelInstaller(config: .init(models: models, localHFCache: URL(fileURLWithPath: hf, isDirectory: true)), converter: host)
+        let plan = inst.plan(variant: "happy-new-year", bits: 8)
+        print("plan: repos=\(plan.repos.map(\.id)) fetch=\(plan.fetchBytes) B, local files=\(plan.localFiles) (\(plan.localBytes) B), converted~\(plan.convertedBytes) B, codec=\(plan.needShared) lm=\(plan.needDit)")
+        let sem = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var failure: Error?
+        let started = Date()
+        Task.detached {
+            let lastPrint = LockedBox(Date.distantPast)
+            do {
+                try await inst.install(variant: "happy-new-year", bits: 8) { p in
+                    if Date().timeIntervalSince(lastPrint.get) > 3 || p.phase == .done {
+                        lastPrint.set(Date())
+                        print("  [\(Int(Date().timeIntervalSince(started))) s] \(p.phase.rawValue) download \(p.downloadedBytes)/\(p.downloadTotal) convert \(p.component) \(p.tensor)/\(p.tensors) freed \(p.freedBytes)")
+                    }
+                }
+            } catch { failure = error }
+            sem.signal()
+        }
+        sem.wait()
+        if let failure { fail("install failed: \(failure)") }
+        print("install: done in \(Int(Date().timeIntervalSince(started))) s")
+        print("install: bytesDownloaded=\(inst.bytesDownloaded) bytesFromLocal=\(inst.bytesFromLocal)")
+        precondition(inst.bytesDownloaded == 0, "nothing may be downloaded from a local source")
+        let state = InstalledModels.scan(models: models)
+        print("install: usable bits = \(state.usableBits(variant: "happy-new-year")), components = \(state.componentIDs.sorted()), kept \(state.keptBytes(variant: "happy-new-year", bits: 8)) B")
+        for sub in ["heartmula/codec", "heartmula/lm-8bit"] {
+            let mf = (try? Data(contentsOf: models.appendingPathComponent(sub + "/qmc-model.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            print("manifest \(sub): family=\(mf["family"] ?? "-") part=\(mf["part"] ?? "-") bits=\(mf["bits"] ?? "-") sourceRevision=\(mf["sourceRevision"] ?? "-")")
+        }
+        exit(0)
+    }
+
     /// `QMCVerify real-prepare`: a project in the scratch library and one persisted request (2 takes of 30 s, planner on,
     /// no lyrics: the model writes them). The queue is paused while it is written; the app binary then works it off.
     static func realPrepare() {
@@ -273,6 +336,14 @@ enum VerifyMain {
         try! q.pause()
         // QMC_P5_LYRICS (text): a second request with typed lyrics in the same project (the planner does not write lyrics).
         let typed = ProcessInfo.processInfo.environment["QMC_P5_LYRICS"] ?? ""
+        if ProcessInfo.processInfo.environment["QMC_P7B_HEART"] == "1" {
+            let hp = try! store.projectSummaries().first { $0.project.title == "HeartMuLa real" }?.project ?? store.createProject(title: "HeartMuLa real")
+            let hd = DraftRequest(family: .heartmula, variant: "happy-new-year", prompt: heartTags, lyrics: heartLyrics, duration: 30, takes: 2)
+            let hr = try! q.enqueue(projectID: hp.id, draft: hd, seeds: [7101, 7102])
+            try! store.setMeta(Queue.pausedKey, nil)
+            print("queued request \(hr.id) (HeartMuLa 3B, 2 takes, 30 s, typed lyrics) in project \(hp.id)")
+            exit(0)
+        }
         if ProcessInfo.processInfo.environment["QMC_P6B_SA3"] == "1" {
             let sp = try! store.projectSummaries().first { $0.project.title == "SA3 real" }?.project ?? store.createProject(title: "SA3 real")
             let sd = DraftRequest(family: .stableaudio3, variant: "medium",
@@ -355,6 +426,49 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         model.player.outputGain = 0
         app = model
         show(model)
+        if which == "capture-heart-real" {
+            // The real scratch library of the end-to-end run (two real takes) with the converted models of the same run.
+            let real = AppModel(paths: Paths(root: root), engineURL: nil, tokens: MemoryTokenStore(), startTimers: false)
+            real.player.outputGain = 0
+            app = real
+            show(real)
+            if let t = real.projects.first(where: { $0.project.title == "HeartMuLa real" }) { real.selectProject(t.id) }
+            real.reloadFeed()
+            let done = real.entries.flatMap(\.takes).filter { $0.status == .done }
+            check(done.count >= 2, "the feed shows \(done.count) finished HeartMuLa takes")
+            if let t = done.first { real.playTake(t); real.player.seek(fraction: 0.3) }
+            real.selectModel(.heartmula, "happy-new-year")
+            real.draft.prompt = VerifyMain.heartTags
+            real.draft.lyrics = VerifyMain.heartLyrics
+            real.draft.bpmText = "92"; real.draft.key = "D minor"; real.draft.language = "en"; real.draft.lengthText = "0:30"
+            real.expandedLyrics = Set(real.entries.prefix(1).map(\.id))
+            real.refreshStatus()
+            check(real.modelState(.heartmula, "happy-new-year") != .notDownloaded(bytes: 0), "HeartMuLa is on disk in the scratch models folder")
+            await shot("heart-real-feed", settle: 1.5)
+            real.popup = .models
+            await shot("heart-real-picker", settle: 1.0)
+            real.popup = .none
+            await shot("heart-real-composer", settle: 1.0)
+            // The install sheet on an empty models folder (what a Mac without the model sees), then with the local cache.
+            let models = real.settings.modelsURL(in: real.paths)
+            let spare = models.deletingLastPathComponent().appendingPathComponent("models-p7b-sheet-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: spare, withIntermediateDirectories: true)
+            let cache = real.settings.localHFCache
+            real.setLocalHFCache(nil)
+            real.setModelsFolder(spare)
+            real.openInstall(.heartmula, "happy-new-year")
+            real.installSheet?.freeBytes = 113_000_000_000
+            await shot("heart-real-sheet-a")
+            real.installSheet = nil
+            real.setLocalHFCache(cache)
+            real.openInstall(.heartmula, "happy-new-year")
+            real.installSheet?.freeBytes = 113_000_000_000
+            await shot("heart-real-sheet-a-local")
+            real.installSheet = nil
+            real.setModelsFolder(models)
+            try? FileManager.default.removeItem(at: spare)
+            return
+        }
         if which == "capture-sa3-real" {
             // The real scratch library of the end-to-end run, the real token (test Keychain item) and the real access check.
             let real = AppModel(paths: Paths(root: root), engineURL: nil, tokens: KeychainTokenStore(service: VerifyMain.p6bService), startTimers: false)

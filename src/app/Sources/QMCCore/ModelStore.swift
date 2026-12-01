@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where converted models live: `<models folder>/acestep/{shared,turbo,sft}-<bits>bit/` and
-/// `<models folder>/stableaudio3/{shared,medium}-<bits>bit/`. What is installed is decided by
+/// `<models folder>/stableaudio3/{shared,medium}-<bits>bit/` and `<models folder>/heartmula/{codec,lm-<bits>bit}/`. What is installed is decided by
 /// the `qmc-model.json` the engine's `convert` writes into each directory (not by the directory existing).
 public enum ModelLayout {
     public static let manifestName = "qmc-model.json"
@@ -10,21 +10,36 @@ public enum ModelLayout {
     public static let stagingName = ".install"
 
     /// Families whose weights the app converts through the engine, and their variants.
-    public static let convertedFamilies: [Family] = [.acestep, .stableaudio3]
-    public static func variants(of family: Family) -> [String] { family == .stableaudio3 ? ["medium"] : ["turbo", "sft"] }
-    public static func family(ofVariant variant: String) -> Family { variants(of: .stableaudio3).contains(variant) ? .stableaudio3 : .acestep }
+    public static let convertedFamilies: [Family] = [.acestep, .stableaudio3, .heartmula]
+    public static func variants(of family: Family) -> [String] {
+        switch family {
+        case .stableaudio3: return ["medium"]
+        case .heartmula: return ["happy-new-year"]
+        default: return ["turbo", "sft"]
+        }
+    }
+    public static func family(ofVariant variant: String) -> Family {
+        convertedFamilies.first { variants(of: $0).contains(variant) } ?? .acestep
+    }
 
     public static func familyDir(_ models: URL, _ family: Family = .acestep) -> URL {
-        models.appendingPathComponent(family == .stableaudio3 ? "stableaudio3" : "acestep", isDirectory: true)
+        models.appendingPathComponent(family.rawValue, isDirectory: true)
     }
+    /// HeartMuLa's codec is ONE directory (`heartmula/codec`, kept at full precision): the same path whatever `bits` says. The engine
+    /// refuses a pair whose manifests carry different `bits`, so the directory serves only the precision it was converted for
+    /// (`ConvertedManifest.read(…, bits:)` decides which).
     public static func sharedDir(_ models: URL, bits: Int, family: Family = .acestep) -> URL {
-        familyDir(models, family).appendingPathComponent("shared-\(bits)bit", isDirectory: true)
+        familyDir(models, family).appendingPathComponent(family == .heartmula ? "codec" : "shared-\(bits)bit", isDirectory: true)
     }
     public static func ditDir(_ models: URL, variant: String, bits: Int) -> URL {
-        familyDir(models, family(ofVariant: variant)).appendingPathComponent("\(variant)-\(bits)bit", isDirectory: true)
+        let f = family(ofVariant: variant)
+        return familyDir(models, f).appendingPathComponent(f == .heartmula ? "lm-\(bits)bit" : "\(variant)-\(bits)bit", isDirectory: true)
     }
     /// The `family` field of the manifest the engine's `convert` writes.
-    public static func manifestFamily(_ family: Family) -> String { family == .stableaudio3 ? "stableaudio3" : "acestep" }
+    public static func manifestFamily(_ family: Family) -> String { family.rawValue }
+    /// The `part` of the manifest (and of the `convert` command) for the shared and the model directory of a family.
+    public static func sharedPart(_ family: Family) -> String { family == .heartmula ? "codec" : "shared" }
+    public static func ditPart(_ family: Family) -> String { family == .heartmula ? "lm" : "dit" }
     public static func stagingDir(_ models: URL) -> URL { models.appendingPathComponent(stagingName, isDirectory: true) }
 }
 
@@ -61,18 +76,23 @@ public struct InstalledModels: Equatable, Sendable {
     /// Precisions with a valid converted ACE-Step shared directory (Stable Audio 3: `sharedSA3`).
     public var shared: Set<Int> = []
     public var sharedSA3: Set<Int> = []
+    /// The one precision HeartMuLa's codec directory was converted for (empty when it is missing or damaged).
+    public var sharedHeart: Set<Int> = []
     /// variant -> precisions with a valid converted DiT directory.
     public var dits: [String: Set<Int>] = [:]
     public var sharedBytes: [Int: Int64] = [:]
     public var sharedSA3Bytes: [Int: Int64] = [:]
+    public var sharedHeartBytes: [Int: Int64] = [:]
     public var ditBytes: [String: [Int: Int64]] = [:]
 
     public init() {}
 
     /// Precisions with a valid shared directory of `family`.
-    public func shared(_ family: Family) -> Set<Int> { family == .stableaudio3 ? sharedSA3 : shared }
+    public func shared(_ family: Family) -> Set<Int> {
+        switch family { case .stableaudio3: return sharedSA3; case .heartmula: return sharedHeart; default: return shared }
+    }
     public func sharedBytes(_ family: Family, bits: Int) -> Int64 {
-        (family == .stableaudio3 ? sharedSA3Bytes : sharedBytes)[bits] ?? 0
+        (family == .stableaudio3 ? sharedSA3Bytes : family == .heartmula ? sharedHeartBytes : sharedBytes)[bits] ?? 0
     }
 
     public static func scan(models: URL) -> InstalledModels {
@@ -85,10 +105,14 @@ public struct InstalledModels: Equatable, Sendable {
                                               bits: b, family: .stableaudio3) {
                 r.sharedSA3.insert(b); r.sharedSA3Bytes[b] = m.totalBytes
             }
+            if let m = ConvertedManifest.read(dir: ModelLayout.sharedDir(models, bits: b, family: .heartmula), part: "codec", variant: nil,
+                                              bits: b, family: .heartmula) {
+                r.sharedHeart.insert(b); r.sharedHeartBytes[b] = m.totalBytes
+            }
             for f in ModelLayout.convertedFamilies {
                 for v in ModelLayout.variants(of: f) {
-                    // The Stable Audio 3 manifest carries no variant (one model per family).
-                    if let m = ConvertedManifest.read(dir: ModelLayout.ditDir(models, variant: v, bits: b), part: "dit",
+                    // The Stable Audio 3 and HeartMuLa manifests carry no variant (one model per family).
+                    if let m = ConvertedManifest.read(dir: ModelLayout.ditDir(models, variant: v, bits: b), part: ModelLayout.ditPart(f),
                                                       variant: f == .acestep ? v : nil, bits: b, family: f) {
                         r.dits[v, default: []].insert(b); r.ditBytes[v, default: [:]][b] = m.totalBytes
                     }
@@ -110,6 +134,7 @@ public struct InstalledModels: Equatable, Sendable {
         var ids = Set<String>()
         for v in ModelLayout.variants(of: .acestep) where !usableBits(variant: v).isEmpty { ids.insert("acestep-\(v)"); ids.insert("acestep-shared") }
         if !usableBits(variant: "medium").isEmpty { ids.insert("stableaudio3-medium"); ids.insert("stableaudio3-shared") }
+        if !usableBits(variant: "happy-new-year").isEmpty { ids.insert("heartmula-3b-happy-new-year"); ids.insert("heartmula-codec") }
         return ids
     }
 
@@ -138,6 +163,11 @@ public struct InstalledModels: Equatable, Sendable {
             if fm.fileExists(atPath: dir.path) { freed += Disk.directorySize(dir); try? fm.removeItem(at: dir) }
         }
         let after = scan(models: models)
+        if family == .heartmula {
+            // One codec directory for every precision: it goes only when no LM precision is left.
+            freed += removeCodecIfNoLM(models: models, after: after)
+            return freed
+        }
         for b in bitsOptions {
             let othersUse = ModelLayout.variants(of: family).contains { $0 != variant && (after.dits[$0]?.contains(b) ?? false) }
             let dir = ModelLayout.sharedDir(models, bits: b, family: family)
@@ -150,6 +180,18 @@ public struct InstalledModels: Equatable, Sendable {
 }
 
 extension InstalledModels {
+    /// HeartMuLa: deletes the codec directory when no LM directory (valid or not, at any precision) remains. Returns the bytes freed.
+    @discardableResult
+    static func removeCodecIfNoLM(models: URL, after: InstalledModels) -> Int64 {
+        let fm = FileManager.default
+        let anyLM = bitsOptions.contains { fm.fileExists(atPath: ModelLayout.ditDir(models, variant: "happy-new-year", bits: $0).path) }
+        let dir = ModelLayout.sharedDir(models, bits: 8, family: .heartmula)
+        guard !anyLM, fm.fileExists(atPath: dir.path) else { return 0 }
+        let n = Disk.directorySize(dir)
+        try? fm.removeItem(at: dir)
+        return n
+    }
+
     /// After a precision change: removes the variant's DiT at every precision but `keeping`, and a shared directory of another
     /// precision when no variant of the family has a DiT at that precision any more. Returns the bytes freed.
     @discardableResult
@@ -162,6 +204,11 @@ extension InstalledModels {
             if fm.fileExists(atPath: dir.path) { freed += Disk.directorySize(dir); try? fm.removeItem(at: dir) }
         }
         let after = scan(models: models)
+        if family == .heartmula {
+            // The kept precision's LM needs the codec; with no LM left (or none at `bits`) the codec has no use.
+            freed += removeCodecIfNoLM(models: models, after: after)
+            return freed
+        }
         for b in bitsOptions where b != bits {
             let used = ModelLayout.variants(of: family).contains { after.dits[$0]?.contains(b) ?? false }
             let dir = ModelLayout.sharedDir(models, bits: b, family: family)

@@ -31,8 +31,8 @@ enum UISupport {
 
     /// A converted directory as the engine's `convert` leaves it: `qmc-model.json` listing one file of the right size.
     static func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int, bytes: Int = 16, family: Family = .acestep) throws {
-        let dir = part == "shared" ? ModelLayout.sharedDir(models, bits: bits, family: family)
-            : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
+        let dir = part == "shared" || part == "codec" ? ModelLayout.sharedDir(models, bits: bits, family: family)
+            : ModelLayout.ditDir(models, variant: variant ?? (family == .heartmula ? "happy-new-year" : "turbo"), bits: bits)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data(count: bytes).write(to: dir.appendingPathComponent("weights.safetensors"))
         var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(family), "part": part, "bits": bits, "group": 64,

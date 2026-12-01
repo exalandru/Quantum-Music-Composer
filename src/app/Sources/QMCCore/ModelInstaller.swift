@@ -133,7 +133,7 @@ public final class ModelInstaller: @unchecked Sendable {
     /// engine's `convert` (which reads the commit from the snapshot folder name) records the real revision.
     private func stageRoot(_ repo: SourceRepo) -> URL {
         let base = staging.appendingPathComponent(repo.hubDirectoryName, isDirectory: true)
-        return repo.role == "snapshot" ? base.appendingPathComponent("snapshots/\(repo.revision)", isDirectory: true) : base
+        return repo.usesSnapshotLayout ? base.appendingPathComponent("snapshots/\(repo.revision)", isDirectory: true) : base
     }
     private func stagePath(_ repo: SourceRepo, _ file: SourceFile) -> URL {
         stageRoot(repo).appendingPathComponent(file.path)
@@ -160,7 +160,11 @@ public final class ModelInstaller: @unchecked Sendable {
         let needShared = !have.shared(family).contains(bits)
         let needDit = !(have.dits[variant]?.contains(bits) ?? false)
         var repos: [SourceRepo] = []
-        if family == .stableaudio3 {
+        if family == .heartmula {
+            // The song model part reads the LM repository and the tokenizer repository; the codec part reads the codec repository.
+            if needDit { repos += [config.sources.heartLM, config.sources.heartGen] }
+            if needShared { repos.append(config.sources.heartCodec) }
+        } else if family == .stableaudio3 {
             if needShared || needDit { repos.append(config.sources.sa3) }
         } else {
             if needShared || needDit { repos.append(config.sources.dit(variant)) }
@@ -278,8 +282,9 @@ public final class ModelInstaller: @unchecked Sendable {
             var converted: Int64 = 0
             var jobs: [(String, URL)] = []
             let family = ModelLayout.family(ofVariant: variant)
-            if plan.needShared { jobs.append(("shared", ModelLayout.sharedDir(config.models, bits: bits, family: family))) }
-            if plan.needDit { jobs.append(("dit", ModelLayout.ditDir(config.models, variant: variant, bits: bits))) }
+            let sharedPart = ModelLayout.sharedPart(family), ditPart = ModelLayout.ditPart(family)
+            if plan.needShared { jobs.append((sharedPart, ModelLayout.sharedDir(config.models, bits: bits, family: family))) }
+            if plan.needDit { jobs.append((ditPart, ModelLayout.ditDir(config.models, variant: variant, bits: bits))) }
             try fm.createDirectory(at: ModelLayout.familyDir(config.models, family), withIntermediateDirectories: true)
             for (part, out) in jobs {
                 if isCancelled { throw InstallError.cancelled }
@@ -309,10 +314,18 @@ public final class ModelInstaller: @unchecked Sendable {
                 case .died(let reason, _, _): throw InstallError.convertFailed(reason)
                 case .done: throw InstallError.convertFailed("unexpected answer")
                 }
-                let ok = part == "shared"
-                    ? ConvertedManifest.read(dir: out, part: "shared", variant: nil, bits: bits, family: family) != nil
-                    : ConvertedManifest.read(dir: out, part: "dit", variant: family == .acestep ? variant : nil, bits: bits, family: family) != nil
+                let ok = part == sharedPart
+                    ? ConvertedManifest.read(dir: out, part: part, variant: nil, bits: bits, family: family) != nil
+                    : ConvertedManifest.read(dir: out, part: part, variant: family == .acestep ? variant : nil, bits: bits, family: family) != nil
                 if !ok { throw InstallError.convertFailed("\(out.lastPathComponent) has no valid qmc-model.json") }
+            }
+
+            // HeartMuLa: the engine pairs an LM and a codec only at equal `bits`, and there is one codec directory, so an LM of
+            // another precision no longer has a codec (it would never run): it goes with the old codec.
+            if family == .heartmula && plan.needShared {
+                for b in InstalledModels.bitsOptions where b != bits {
+                    try? fm.removeItem(at: ModelLayout.ditDir(config.models, variant: variant, bits: b))
+                }
             }
 
             // The converted directories are in place: delete the originals this installation downloaded (symlinks into the
@@ -336,6 +349,10 @@ public final class ModelInstaller: @unchecked Sendable {
     /// Ace-Step1.5 bundle and the planner.
     func weights(variant: String, part: String) -> [String: String] {
         func dir(_ r: SourceRepo) -> String { stageRoot(r).path }
+        if ModelLayout.family(ofVariant: variant) == .heartmula {
+            // `convert` reads the three snapshots (the part it makes decides which it opens).
+            return ["mula": dir(config.sources.heartLM), "codec": dir(config.sources.heartCodec), "gen": dir(config.sources.heartGen)]
+        }
         if ModelLayout.family(ofVariant: variant) == .stableaudio3 { return ["snapshot": dir(config.sources.sa3)] }
         var w = ["dit": dir(config.sources.dit(variant))]
         if part == "shared" { w["root"] = dir(config.sources.root); w["planner"] = dir(config.sources.planner) }
@@ -343,6 +360,9 @@ public final class ModelInstaller: @unchecked Sendable {
     }
 
     func revisions(variant: String) -> [String: String] {
+        if ModelLayout.family(ofVariant: variant) == .heartmula {
+            return [config.sources.heartLM, config.sources.heartCodec, config.sources.heartGen].reduce(into: [:]) { $0[$1.id] = $1.revision }
+        }
         if ModelLayout.family(ofVariant: variant) == .stableaudio3 { return [config.sources.sa3.id: config.sources.sa3.revision] }
         return ["root": config.sources.root.revision, "planner": config.sources.planner.revision, "dit": config.sources.dit(variant).revision]
     }

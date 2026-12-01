@@ -17,7 +17,8 @@ public struct TakeProgress: Equatable {
 
     /// Seconds left for the current take, once at least one step is done.
     public func secondsLeft(now: Date = Date()) -> Double? {
-        guard let i = take, let s = started[i], step > 0, steps > step else { return nil }
+        // HeartMuLa's `generate` steps are an upper bound (the model ends the song itself): no estimate from them.
+        guard let i = take, let s = started[i], step > 0, steps > step, stage != "generate" else { return nil }
         let per = now.timeIntervalSince(s) / Double(step)
         return per * Double(steps - step)
     }
@@ -100,7 +101,7 @@ public struct InstallSheetState {
     /// ACE-Step: a part is there when its converted directory at the chosen precision is valid; other families: the folder rule.
     public func have(_ c: ModelComponent) -> Bool {
         guard managed else { return installed.contains(c.id) }
-        if c.id.hasSuffix("-shared") { return models.shared(family).contains(bits) }
+        if c.isShared { return models.shared(family).contains(bits) }
         return models.dits[variant]?.contains(bits) ?? false
     }
     public var missing: [ModelComponent] { components.filter { !have($0) } }
@@ -109,9 +110,9 @@ public struct InstallSheetState {
     /// side), so a missing shared part also needs that repo (counted on the variant's row).
     public func downloadBytes(of c: ModelComponent) -> Int64 {
         guard managed else { return c.downloadBytes }
-        if family == .stableaudio3 { return have(c) ? 0 : c.downloadBytes }
+        if family != .acestep { return have(c) ? 0 : c.downloadBytes }
         let needShared = !(models.shared.contains(bits))
-        if c.id.hasSuffix("-shared") { return needShared ? c.downloadBytes : 0 }
+        if c.isShared { return needShared ? c.downloadBytes : 0 }
         let needDit = !(models.dits[variant]?.contains(bits) ?? false)
         return (needDit || needShared) ? c.downloadBytes : 0
     }
@@ -125,7 +126,7 @@ public struct InstallSheetState {
         guard managed, let f = ModelFootprints.footprint(variant: variant, bits: b) else {
             return Int64(Double(c.downloadBytes) * Double(b) / 32.0)
         }
-        return c.id.hasSuffix("-shared") ? f.sharedBytes : f.ditBytes
+        return c.isShared ? f.sharedBytes : f.ditBytes
     }
     public func keptBytes(bits b: Int) -> Int64 {
         if managed, let p = plan(bits: b) { return p.convertedBytes }
@@ -177,7 +178,7 @@ public struct InstallSheetState {
     }
     /// Parts shared with the family's other model that are already on disk.
     public var sharedInstalled: [ModelComponent] {
-        components.filter { have($0) && $0.id.hasSuffix("-shared") }
+        components.filter { have($0) && $0.isShared }
     }
     /// Memory while generating at `bits`, when the catalogue has a figure (measured for ACE-Step).
     public func memoryGB(bits b: Int) -> Double? { variantInfo.memoryGB[b] }
@@ -404,7 +405,7 @@ public final class AppModel {
         freeBytes = ModelFiles.freeBytes(at: settings.modelsURL(in: paths))
         let models = settings.modelsURL(in: paths)
         installedModels = InstalledModels.scan(models: models)
-        installedComponents = ModelFiles.installed(in: models).filter { !$0.hasPrefix("acestep-") && !$0.hasPrefix("stableaudio3-") }.union(installedModels.componentIDs)
+        installedComponents = ModelFiles.installed(in: models).filter { !$0.hasPrefix("acestep-") && !$0.hasPrefix("stableaudio3-") && !$0.hasPrefix("heartmula-") }.union(installedModels.componentIDs)
         tokenIsSet = tokens.read() != nil
         if host == nil { engineLine = "No engine" }
         else if host!.isBusy { engineLine = "Engine busy" }
@@ -887,7 +888,7 @@ public final class AppModel {
     public func install() {
         guard var s = installSheet, !s.isInstalling else { return }
         guard s.managed else {
-            s.message = "Only the ACE-Step and Stable Audio 3 models can be installed in this build."
+            s.message = "Only the ACE-Step, Stable Audio 3 and HeartMuLa models can be installed in this build."
             installSheet = s
             return
         }
@@ -1053,7 +1054,7 @@ public final class AppModel {
     /// Row menu → Remove…: asks first (`pendingRemoveModel`), `confirmRemoveModel` deletes.
     public func removeModel(_ f: Family, _ v: String) {
         popup = .none
-        guard ModelLayout.convertedFamilies.contains(f) else { showToast("Only the ACE-Step and Stable Audio 3 models can be removed in this build"); return }
+        guard ModelLayout.convertedFamilies.contains(f) else { showToast("Only the ACE-Step, Stable Audio 3 and HeartMuLa models can be removed in this build"); return }
         pendingRemoveModel = (f, v)
     }
 

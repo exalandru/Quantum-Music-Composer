@@ -163,7 +163,10 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         XCTAssertNil(Catalogue.variant(.acestep, "sft")?.speedNote)
         let heart = Catalogue.variant(.heartmula, "happy-new-year")!
         let gb = Double(Catalogue.missingComponents(family: .heartmula, variant: heart.id, installed: []).reduce(0) { $0 + $1.downloadBytes }) / 1e9
-        XCTAssertEqual(gb, 8, accuracy: 0.5, "HeartMuLa 3B (happy-new-year) is ~8 GB in the plan's catalogue")
+        // The plan's catalogue said ~8 GB (the 8-bit song model plus an fp16 codec); the installer downloads the official
+        // fp32 repositories at their pinned revisions: 15.75 GB song model + tokenizer + 6.64 GB codec = 22.40 GB.
+        XCTAssertEqual(gb, 22.4, accuracy: 0.05)
+        XCTAssertFalse(Catalogue.component("heartmula-codec")!.approximate)
     }
 
     func testEveryFamilyHasALicenceAndEveryComponentACaption() {
