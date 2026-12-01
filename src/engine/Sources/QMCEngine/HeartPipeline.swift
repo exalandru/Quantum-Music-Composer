@@ -64,7 +64,11 @@ public struct HeartWeightLayout {
         guard ml.family == "heartmula", ml.part == "lm", mc.family == "heartmula", mc.part == "codec" else {
             throw QMCError.weights("converted directories are not a heartmula lm + codec pair: \(lm.path), \(codec.path)")
         }
-        guard ml.bits == mc.bits else { throw QMCError.weights("lm is \(ml.bits)-bit but codec is \(mc.bits)-bit") }
+        // The codec is one part shared by every LM precision: it is unquantized (`bits` 0) and says how it is stored. A codec stamped with an LM's
+        // bits (the format before 0.6.1) is refused: nothing shipped with it, so there is no compatibility path.
+        guard mc.bits == 0, let stored = mc.estimatorDType, let codecDType = ["fp32": DType.float32, "bf16": .bfloat16][stored] else {
+            throw QMCError.weights("the codec at \(codec.path) was converted by an older version (bits \(mc.bits), no storage dtype): reinstall HeartMuLa")
+        }
         for (dir, m) in [(lm, ml), (codec, mc)] {
             for f in m.files {
                 let u = dir.appendingPathComponent(f.name)
@@ -84,7 +88,7 @@ public struct HeartWeightLayout {
         guard !lf.isEmpty, !cf.isEmpty else { throw QMCError.weights("converted heartmula directories are incomplete: \(lm.path), \(codec.path)") }
         return HeartWeightLayout(
             lmFiles: lf, lmConfig: lm.appendingPathComponent("config.json"), codecFiles: cf, codecConfig: codec.appendingPathComponent("config.json"),
-            tokenizerDirectory: lm, lmWeightDType: .bfloat16, codecWeightDType: mc.bits > 0 ? .bfloat16 : .float32, bits: ml.bits)
+            tokenizerDirectory: lm, lmWeightDType: .bfloat16, codecWeightDType: codecDType, bits: ml.bits)
     }
 }
 

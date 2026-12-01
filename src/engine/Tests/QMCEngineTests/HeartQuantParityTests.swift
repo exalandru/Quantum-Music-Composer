@@ -65,4 +65,51 @@ final class HeartQuantParityTests: XCTestCase {
         XCTAssertEqual(TestSupport.rel(codec.sq.decode(x), raw.sq.decode(x)).maxAbs, 0, "SQ decoder")
         XCTAssertEqual(TestSupport.rel(codec.rvq(g["rvq.codes"]!.reshaped([1, 8, 60])), g["rvq.out"]!).relL2 < 1e-6, true)
     }
+
+    /// P7c. The converted codec is stored fp32 and must be *loaded* fp32 whatever the LM's bits: a layout rule that derived the codec dtype from
+    /// the LM precision (the pre-0.6.1 `bits > 0 ? .bfloat16`) rounded every estimator weight to bf16 and passed every other test, because they
+    /// all asked for `.float32` explicitly. This one takes the dtype from the product path (`HeartWeightLayout.converted`) and asserts the
+    /// loaded weights and the decode: latents within the fp32 bound of P7a (2e-5) and at most 2 grid flips (bf16 storage: 3,000+ flips).
+    func testConvertedCodecIsLoadedAtItsStoredFP32AndDecodesLikeTheRawSnapshot() throws {
+        let g = try HeartSupport.golden("codec.safetensors")
+        for bits in [8, 6] {
+            let (lm, codecDir) = try HeartSupport.fixture(bits: bits)
+            let layout = try HeartWeightLayout.converted(lm: lm, codec: codecDir)
+            XCTAssertEqual(layout.bits, bits)
+            XCTAssertEqual(layout.codecWeightDType, .float32, "\(bits)-bit LM")
+            let codec = try HeartCodec(files: layout.codecFiles, weightDType: layout.codecWeightDType)
+            XCTAssertEqual(codec.estimator.blocks[0].q.weight.dtype, .float32, "estimator attention weight, \(bits)-bit LM")
+            XCTAssertEqual(codec.estimator.blocks2[0].down.weight.dtype, .float32)
+            XCTAssertEqual(codec.estimator.projIn.lin.weight.dtype, .float32)
+            XCTAssertEqual(codec.condEmb.weight.dtype, .float32)
+            var mine: [MLXArray] = []
+            let audio = try codec.detokenize(codes: g["codes"]!, noise: { w in g["w\(w).noise"]! }, latentsOut: { _, l in mine.append(l) })
+            var flips = 0
+            for w in 0 ... 1 {
+                TestSupport.check("heart.converted_codec.latents_w\(w)_\(bits)", mine[w], g["w\(w).latents"]!, tolRel: 2e-5)
+                flips += (round(9 * mine[w]) .!= round(9 * g["w\(w).latents"]!)).asType(.int32).sum().item(Int.self)
+            }
+            XCTAssertLessThanOrEqual(flips, 2, "grid flips of the converted codec against the reference latents")
+            TestSupport.check("heart.converted_codec.full_decode_\(bits)", audio, g["audio"]!, tolRel: 1e-3)
+        }
+    }
+
+    /// One codec pairs with any LM precision; a codec of the old format (stamped with an LM's bits) is refused with the reinstall message.
+    func testOneCodecPairsWithEveryLMAndAnOldCodecManifestIsRefused() throws {
+        let (lm8, codec) = try HeartSupport.fixture(bits: 8)
+        let (lm6, _) = try HeartSupport.fixture(bits: 6)
+        XCTAssertEqual(try HeartWeightLayout.converted(lm: lm6, codec: codec).bits, 6)
+        XCTAssertEqual(try HeartWeightLayout.converted(lm: lm8, codec: codec).bits, 8)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("qmc-heart-oldcodec-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        var m = try QMCModelManifest.read(from: codec)
+        m.bits = 8
+        m.estimatorDType = nil
+        try m.write(to: scratch)
+        XCTAssertThrowsError(try HeartWeightLayout.converted(lm: lm8, codec: scratch)) { e in
+            guard case QMCError.weights(let msg) = e else { return XCTFail("\(e)") }
+            XCTAssertTrue(msg.contains("reinstall"), msg)
+        }
+    }
 }

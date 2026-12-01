@@ -285,7 +285,7 @@ public enum Catalogue {
                                    control("cfgScale", "Guidance (CFG)", .float, 1, 10, 0.5,
                                            "Classifier-free guidance for the tags and lyrics. 1 turns it off.")],
                         components: ["heartmula-codec", "heartmula-3b-happy-new-year"], maxDuration: 360, minDuration: 1, built: true,
-                        memoryGB: [8: 10.92, 6: 10.89], memoryMeasured: true),
+                        memoryGB: [8: 13.68, 6: 13.86], memoryMeasured: true),
             ], defaultVariantID: "happy-new-year"),
         FamilyInfo(
             family: .yue2, label: "YuE2",

@@ -6,7 +6,7 @@
     "model": "Apple M3 Ultra",
     "os": "27.2"
   },
-  "measuredAt": "2026-12-01T11:08:10+01:00",
+  "measuredAt": "2026-12-01T12:09:49+01:00",
   "request": "tags + a 16-line lyric, seed 1234, cfg 3, top-k 50, temperature 1, 1 take, fresh engine process, converted weights just written (page cache warm); durations 30 s and 120 s (audioSecondsWritten says how much the model wrote: it ends a song by itself)",
   "residency": "generate30s* are sequential (LM released before the codec loads); generate30sCoexist keeps both resident (QMC_HEART_RESIDENCY=coexist)",
   "sourceBytes": {
@@ -20,66 +20,66 @@
           "convert": {
             "codec": {
               "bytesOnDiskDu": 6292426752,
-              "engineSeconds": 3.18,
+              "engineSeconds": 3.15,
               "mlxPeakGB": 1.15,
               "peakFootprintGB": 2.48,
-              "peakRSSGB": 2.07,
-              "wallSeconds": 3.2
+              "peakRSSGB": 2.08,
+              "wallSeconds": 3.17
             },
             "lm": {
               "bytesOnDiskDu": 4165545984,
-              "engineSeconds": 4.92,
+              "engineSeconds": 4.8,
               "mlxPeakGB": 3.25,
               "peakFootprintGB": 8.65,
               "peakRSSGB": 8.33,
-              "wallSeconds": 4.98
+              "wallSeconds": 4.85
             },
             "peakFootprintGB": 8.65,
             "peakRSSGB": 8.33,
-            "wallSeconds": 8.18
+            "wallSeconds": 8.02
           },
           "convertedBytes": {
-            "codec": 6292288213,
-            "lm": 4156286961,
-            "total": 10448575174
+            "codec": 6292288163,
+            "lm": 4156287129,
+            "total": 10448575292
           },
           "generate120s": {
             "audioSeconds": 120.0,
             "audioSecondsWritten": 120.08,
-            "engineSeconds": 51.8,
+            "engineSeconds": 50.82,
             "loadSeconds": {
-              "codec": 0.22,
+              "codec": 0.19,
               "lm": 0.19
             },
             "outputBytes": 34583084,
-            "peakFootprintGB": 10.89,
-            "peakMemoryGB": 10.48,
-            "processPeakFootprintGB": 10.89,
+            "peakFootprintGB": 13.86,
+            "peakMemoryGB": 13.4,
+            "processPeakFootprintGB": 13.86,
             "stageStartSeconds": {
-              "decode": 28.61,
+              "decode": 28.75,
               "encode": 0.01,
               "generate": 0.65
             },
-            "wallSeconds": 51.8
+            "wallSeconds": 50.82
           },
           "generate30s": {
             "audioSeconds": 30.0,
             "audioSecondsWritten": 30.08,
-            "engineSeconds": 17.05,
+            "engineSeconds": 16.6,
             "loadSeconds": {
-              "codec": 0.23,
+              "codec": 0.19,
               "lm": 0.19
             },
             "outputBytes": 8663084,
-            "peakFootprintGB": 10.92,
-            "peakMemoryGB": 10.48,
-            "processPeakFootprintGB": 10.92,
+            "peakFootprintGB": 13.84,
+            "peakMemoryGB": 13.4,
+            "processPeakFootprintGB": 13.84,
             "stageStartSeconds": {
-              "decode": 7.88,
+              "decode": 7.78,
               "encode": 0.01,
-              "generate": 0.66
+              "generate": 0.65
             },
-            "wallSeconds": 17.05
+            "wallSeconds": 16.6
           },
           "measured": true
         },
@@ -87,85 +87,85 @@
           "convert": {
             "codec": {
               "bytesOnDiskDu": 6292426752,
-              "engineSeconds": 3.14,
+              "engineSeconds": 3.02,
               "mlxPeakGB": 1.15,
               "peakFootprintGB": 2.48,
-              "peakRSSGB": 2.07,
-              "wallSeconds": 3.17
+              "peakRSSGB": 2.08,
+              "wallSeconds": 3.04
             },
             "lm": {
               "bytesOnDiskDu": 4948045824,
-              "engineSeconds": 5.0,
+              "engineSeconds": 6.27,
               "mlxPeakGB": 3.0,
               "peakFootprintGB": 8.42,
               "peakRSSGB": 8.1,
-              "wallSeconds": 5.06
+              "wallSeconds": 6.82
             },
             "peakFootprintGB": 8.42,
             "peakRSSGB": 8.1,
-            "wallSeconds": 8.23
+            "wallSeconds": 9.86
           },
           "convertedBytes": {
-            "codec": 6292288111,
-            "lm": 4938786783,
-            "total": 11231074894
+            "codec": 6292288077,
+            "lm": 4938786713,
+            "total": 11231074790
           },
           "generate120s": {
             "audioSeconds": 120.0,
             "audioSecondsWritten": 70.88,
-            "engineSeconds": 32.9,
+            "engineSeconds": 28.59,
             "loadSeconds": {
-              "codec": 0.22,
-              "lm": 0.21
+              "codec": 0.18,
+              "lm": 0.2
             },
             "outputBytes": 20413484,
-            "peakFootprintGB": 10.92,
-            "peakMemoryGB": 10.48,
-            "processPeakFootprintGB": 10.92,
+            "peakFootprintGB": 13.68,
+            "peakMemoryGB": 13.4,
+            "processPeakFootprintGB": 13.68,
             "stageStartSeconds": {
-              "decode": 18.56,
+              "decode": 16.23,
               "encode": 0.01,
-              "generate": 0.67
+              "generate": 0.65
             },
-            "wallSeconds": 32.9
+            "wallSeconds": 28.59
           },
           "generate30s": {
             "audioSeconds": 30.0,
             "audioSecondsWritten": 30.08,
-            "engineSeconds": 18.02,
+            "engineSeconds": 15.69,
             "loadSeconds": {
-              "codec": 0.23,
-              "lm": 0.21
+              "codec": 0.19,
+              "lm": 0.22
             },
             "outputBytes": 8663084,
-            "peakFootprintGB": 10.77,
-            "peakMemoryGB": 10.48,
-            "processPeakFootprintGB": 10.77,
+            "peakFootprintGB": 13.83,
+            "peakMemoryGB": 13.4,
+            "processPeakFootprintGB": 13.83,
             "stageStartSeconds": {
-              "decode": 8.4,
+              "decode": 7.55,
               "encode": 0.01,
-              "generate": 0.67
+              "generate": 0.69
             },
-            "wallSeconds": 18.02
+            "wallSeconds": 15.69
           },
           "generate30sCoexist": {
             "audioSeconds": 30.0,
             "audioSecondsWritten": 30.08,
-            "engineSeconds": 17.83,
+            "engineSeconds": 15.57,
             "loadSeconds": {
-              "codec": 0.25,
+              "codec": 0.2,
               "lm": 0.22
             },
             "outputBytes": 8663084,
-            "peakFootprintGB": 15.64,
-            "peakMemoryGB": 15.43,
-            "processPeakFootprintGB": 15.64,
+            "peakFootprintGB": 18.77,
+            "peakMemoryGB": 18.34,
+            "processPeakFootprintGB": 18.77,
             "stageStartSeconds": {
-              "decode": 8.54,
+              "decode": 7.42,
               "encode": 0.01,
-              "generate": 0.71
+              "generate": 0.68
             },
-            "wallSeconds": 17.83
+            "wallSeconds": 15.57
           },
           "measured": true
         }

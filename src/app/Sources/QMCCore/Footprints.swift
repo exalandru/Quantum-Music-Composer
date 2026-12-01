@@ -38,11 +38,11 @@ public enum ModelFootprints {
     ]
 
     /// HeartMuLa 3B happy-new-year (`tools/bench/footprints-heartmula.json`, M3 Ultra 96 GB): `convertedBytes.{lm,codec}` and
-    /// `generate120s.peakFootprintGB` (the longest duration measured). The codec is fp32 at both precisions.
+    /// `generate120s.peakFootprintGB` (the longest duration measured). The codec is fp32 on disk and loaded fp32 (P7c; 0.6.0 loaded it as bf16 and measured ~10.9 GB).
     public static let heartmula: [String: [Int: AceFootprint]] = [
         "happy-new-year": [
-            8: AceFootprint(bits: 8, ditBytes: 4_938_786_783, sharedBytes: 6_292_288_111, peakGB: 10.92),
-            6: AceFootprint(bits: 6, ditBytes: 4_156_286_961, sharedBytes: 6_292_288_213, peakGB: 10.89),
+            8: AceFootprint(bits: 8, ditBytes: 4_938_786_713, sharedBytes: 6_292_288_077, peakGB: 13.68),
+            6: AceFootprint(bits: 6, ditBytes: 4_156_287_129, sharedBytes: 6_292_288_163, peakGB: 13.86),
         ],
     ]
 

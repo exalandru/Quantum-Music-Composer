@@ -478,7 +478,7 @@ final class AppModelTests: XCTestCase {
         s.models.dits = [:]
         XCTAssertTrue(s.sharedInstalledWith.isEmpty, "shared parts alone are not 'installed with SFT'")
         XCTAssertNil(InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), "no figure yet for a family that is not built")
-        XCTAssertEqual(InstallSheetState(family: .heartmula, variant: "happy-new-year", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), 10.92, "HeartMuLa: the measured 120 s peak")
+        XCTAssertEqual(InstallSheetState(family: .heartmula, variant: "happy-new-year", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), 13.68, "HeartMuLa: the measured 120 s peak (P7c: fp32 codec)")
     }
 
     func testCoreInitialisersTheUIUses() throws {

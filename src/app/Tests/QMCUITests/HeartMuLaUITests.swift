@@ -102,18 +102,18 @@ final class HeartMuLaUITests: XCTestCase {
         XCTAssertEqual(s.downloadBytes, total)
         XCTAssertEqual(s.downloadBytes(of: s.components[0]), ModelSources.heartMuLaCodec.totalBytes)
         XCTAssertEqual(s.headerTagText, "22.4 GB to download")
-        XCTAssertEqual(s.variantInfo.memoryGB[8], 10.92)
+        XCTAssertEqual(s.variantInfo.memoryGB[8], 13.68)
         XCTAssertNil(s.doesNotFitSentence)
         XCTAssertEqual(s.components.filter(\.isShared).map(\.sharedSummary), ["HeartCodec audio decoder"])
-        // installed at 8 bits: nothing to download there; at 6 bits both parts again (the engine pairs equal bits only)
+        // installed at 8 bits: nothing to download there; at 6 bits the LM only (P7c: the codec is shared by every precision)
         try installFake(root.appendingPathComponent("models"))
         m.refreshStatus()
         m.openInstall(.heartmula, "happy-new-year")
         s = try XCTUnwrap(m.installSheet)
         XCTAssertEqual(s.downloadBytes, 0)
         XCTAssertEqual(s.headerTagText, "nothing to download")
-        XCTAssertEqual(s.downloadBytes(bits: 6), total)
-        // a sixteen-gigabyte Mac: 10.92 + 8 headroom does not fit
+        XCTAssertEqual(s.downloadBytes(bits: 6), total - ModelSources.heartMuLaCodec.totalBytes)
+        // a sixteen-gigabyte Mac: 13.68 + 8 headroom does not fit
         s.ramBytes = 16 << 30
         XCTAssertEqual(s.recommendedBits, 6)
         XCTAssertNotNil(s.doesNotFitSentence)
@@ -130,7 +130,7 @@ final class HeartMuLaUITests: XCTestCase {
         m.changePrecision(.heartmula, "happy-new-year")
         XCTAssertEqual(m.installSheet?.changing, true)
         XCTAssertEqual(m.installSheet?.bits, 6, "the other precision is offered first")
-        XCTAssertEqual(m.installSheet?.missing.map(\.id), ["heartmula-codec", "heartmula-3b-happy-new-year"])
+        XCTAssertEqual(m.installSheet?.missing.map(\.id), ["heartmula-3b-happy-new-year"], "P7c: the codec is installed once for every precision")
         m.installSheet = nil
         m.removeModel(.heartmula, "happy-new-year")
         XCTAssertNotNil(m.pendingRemoveModel)

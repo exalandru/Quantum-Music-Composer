@@ -49,7 +49,8 @@ final class HeartMuLaTests: XCTestCase {
             : ModelLayout.ditDir(models, variant: "happy-new-year", bits: bits)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data(count: bytes).write(to: dir.appendingPathComponent("w.safetensors"))
-        let m: [String: Any] = ["format": 1, "family": "heartmula", "part": part, "bits": bits, "group": 64, "files": [["name": "w.safetensors", "bytes": bytes]]]
+        let m: [String: Any] = ["format": 1, "family": "heartmula", "part": part, "bits": part == "codec" ? 0 : bits, "group": 64,
+                                "files": [["name": "w.safetensors", "bytes": bytes]]]  // P7c: the codec is unquantized, `bits` 0, shared by every LM precision
         try JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
     }
 
@@ -73,7 +74,7 @@ final class HeartMuLaTests: XCTestCase {
         XCTAssertEqual([c("topK").min, c("topK").max], [1, 200]); XCTAssertEqual(c("topK").kind, .int)
         XCTAssertEqual([c("cfgScale").min, c("cfgScale").max], [1, 10])
         XCTAssertEqual(v.defaults, ["temperature": .double(1.0), "topK": .int(50), "cfgScale": .double(3.0)], "QMC 0.3 defaults")
-        XCTAssertEqual(v.memoryGB, [8: 10.92, 6: 10.89]); XCTAssertTrue(v.memoryMeasured)
+        XCTAssertEqual(v.memoryGB, [8: 13.68, 6: 13.86]); XCTAssertTrue(v.memoryMeasured)
         XCTAssertEqual(v.components, ["heartmula-codec", "heartmula-3b-happy-new-year"])
         // three pinned repositories at P7a's revisions (40-hex commits, never `main`)
         XCTAssertEqual(ModelSources.heartMuLaLM.revision, "41d4faafc5bde6990bf8505daa70840fb3c4a3e7")
@@ -110,8 +111,8 @@ final class HeartMuLaTests: XCTestCase {
         XCTAssertEqual(codecShards, 6_638_383_908, "the codec shards of the pinned table are the measured source bytes")
         XCTAssertEqual(codecShards, src["codec"]?.int64Value)
         XCTAssertEqual(ModelFootprints.recommendation(variant: "happy-new-year", ramBytes: 96 << 30), .bits(8))
-        XCTAssertEqual(ModelFootprints.recommendation(variant: "happy-new-year", ramBytes: 24 << 30), .bits(8), "10.92 + 8 fits 24 GB")
-        XCTAssertEqual(ModelFootprints.recommendation(variant: "happy-new-year", ramBytes: 16 << 30), .doesNotFit(peakGB: 10.89), "not even 6 bits leaves 8 GB free on 16 GB")
+        XCTAssertEqual(ModelFootprints.recommendation(variant: "happy-new-year", ramBytes: 24 << 30), .bits(8), "13.68 + 8 fits 24 GB (P7c: the codec is loaded fp32, 0.6.0 measured 10.92 with a bf16 codec)")
+        XCTAssertEqual(ModelFootprints.recommendation(variant: "happy-new-year", ramBytes: 16 << 30), .doesNotFit(peakGB: 13.86), "not even 6 bits leaves 8 GB free on 16 GB")
     }
 
     // MARK: Request mapping
@@ -211,9 +212,18 @@ final class HeartMuLaTests: XCTestCase {
         XCTAssertEqual(s.componentIDs, ["heartmula-3b-happy-new-year", "heartmula-codec"])
         XCTAssertEqual(s.weights(models: models, variant: "happy-new-year"),
                        ["converted": models.appendingPathComponent("heartmula/lm-8bit").path, "shared": models.appendingPathComponent("heartmula/codec").path])
-        // the engine pairs only equal bits: an LM at 6 beside a codec at 8 is not usable
+        // P7c: the codec is not tied to an LM precision (0.6.0 paired equal bits only): an LM at 6 beside the same codec is usable too
         try Self.fakeHeart(models, part: "lm", bits: 6)
-        XCTAssertEqual(InstalledModels.scan(models: models).usableBits(variant: "happy-new-year"), [8])
+        XCTAssertEqual(InstalledModels.scan(models: models).usableBits(variant: "happy-new-year"), [8, 6])
+        // a codec of the 0.6.0 format (stamped with an LM's bits) is refused by the engine, so it is not an install: it is converted again
+        let old = try Support.tempDir("qmc-heart-oldcodec")
+        try Self.fakeHeart(old, part: "lm", bits: 8)
+        try Self.fakeHeart(old, part: "codec", bits: 8)
+        let dir = ModelLayout.sharedDir(old, bits: 8, family: .heartmula).appendingPathComponent(ModelLayout.manifestName)
+        var mf = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: dir)) as? [String: Any])
+        mf["bits"] = 8
+        try JSONSerialization.data(withJSONObject: mf).write(to: dir)
+        XCTAssertTrue(InstalledModels.scan(models: old).usableBits(variant: "happy-new-year").isEmpty)
     }
 
     func testInstallPlanListsOnlyTheFilesTheEngineReads() throws {
@@ -235,10 +245,11 @@ final class HeartMuLaTests: XCTestCase {
         let lmOnly = inst.plan(variant: "happy-new-year", bits: 8)
         XCTAssertEqual(lmOnly.repos.map(\.id), ["T/mula", "T/gen"])
         XCTAssertEqual(lmOnly.convertedBytes, f.ditBytes)
-        // the codec exists but only for 8 bits: a 6-bit install needs the codec source again (the engine's equal-bits rule)
+        // P7c: the one codec serves the 6-bit LM as well: a 6-bit install needs the song model and the tokenizer, not the codec again
         let six = inst.plan(variant: "happy-new-year", bits: 6)
-        XCTAssertTrue(six.needShared)
-        XCTAssertEqual(six.repos.map(\.id), ["T/mula", "T/gen", "T/codec"])
+        XCTAssertFalse(six.needShared)
+        XCTAssertEqual(six.repos.map(\.id), ["T/mula", "T/gen"])
+        XCTAssertEqual(six.convertedBytes, try XCTUnwrap(ModelFootprints.footprint(variant: "happy-new-year", bits: 6)).ditBytes)
         try Self.fakeHeart(models, part: "lm", bits: 8)
         XCTAssertTrue(inst.plan(variant: "happy-new-year", bits: 8).repos.isEmpty)
     }
@@ -291,8 +302,8 @@ final class HeartMuLaTests: XCTestCase {
                       "the local source is untouched")
     }
 
-    /// The finding: the engine pairs lm and codec only at equal `bits`, so the other precision converts the codec again.
-    func testInstallingTheOtherPrecisionConvertsTheCodecAgainAndDropsTheUnusableLM() async throws {
+    /// P7c: the codec is one part shared by every LM precision (the engine no longer pairs equal `bits`): the other precision converts only the LM.
+    func testInstallingTheOtherPrecisionConvertsOnlyTheLM() async throws {
         let root = try Support.tempDir("qmc-heart-other")
         let models = root.appendingPathComponent("models")
         let cache = try localCache(root)
@@ -300,15 +311,15 @@ final class HeartMuLaTests: XCTestCase {
         let inst = installer(models: models, converter: fake, local: cache)
         try await inst.install(variant: "happy-new-year", bits: 8) { _ in }
         try await inst.install(variant: "happy-new-year", bits: 6) { _ in }
-        XCTAssertEqual(fake.commands.map(\.part), ["codec", "lm", "codec", "lm"])
-        XCTAssertEqual(fake.commands.map(\.bits), [8, 8, 6, 6])
+        XCTAssertEqual(fake.commands.map(\.part), ["codec", "lm", "lm"], "the codec is converted once")
+        XCTAssertEqual(fake.commands.map(\.bits), [8, 8, 6])
         let s = InstalledModels.scan(models: models)
-        XCTAssertEqual(s.usableBits(variant: "happy-new-year"), [6])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.ditDir(models, variant: "happy-new-year", bits: 8).path),
-                       "an 8-bit LM beside a 6-bit codec would never run")
+        XCTAssertEqual(s.usableBits(variant: "happy-new-year"), [8, 6], "both LM directories, one codec")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ModelLayout.ditDir(models, variant: "happy-new-year", bits: 8).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ModelLayout.sharedDir(models, bits: 6, family: .heartmula).path))
         // an install that is already complete does nothing
         try await inst.install(variant: "happy-new-year", bits: 6) { _ in }
-        XCTAssertEqual(fake.commands.count, 4)
+        XCTAssertEqual(fake.commands.count, 3)
     }
 
     func testCodecIsRemovedOnlyWhenNoLMRemains() throws {

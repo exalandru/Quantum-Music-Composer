@@ -156,8 +156,9 @@ public enum HeartConverter {
             let partDir = r.part == .all ? partial.appendingPathComponent(part.rawValue) : partial
             try fm.createDirectory(at: partDir, withIntermediateDirectories: true)
             var manifest = QMCModelManifest(
-                family: "heartmula", variant: nil, part: part.rawValue, bits: r.bits, group: Lin.quantGroupSize, sourceRevision: revisions,
-                files: [], tensors: [], createdBy: "qmc-engine convert")
+                family: "heartmula", variant: nil, part: part.rawValue, bits: part == .codec && !r.rules.quantizeEstimator ? 0 : r.bits,
+                group: Lin.quantGroupSize, estimatorDType: part == .codec ? (r.rules.estimatorBF16 ? "bf16" : "fp32") : nil,
+                sourceRevision: revisions, files: [], tensors: [], createdBy: "qmc-engine convert")
             for a in aux + extra { try Data(contentsOf: a.resolvingSymlinksInPath()).write(to: partDir.appendingPathComponent(a.lastPathComponent)) }
             var pending: [String: MLXArray] = [:]
             var pendingBytes = 0, shardIndex = 0

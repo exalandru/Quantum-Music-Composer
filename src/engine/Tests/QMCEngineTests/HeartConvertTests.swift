@@ -73,7 +73,9 @@ final class HeartConvertTests: XCTestCase {
             // codec
             man = try QMCModelManifest.read(from: codec)
             XCTAssertEqual([man.family, man.part], ["heartmula", "codec"])
-            XCTAssertEqual(man.bits, bits)
+            // the codec is not tied to an LM precision: unquantized (bits 0), and it records the dtype it is stored in
+            XCTAssertEqual(man.bits, 0, "the codec manifest must not carry the LM's \(bits) bits")
+            XCTAssertEqual(man.estimatorDType, "fp32")
             disk = try onDisk(codec, man)
             names = Set(man.tensors.map(\.name))
             by = Dictionary(uniqueKeysWithValues: man.tensors.map { ($0.name, $0) })

@@ -90,7 +90,7 @@ final class FakeConverter: ModelConverter, @unchecked Sendable {
         let out = URL(fileURLWithPath: cmd.out)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         try? Data(count: 64).write(to: out.appendingPathComponent("w.safetensors"))
-        var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(cmd.family), "part": cmd.part, "bits": cmd.bits,
+        var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(cmd.family), "part": cmd.part, "bits": cmd.family == .heartmula && cmd.part == "codec" ? 0 : cmd.bits,  // P7c: the engine stamps the codec bits 0
                                 "files": [["name": "w.safetensors", "bytes": 64]]]
         if cmd.part == "dit", cmd.family == .acestep { m["variant"] = cmd.variant }
         try? JSONSerialization.data(withJSONObject: m).write(to: out.appendingPathComponent(ModelLayout.manifestName))

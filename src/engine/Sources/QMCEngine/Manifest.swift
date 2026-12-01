@@ -171,6 +171,9 @@ public struct QMCModelManifest: Codable, Equatable {
     public var part: String
     public var bits: Int
     public var group: Int
+    /// heartmula `codec` only: the dtype the flow estimator's unquantized weights are stored in (`fp32` | `bf16`). The loader takes the
+    /// codec's weight dtype from here, never from an LM's `bits`. Absent in every other manifest.
+    public var estimatorDType: String?
     /// Source repository name -> revision (snapshot commit) the weights were converted from.
     public var sourceRevision: [String: String]
     public var files: [FileEntry]

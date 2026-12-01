@@ -35,7 +35,7 @@ enum UISupport {
             : ModelLayout.ditDir(models, variant: variant ?? (family == .heartmula ? "happy-new-year" : "turbo"), bits: bits)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data(count: bytes).write(to: dir.appendingPathComponent("weights.safetensors"))
-        var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(family), "part": part, "bits": bits, "group": 64,
+        var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(family), "part": part, "bits": family == .heartmula && part == "codec" ? 0 : bits, "group": 64,
                                 "files": [["name": "weights.safetensors", "bytes": bytes]]]
         if let variant, family == .acestep { m["variant"] = variant }
         try JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))

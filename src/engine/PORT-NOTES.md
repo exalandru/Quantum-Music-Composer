@@ -443,3 +443,16 @@ The 8-bit LM ended the 120 s request at 70.9 s by itself; the 6-bit one ran to t
 
 ## Not done
 Reference-audio (MuQ) conditioning, 3B-RL (dropped by plan D9), the codec encoder, an SQ-Codec time-chunked decode (memory), `MLX_ENABLE_TF32` on NAX GPUs (unverifiable here), a seed-compatible RNG with torch (impossible: different streams).
+
+## P7c: the codec is loaded at the dtype it is stored in, and is shared by every LM precision
+Two defects of P7a/P7b, confirmed by reading and by measurement. (1) `HeartWeightLayout.converted` set `codecWeightDType: mc.bits > 0 ? .bfloat16 : .float32` with `mc.bits` = the LM precision the converter had stamped on the codec, while the
+converter stores the codec fp32: every converted codec (the product path, `HeartServeTests`, the footprints JSON, the P7b e2e takes) ran with its estimator weights rounded to bf16, contrary to "the codec stays fp32" above. The P7a parity
+tests did not see it: `HeartCodecParityTests` loads the raw snapshot and `testConvertedCodecEqualsRawCodec` passes `.float32` explicitly. Measured through the product path with the old rule (mutation, below): latents 3.8e-3 / 4.0e-3 relL2
+from the reference (fp32: 1.2e-6 / 1.3e-6), 3,203 grid flips (fp32: <= 1), full decode 5.0e-2 (fp32: 6.8e-4). The LM parity is unaffected (the LM is bf16 by design). (2) The codec was tied to an LM precision (equal-bits check, stamped bits), so one
+codec could not serve the 8- and the 6-bit LM.
+Fix: the codec manifest carries `bits: 0` + `estimatorDType`; the layout takes the dtype from it; the equality check is gone; an old codec manifest is refused (PROTOCOL.md change 11). Witnesses: `testConvertedCodecIsLoadedAtItsStoredFP32AndDecodesLikeTheRawSnapshot`
+(layout dtype, loaded estimator / condition weights are float32, latents <= 2e-5 and <= 2 flips against the raw-snapshot goldens, for the codec next to an 8- and a 6-bit LM) and `testOneCodecPairsWithEveryLMAndAnOldCodecManifestIsRefused`.
+The mutation `codecWeightDType: ml.bits > 0 ? .bfloat16 : codecDType` fails the first (numbers above); the literal old rule `mc.bits > 0 ? ...` is inert now, since the manifest stamps 0.
+Footprints re-measured with the fixed loader (`tools/bench/footprints.sh --family heartmula`; old = 0.6.0 numbers with the bf16-loaded codec, in brackets): the codec is the same 6.29 GB on disk, but resident as fp32 its stage peaks at
+13.83 / 13.84 GB at 30 s and 13.68 / 13.86 GB at 120 s (8 / 6 bit) [10.77 / 10.92 and 10.92 / 10.89]; 30 s resident together (8 bit) 18.77 GB [15.64]; 30 s wall 15.7 s / 16.6 s [18.0 / 17.1]; convert and disk sizes unchanged.
+The app's install sheet / recommendation use the new peaks (a 24 GB Mac still gets 8 bit: 13.68 + 8 headroom; 16 GB does not fit). The PORT-NOTES P7a footprint table above is the 0.6.0 measurement and is superseded by these numbers.

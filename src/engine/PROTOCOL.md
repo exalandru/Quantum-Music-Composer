@@ -122,8 +122,7 @@ dit_cfg, lm_top_k, output_format `wav24`), mapping its stdout (`[AR] Frame i/n`,
 9. P6a: family `stableaudio3` (Medium): `ready.families` gains it; `generate` fields as in the table above (duration 1–380, `params.steps` only, 44.1 kHz output, bpm/key folded into the prompt); `convert` with `weights.snapshot`; `loading`/`loaded`/`convert_progress` `component` gained `decoder`. No event or field was removed or renamed. The app's `EngineEventParser` already accepts every event used (`loading`, `loaded`, `stage`, `progress`, `take`, `done`, `error`, `cancelled`); `convert_progress` / `converted` are still ignored there.
 10. P7a: family `heartmula` (HeartMuLa 3B happy-new-year + HeartCodec-oss-20260123). Additions only; nothing was removed or renamed.
     - `ready.families` gains `heartmula`. `error` `invalid` "family heartmula is not built yet" is gone (`minimax3`, `yue2` still answer it).
-    - `generate`, `family: "heartmula"`. `weights`, converted (product): `{"converted": <lm dir>, "shared": <codec dir>}` (`convert --family heartmula`; family, part and
-      bits are checked, `bits` of both directories must be equal; the lm directory also carries `config.json`, `tokenizer.json`, `gen_config.json`); raw (parity tests):
+    - `generate`, `family: "heartmula"`. `weights`, converted (product): `{"converted": <lm dir>, "shared": <codec dir>}` (`convert --family heartmula`; family and part are checked (see item 11: the codec is not tied to the LM's `bits`); the lm directory also carries `config.json`, `tokenizer.json`, `gen_config.json`); raw (parity tests):
       `{"mula": <HeartMuLa-oss-3B-happy-new-year snapshot>, "codec": <HeartCodec-oss-20260123 snapshot>, "gen": <HeartMuLaGen snapshot>}`.
       `prompt` = the **tags** (≤ 1000 chars; comma- or newline-separated, normalised as QMC 0.3 `normalize_tags`: stripped, empty entries dropped; at least one tag, else `invalid`).
       `lyrics` (≤ 4096): sung text with section markers. `instrumental: true`, or empty / blank lyrics, sends QMC 0.3's `[Intro]\n\n[Interlude]\n\n[Interlude]\n\n[Outro]` as the lyrics
@@ -146,3 +145,8 @@ dit_cfg, lm_top_k, output_format `wav24`), mapping its stdout (`[AR] Frame i/n`,
     - Residency: one family at a time. Per take the LM loads, generates and is **released**, then the codec loads, decodes and is released (`.sequential`); nothing of the family stays
       resident between takes or requests except the tokenizer (`unload` drops it; measured against keeping both, PORT-NOTES "P7a"). Another family's request, `convert` and `unload` release it.
     - The app's `EngineEventParser` (read, not changed) takes `stage` / `component` as free strings and needs no change to parse these events; how the app's progress view labels the new stage names `generate` / `decode` is the app step's.
+11. P7c: the heartmula codec manifest. Changed (the only manifest change; nothing shipped with the old one): `qmc-model.json` of the `codec` part has `bits: 0` (it is unquantized) and a new
+    optional field `estimatorDType` (`"fp32"` default, `"bf16"` only if the converter's `estimatorBF16` rule was set), the dtype its unquantized weights are stored in. The engine loads the codec at that
+    dtype and never derives it from the LM's `bits`; the former rule "`bits` of lm and codec must be equal" is gone, so one codec directory pairs with an LM of any precision (`weights.shared`).
+    A codec manifest without `estimatorDType` or with `bits` > 0 (the 0.6.0 format, stamped with the LM's bits) is refused with `error` `weights` "... converted by an older version ... reinstall HeartMuLa".
+    `convert --part codec` ignores `bits` for the manifest (it still must be 8, 6 or 4 to be a valid request). No other family's manifest has `estimatorDType`.

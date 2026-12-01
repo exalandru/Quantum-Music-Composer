@@ -315,17 +315,9 @@ public final class ModelInstaller: @unchecked Sendable {
                 case .done: throw InstallError.convertFailed("unexpected answer")
                 }
                 let ok = part == sharedPart
-                    ? ConvertedManifest.read(dir: out, part: part, variant: nil, bits: bits, family: family) != nil
+                    ? ConvertedManifest.read(dir: out, part: part, variant: nil, bits: ModelLayout.manifestBits(family, bits: bits), family: family) != nil
                     : ConvertedManifest.read(dir: out, part: part, variant: family == .acestep ? variant : nil, bits: bits, family: family) != nil
                 if !ok { throw InstallError.convertFailed("\(out.lastPathComponent) has no valid qmc-model.json") }
-            }
-
-            // HeartMuLa: the engine pairs an LM and a codec only at equal `bits`, and there is one codec directory, so an LM of
-            // another precision no longer has a codec (it would never run): it goes with the old codec.
-            if family == .heartmula && plan.needShared {
-                for b in InstalledModels.bitsOptions where b != bits {
-                    try? fm.removeItem(at: ModelLayout.ditDir(config.models, variant: variant, bits: b))
-                }
             }
 
             // The converted directories are in place: delete the originals this installation downloaded (symlinks into the

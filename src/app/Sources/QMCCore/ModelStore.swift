@@ -25,9 +25,8 @@ public enum ModelLayout {
     public static func familyDir(_ models: URL, _ family: Family = .acestep) -> URL {
         models.appendingPathComponent(family.rawValue, isDirectory: true)
     }
-    /// HeartMuLa's codec is ONE directory (`heartmula/codec`, kept at full precision): the same path whatever `bits` says. The engine
-    /// refuses a pair whose manifests carry different `bits`, so the directory serves only the precision it was converted for
-    /// (`ConvertedManifest.read(…, bits:)` decides which).
+    /// HeartMuLa's codec is ONE directory (`heartmula/codec`, kept at full precision): the same path whatever `bits` says, shared by the LM
+    /// of every precision. Its manifest records `bits: 0` (it is not quantized; see `manifestBits`), so it is not tied to an LM precision.
     public static func sharedDir(_ models: URL, bits: Int, family: Family = .acestep) -> URL {
         familyDir(models, family).appendingPathComponent(family == .heartmula ? "codec" : "shared-\(bits)bit", isDirectory: true)
     }
@@ -35,6 +34,8 @@ public enum ModelLayout {
         let f = family(ofVariant: variant)
         return familyDir(models, f).appendingPathComponent(f == .heartmula ? "lm-\(bits)bit" : "\(variant)-\(bits)bit", isDirectory: true)
     }
+    /// The `bits` a shared directory's manifest carries: the precision it was converted at, except HeartMuLa's codec (0.6.1+: unquantized, 0).
+    public static func manifestBits(_ family: Family, bits: Int) -> Int { family == .heartmula ? 0 : bits }
     /// The `family` field of the manifest the engine's `convert` writes.
     public static func manifestFamily(_ family: Family) -> String { family.rawValue }
     /// The `part` of the manifest (and of the `convert` command) for the shared and the model directory of a family.
@@ -76,7 +77,8 @@ public struct InstalledModels: Equatable, Sendable {
     /// Precisions with a valid converted ACE-Step shared directory (Stable Audio 3: `sharedSA3`).
     public var shared: Set<Int> = []
     public var sharedSA3: Set<Int> = []
-    /// The one precision HeartMuLa's codec directory was converted for (empty when it is missing or damaged).
+    /// HeartMuLa's codec serves every LM precision: all of `bitsOptions` when its directory is valid, empty when it is missing, damaged
+    /// or of the 0.6.0 format (stamped with an LM's bits, which the engine refuses).
     public var sharedHeart: Set<Int> = []
     /// variant -> precisions with a valid converted DiT directory.
     public var dits: [String: Set<Int>] = [:]
@@ -106,7 +108,7 @@ public struct InstalledModels: Equatable, Sendable {
                 r.sharedSA3.insert(b); r.sharedSA3Bytes[b] = m.totalBytes
             }
             if let m = ConvertedManifest.read(dir: ModelLayout.sharedDir(models, bits: b, family: .heartmula), part: "codec", variant: nil,
-                                              bits: b, family: .heartmula) {
+                                              bits: ModelLayout.manifestBits(.heartmula, bits: b), family: .heartmula) {
                 r.sharedHeart.insert(b); r.sharedHeartBytes[b] = m.totalBytes
             }
             for f in ModelLayout.convertedFamilies {

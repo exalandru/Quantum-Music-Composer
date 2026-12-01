@@ -27,7 +27,7 @@ func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int, fam
     let dir = part == "shared" ? ModelLayout.sharedDir(models, bits: bits, family: family) : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try? Data(count: 16).write(to: dir.appendingPathComponent("weights.safetensors"))
-    var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(family), "part": part, "bits": bits, "group": 64,
+    var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(family), "part": part, "bits": family == .heartmula && part == "codec" ? 0 : bits, "group": 64,
                             "files": [["name": "weights.safetensors", "bytes": 16]]]
     if let variant, family == .acestep { m["variant"] = variant }
     try? JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
@@ -290,7 +290,9 @@ enum VerifyMain {
         let host = EngineHost(config: .init(executable: engine, environment: ["QMC_MLX_METALLIB": engine.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path],
                                             logURL: paths.engineLogURL))
         let inst = ModelInstaller(config: .init(models: models, localHFCache: URL(fileURLWithPath: hf, isDirectory: true)), converter: host)
-        let plan = inst.plan(variant: "happy-new-year", bits: 8)
+        let precisions = (env["QMC_P7B_BITS"] ?? "8").split(separator: ",").compactMap { Int($0) }  // P7c: "8,6" installs both LMs, one codec
+        for bits in precisions {
+        let plan = inst.plan(variant: "happy-new-year", bits: bits)
         print("plan: repos=\(plan.repos.map(\.id)) fetch=\(plan.fetchBytes) B, local files=\(plan.localFiles) (\(plan.localBytes) B), converted~\(plan.convertedBytes) B, codec=\(plan.needShared) lm=\(plan.needDit)")
         let sem = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var failure: Error?
@@ -298,7 +300,7 @@ enum VerifyMain {
         Task.detached {
             let lastPrint = LockedBox(Date.distantPast)
             do {
-                try await inst.install(variant: "happy-new-year", bits: 8) { p in
+                try await inst.install(variant: "happy-new-year", bits: bits) { p in
                     if Date().timeIntervalSince(lastPrint.get) > 3 || p.phase == .done {
                         lastPrint.set(Date())
                         print("  [\(Int(Date().timeIntervalSince(started))) s] \(p.phase.rawValue) download \(p.downloadedBytes)/\(p.downloadTotal) convert \(p.component) \(p.tensor)/\(p.tensors) freed \(p.freedBytes)")
@@ -313,10 +315,11 @@ enum VerifyMain {
         print("install: bytesDownloaded=\(inst.bytesDownloaded) bytesFromLocal=\(inst.bytesFromLocal)")
         precondition(inst.bytesDownloaded == 0, "nothing may be downloaded from a local source")
         let state = InstalledModels.scan(models: models)
-        print("install: usable bits = \(state.usableBits(variant: "happy-new-year")), components = \(state.componentIDs.sorted()), kept \(state.keptBytes(variant: "happy-new-year", bits: 8)) B")
-        for sub in ["heartmula/codec", "heartmula/lm-8bit"] {
+        print("install: usable bits = \(state.usableBits(variant: "happy-new-year")), components = \(state.componentIDs.sorted()), kept \(state.keptBytes(variant: "happy-new-year", bits: bits)) B")
+        for sub in ["heartmula/codec", "heartmula/lm-\(bits)bit"] {
             let mf = (try? Data(contentsOf: models.appendingPathComponent(sub + "/qmc-model.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
             print("manifest \(sub): family=\(mf["family"] ?? "-") part=\(mf["part"] ?? "-") bits=\(mf["bits"] ?? "-") sourceRevision=\(mf["sourceRevision"] ?? "-")")
+        }
         }
         exit(0)
     }
@@ -338,8 +341,8 @@ enum VerifyMain {
         let typed = ProcessInfo.processInfo.environment["QMC_P5_LYRICS"] ?? ""
         if ProcessInfo.processInfo.environment["QMC_P7B_HEART"] == "1" {
             let hp = try! store.projectSummaries().first { $0.project.title == "HeartMuLa real" }?.project ?? store.createProject(title: "HeartMuLa real")
-            let hd = DraftRequest(family: .heartmula, variant: "happy-new-year", prompt: heartTags, lyrics: heartLyrics, duration: 30, takes: 2)
-            let hr = try! q.enqueue(projectID: hp.id, draft: hd, seeds: [7101, 7102])
+            let hd = DraftRequest(family: .heartmula, variant: "happy-new-year", prompt: heartTags, lyrics: heartLyrics, duration: 30, takes: Int(ProcessInfo.processInfo.environment["QMC_P7C_TAKES"] ?? "") ?? 2)
+            let hr = try! q.enqueue(projectID: hp.id, draft: hd, seeds: Array([7101, 7102].prefix(hd.takes)))
             try! store.setMeta(Queue.pausedKey, nil)
             print("queued request \(hr.id) (HeartMuLa 3B, 2 takes, 30 s, typed lyrics) in project \(hp.id)")
             exit(0)

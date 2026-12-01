@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG="$ROOT/src/app"
 APP="$ROOT/dist/native/Quantum Music Composer.app"
-VERSION="${QMC_NATIVE_VERSION:-0.6.0}"
+VERSION="${QMC_NATIVE_VERSION:-0.6.1}"
 ENGINE_PKG="$ROOT/src/engine"
 
 echo "==> building QMC (release)"
