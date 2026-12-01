@@ -16,7 +16,12 @@ public enum InstallError: Error, LocalizedError, Equatable {
         case .notEnoughDisk(let needed, let free, let volume):
             func gb(_ n: Int64) -> String { String(format: "%.1f GB", Double(n) / 1e9) }
             return "Not enough space on \(volume): \(gb(needed)) needed, \(gb(free)) free."
-        case .http(let status, let file): return "Hugging Face answered \(status) for \(file)."
+        case .http(let status, let file):
+            switch status {
+            case 401: return "Hugging Face did not accept the access token (401) for \(file). Check it in Settings, under Hugging Face."
+            case 403: return "Hugging Face refused access to \(file) (403). Accept the licence on the model page with your account, then try again."
+            default: return "Hugging Face answered \(status) for \(file)."
+            }
         case .network(let m): return "The download failed: \(m)"
         case .sizeMismatch(let file, let e, let g): return "\(file) has \(g) bytes, \(e) expected. It was discarded."
         case .checksumMismatch(let file): return "\(file) does not match its published checksum. It was discarded."
@@ -66,6 +71,9 @@ public struct InstallPlan: Equatable, Sendable {
     public var localBytes: Int64
     public var fetchBytes: Int64
     public var convertedBytes: Int64
+    /// Files of `repo` this installation uses: Stable Audio 3's DiT part reads only the top-level files, its shared part also the
+    /// T5Gemma folder; every other repository is used whole.
+    public func files(of repo: SourceRepo) -> [SourceFile] { repo.role == "snapshot" && !needShared ? repo.topLevelFiles : repo.files }
     public var neededBytes: Int64 { fetchBytes + convertedBytes }
 
     public static func == (a: InstallPlan, b: InstallPlan) -> Bool {
@@ -86,6 +94,9 @@ public final class ModelInstaller: @unchecked Sendable {
         public var localHFCache: URL?
         public var sources: ModelSourceSet
         public var sessionConfiguration: @Sendable () -> URLSessionConfiguration
+        /// The Hugging Face token, read at every request (never stored by the installer, never logged). Sent only to
+        /// `huggingface.co` hosts and dropped on a redirect to any other host.
+        public var token: @Sendable () -> String? = { nil }
         public var freeBytes: @Sendable (URL) -> Int64
         public var volumeName: @Sendable (URL) -> String
         public init(models: URL, baseURL: URL = URL(string: "https://huggingface.co")!, localHFCache: URL? = nil,
@@ -118,8 +129,14 @@ public final class ModelInstaller: @unchecked Sendable {
     // MARK: Plan
 
     private var staging: URL { ModelLayout.stagingDir(config.models) }
+    /// `<staging>/<hub dir>` for the ACE-Step repositories; `<staging>/<hub dir>/snapshots/<revision>` for Stable Audio 3, so the
+    /// engine's `convert` (which reads the commit from the snapshot folder name) records the real revision.
+    private func stageRoot(_ repo: SourceRepo) -> URL {
+        let base = staging.appendingPathComponent(repo.hubDirectoryName, isDirectory: true)
+        return repo.role == "snapshot" ? base.appendingPathComponent("snapshots/\(repo.revision)", isDirectory: true) : base
+    }
     private func stagePath(_ repo: SourceRepo, _ file: SourceFile) -> URL {
-        staging.appendingPathComponent(repo.hubDirectoryName, isDirectory: true).appendingPathComponent(file.path)
+        stageRoot(repo).appendingPathComponent(file.path)
     }
 
     /// The hub-cache copy of a file, when the local source holds the pinned revision's file at the right size.
@@ -139,17 +156,24 @@ public final class ModelInstaller: @unchecked Sendable {
 
     public func plan(variant: String, bits: Int, models: InstalledModels? = nil) -> InstallPlan {
         let have = models ?? InstalledModels.scan(models: config.models)
-        let needShared = !have.shared.contains(bits)
+        let family = ModelLayout.family(ofVariant: variant)
+        let needShared = !have.shared(family).contains(bits)
         let needDit = !(have.dits[variant]?.contains(bits) ?? false)
         var repos: [SourceRepo] = []
-        if needShared || needDit { repos.append(config.sources.dit(variant)) }
-        if needShared { repos += [config.sources.root, config.sources.planner] }
+        if family == .stableaudio3 {
+            if needShared || needDit { repos.append(config.sources.sa3) }
+        } else {
+            if needShared || needDit { repos.append(config.sources.dit(variant)) }
+            if needShared { repos += [config.sources.root, config.sources.planner] }
+        }
         var fetch: [(repo: SourceRepo, file: SourceFile)] = []
         var local = 0
         var localBytes: Int64 = 0
         var bytes: Int64 = 0
+        var files: [SourceFile] = []
         for r in repos {
-            for f in r.files {
+            files = r.role == "snapshot" && !needShared ? r.topLevelFiles : r.files
+            for f in files {
                 if localCopy(r, f) != nil { local += 1; localBytes += f.bytes; continue }
                 let dest = stagePath(r, f)
                 let have = Self.size(of: dest)
@@ -218,7 +242,7 @@ public final class ModelInstaller: @unchecked Sendable {
             var usedLocal: Int64 = 0
             // Staging layout `<staging>/<repo dir>/<file>`: real files for downloads, symlinks into the local source.
             for r in plan.repos {
-                for f in r.files {
+                for f in plan.files(of: r) {
                     if isCancelled { throw InstallError.cancelled }
                     let dest = stagePath(r, f)
                     if Self.size(of: dest) == f.bytes { continue }
@@ -253,9 +277,10 @@ public final class ModelInstaller: @unchecked Sendable {
             let revision = revisions(variant: variant)
             var converted: Int64 = 0
             var jobs: [(String, URL)] = []
-            if plan.needShared { jobs.append(("shared", ModelLayout.sharedDir(config.models, bits: bits))) }
+            let family = ModelLayout.family(ofVariant: variant)
+            if plan.needShared { jobs.append(("shared", ModelLayout.sharedDir(config.models, bits: bits, family: family))) }
             if plan.needDit { jobs.append(("dit", ModelLayout.ditDir(config.models, variant: variant, bits: bits))) }
-            try fm.createDirectory(at: ModelLayout.familyDir(config.models), withIntermediateDirectories: true)
+            try fm.createDirectory(at: ModelLayout.familyDir(config.models, family), withIntermediateDirectories: true)
             for (part, out) in jobs {
                 if isCancelled { throw InstallError.cancelled }
                 // A leftover without a valid manifest (an interrupted copy) is not an install: the engine refuses to
@@ -264,7 +289,8 @@ public final class ModelInstaller: @unchecked Sendable {
                 let id = "install-\(part)-" + UUID().uuidString.prefix(8)
                 lock.withLock { currentConvertID = id }
                 createdOutputs.append(out)
-                let cmd = ConvertCommand(id: id, variant: variant, weights: weights(variant: variant, part: part), bits: bits, out: out.path, part: part, revision: revision)
+                let cmd = ConvertCommand(id: id, variant: variant, weights: weights(variant: variant, part: part), bits: bits, out: out.path, part: part,
+                                         revision: revision, family: family)
                 let before = converted
                 let outcome = await converter.convert(cmd) { ev in
                     if case .convertProgress(_, let comp, let t, let ts, let written) = ev {
@@ -284,8 +310,8 @@ public final class ModelInstaller: @unchecked Sendable {
                 case .done: throw InstallError.convertFailed("unexpected answer")
                 }
                 let ok = part == "shared"
-                    ? ConvertedManifest.read(dir: out, part: "shared", variant: nil, bits: bits) != nil
-                    : ConvertedManifest.read(dir: out, part: "dit", variant: variant, bits: bits) != nil
+                    ? ConvertedManifest.read(dir: out, part: "shared", variant: nil, bits: bits, family: family) != nil
+                    : ConvertedManifest.read(dir: out, part: "dit", variant: family == .acestep ? variant : nil, bits: bits, family: family) != nil
                 if !ok { throw InstallError.convertFailed("\(out.lastPathComponent) has no valid qmc-model.json") }
             }
 
@@ -309,14 +335,16 @@ public final class ModelInstaller: @unchecked Sendable {
     /// The snapshot directories one `convert` part reads: `dit` needs only the variant's repository; `shared` also needs the
     /// Ace-Step1.5 bundle and the planner.
     func weights(variant: String, part: String) -> [String: String] {
-        func dir(_ r: SourceRepo) -> String { staging.appendingPathComponent(r.hubDirectoryName, isDirectory: true).path }
+        func dir(_ r: SourceRepo) -> String { stageRoot(r).path }
+        if ModelLayout.family(ofVariant: variant) == .stableaudio3 { return ["snapshot": dir(config.sources.sa3)] }
         var w = ["dit": dir(config.sources.dit(variant))]
         if part == "shared" { w["root"] = dir(config.sources.root); w["planner"] = dir(config.sources.planner) }
         return w
     }
 
     func revisions(variant: String) -> [String: String] {
-        ["root": config.sources.root.revision, "planner": config.sources.planner.revision, "dit": config.sources.dit(variant).revision]
+        if ModelLayout.family(ofVariant: variant) == .stableaudio3 { return [config.sources.sa3.id: config.sources.sa3.revision] }
+        return ["root": config.sources.root.revision, "planner": config.sources.planner.revision, "dit": config.sources.dit(variant).revision]
     }
 
     /// Bytes of real (non-symlink) files under `dir`.
@@ -383,6 +411,8 @@ public final class ModelInstaller: @unchecked Sendable {
         if !fm.fileExists(atPath: part.path) { fm.createFile(atPath: part.path, contents: nil) }
         var req = URLRequest(url: url)
         req.timeoutInterval = 60
+        // The token goes to Hugging Face's own hosts only; a redirect to another host (the CDN) drops it (`TransferJob`).
+        if let auth = HFHosts.authorization(token: config.token(), for: url) { req.setValue(auth, forHTTPHeaderField: "Authorization") }
         if have > 0 { req.setValue("bytes=\(have)-", forHTTPHeaderField: "Range") }
         let job = TransferJob(part: part, resumeAt: have, name: name, onNetworkBytes: { [weak self] n in
             self?.lock.withLock { self?._bytesDownloaded += n }
@@ -438,6 +468,12 @@ private final class TransferJob: NSObject, URLSessionDataDelegate, @unchecked Se
         lock.lock(); let c = cont; cont = nil; lock.unlock()
         try? handle?.close(); handle = nil
         if let c { if let error { c.resume(throwing: error) } else { c.resume() } }
+    }
+
+    /// A redirect to a host that may not get the token continues without the `Authorization` header (the signed CDN URL is fetched bare).
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(HFHosts.redirected(request))
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,

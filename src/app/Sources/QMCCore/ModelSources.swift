@@ -17,7 +17,7 @@ public struct SourceFile: Equatable, Sendable {
 /// One Hugging Face repository at one pinned revision (a 40-character commit SHA, never `main`).
 public struct SourceRepo: Equatable, Sendable, Identifiable {
     public var id: String
-    /// What the converter calls it: `root` (Ace-Step1.5 bundle), `planner`, `dit` (the variant snapshot).
+    /// What the converter calls it: `root` (Ace-Step1.5 bundle), `planner`, `dit` (the variant snapshot), `snapshot` (SA3).
     public var role: String
     public var revision: String
     public var files: [SourceFile]
@@ -27,6 +27,8 @@ public struct SourceRepo: Equatable, Sendable, Identifiable {
     public var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
     /// `models--ACE-Step--acestep-v15-xl-turbo`, the hub cache directory name.
     public var hubDirectoryName: String { "models--" + id.replacingOccurrences(of: "/", with: "--") }
+    /// The files of the repository's top level (no subfolder): what the SA3 DiT part reads.
+    public var topLevelFiles: [SourceFile] { files.filter { !$0.path.contains("/") } }
 }
 
 public enum ModelSources {
@@ -82,6 +84,21 @@ public enum ModelSources {
             SourceFile("silence_latent.pt", 3841215, sha256: "a778e9dd942f5e8b2c09c55370782d318834432b03dabbcdf70e6ed49ad6358b"),
         ])
 
+    /// Stable Audio 3 Medium: ONE repository holds everything `qmc-engine convert --family stableaudio3` reads (the DiT and the SAME
+    /// decoder both live in `model.safetensors`; the T5Gemma encoder is the `t5gemma-b-b-ul2/` subfolder). The repository is gated:
+    /// downloads need the licence accepted and a Hugging Face token. Sizes are the files of the pinned revision; `sha256` is the LFS
+    /// oid (the hub-cache blob name), small git files have only a size.
+    public static let stableAudio3Medium = SourceRepo(
+        id: "stabilityai/stable-audio-3-medium", role: "snapshot", revision: "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81", files: [
+            SourceFile("model.safetensors", 9222116660, sha256: "48d9c65e290e7bcd5194e0633bfc2424a59ee9683f5c2d58762d997b7d8ce0b5"),
+            SourceFile("model_config.json", 10360, sha256: nil),
+            SourceFile("t5gemma-b-b-ul2/config.json", 2540, sha256: nil),
+            SourceFile("t5gemma-b-b-ul2/model.safetensors", 1183022944, sha256: "9b05ea5a4f211d023832f706fb2c0e83e4fc721b6da35ab69ceb0b55eb7800d3"),
+            SourceFile("t5gemma-b-b-ul2/special_tokens_map.json", 636, sha256: nil),
+            SourceFile("t5gemma-b-b-ul2/tokenizer.json", 34362429, sha256: "7794135caa3ea73918949c902a781cc61dab674a4b59c17d85931c77c1114cbd"),
+            SourceFile("t5gemma-b-b-ul2/tokenizer_config.json", 46437, sha256: nil),
+        ])
+
     /// The repositories one ACE-Step variant needs for a full install: `shared` = root + planner (+ the variant's own repo,
     /// whose condition side the shared part is converted from); the DiT alone needs only its own repo.
     public static func aceStepDiT(_ variant: String) -> SourceRepo { variant == "turbo" ? aceStepTurbo : aceStepSFT }
@@ -93,8 +110,11 @@ public struct ModelSourceSet: Equatable, Sendable {
     public var planner: SourceRepo
     public var turbo: SourceRepo
     public var sft: SourceRepo
-    public init(root: SourceRepo, planner: SourceRepo, turbo: SourceRepo, sft: SourceRepo) {
-        self.root = root; self.planner = planner; self.turbo = turbo; self.sft = sft
+    /// The one Stable Audio 3 Medium repository.
+    public var sa3: SourceRepo
+    public init(root: SourceRepo, planner: SourceRepo, turbo: SourceRepo, sft: SourceRepo,
+                sa3: SourceRepo = ModelSources.stableAudio3Medium) {
+        self.root = root; self.planner = planner; self.turbo = turbo; self.sft = sft; self.sa3 = sa3
     }
     public static let pinned = ModelSourceSet(root: ModelSources.aceStepRoot, planner: ModelSources.aceStepPlanner,
                                               turbo: ModelSources.aceStepTurbo, sft: ModelSources.aceStepSFT)

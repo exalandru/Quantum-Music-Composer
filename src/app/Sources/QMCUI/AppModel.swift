@@ -66,27 +66,41 @@ public struct InstallSheetState {
     /// Set while installing (also when the sheet is closed and the status bar shows it).
     public var progress: InstallProgress?
     public var error: String?
-    /// Supplies the installer's plan for `(models, variant, bits)` — ACE-Step only. `nil` keeps the local computation.
+    /// Supplies the installer's plan for `(models, variant, bits)` — the families the installer converts. `nil` keeps the local computation.
     public var planProvider: ((InstalledModels, String, Int) -> InstallPlan?)?
+    /// Licence-gated family: what "Check access" found out, the token being typed (never persisted by the sheet itself: Check access /
+    /// Install put it into the Keychain), and whether the token field is outlined because Install found it missing.
+    public var accessState: AccessState = .unchecked
+    public var tokenField = ""
+    public var tokenOutlined = false
 
     public init(family: Family, variant: String, freeBytes: Int64, ramBytes: UInt64, installed: Set<String>, models: InstalledModels = InstalledModels()) {
         self.family = family; self.variant = variant; self.freeBytes = freeBytes; self.ramBytes = ramBytes
         self.installed = installed; self.models = models
     }
 
-    /// The installer's plan for the chosen variant and bits (ACE-Step; other families keep the local computation).
-    public var plan: InstallPlan? { isAceStep ? planProvider?(models, variant, bits) : nil }
-    private func plan(bits b: Int) -> InstallPlan? { isAceStep ? planProvider?(models, variant, b) : nil }
+    /// The installer's plan for the chosen variant and bits (ACE-Step and Stable Audio 3; other families keep the local computation).
+    public var plan: InstallPlan? { managed ? planProvider?(models, variant, bits) : nil }
+    private func plan(bits b: Int) -> InstallPlan? { managed ? planProvider?(models, variant, b) : nil }
 
     public var info: FamilyInfo { Catalogue.info(family) }
     public var variantInfo: Variant { Catalogue.variant(family, variant) ?? info.defaultVariant }
     public var isAceStep: Bool { family == .acestep }
+    /// The families whose weights the installer downloads and converts (sizes measured, install state from the manifests).
+    public var managed: Bool { ModelLayout.convertedFamilies.contains(family) }
+    /// The family's licence gate, when the install needs files from the network: files found in the local Hugging Face cache need
+    /// neither the licence nor a token.
+    public var gate: Gate? {
+        guard let g = info.gate else { return nil }
+        if let p = plan { return p.fetchBytes > 0 ? g : nil }
+        return g
+    }
     public var components: [ModelComponent] { variantInfo.components.compactMap(Catalogue.component) }
 
     /// ACE-Step: a part is there when its converted directory at the chosen precision is valid; other families: the folder rule.
     public func have(_ c: ModelComponent) -> Bool {
-        guard isAceStep else { return installed.contains(c.id) }
-        if c.id.hasSuffix("-shared") { return models.shared.contains(bits) }
+        guard managed else { return installed.contains(c.id) }
+        if c.id.hasSuffix("-shared") { return models.shared(family).contains(bits) }
         return models.dits[variant]?.contains(bits) ?? false
     }
     public var missing: [ModelComponent] { components.filter { !have($0) } }
@@ -94,61 +108,62 @@ public struct InstallSheetState {
     /// Bytes to download for one component row: ACE-Step's shared parts are converted from the variant's own repo (its condition
     /// side), so a missing shared part also needs that repo (counted on the variant's row).
     public func downloadBytes(of c: ModelComponent) -> Int64 {
-        guard isAceStep else { return c.downloadBytes }
+        guard managed else { return c.downloadBytes }
+        if family == .stableaudio3 { return have(c) ? 0 : c.downloadBytes }
         let needShared = !(models.shared.contains(bits))
         if c.id.hasSuffix("-shared") { return needShared ? c.downloadBytes : 0 }
         let needDit = !(models.dits[variant]?.contains(bits) ?? false)
         return (needDit || needShared) ? c.downloadBytes : 0
     }
     public var downloadBytes: Int64 {
-        if isAceStep, let p = plan { return p.fetchBytes }
+        if managed, let p = plan { return p.fetchBytes }
         return components.reduce(0) { $0 + downloadBytes(of: $1) }
     }
 
     /// Bytes kept on disk once installed: measured converted sizes for ACE-Step, `bits / 32` of the download otherwise.
     public func keptBytes(of c: ModelComponent, bits b: Int) -> Int64 {
-        guard isAceStep, let f = ModelFootprints.footprint(variant: variant, bits: b) else {
+        guard managed, let f = ModelFootprints.footprint(variant: variant, bits: b) else {
             return Int64(Double(c.downloadBytes) * Double(b) / 32.0)
         }
         return c.id.hasSuffix("-shared") ? f.sharedBytes : f.ditBytes
     }
     public func keptBytes(bits b: Int) -> Int64 {
-        if isAceStep, let p = plan(bits: b) { return p.convertedBytes }
-        guard isAceStep else { return Int64(Double(downloadBytes) * Double(b) / 32.0) }
-        let needShared = !models.shared.contains(b)
+        if managed, let p = plan(bits: b) { return p.convertedBytes }
+        guard managed else { return Int64(Double(downloadBytes) * Double(b) / 32.0) }
+        let needShared = !models.shared(family).contains(b)
         let needDit = !(models.dits[variant]?.contains(b) ?? false)
         guard let f = ModelFootprints.footprint(variant: variant, bits: b) else { return 0 }
         return (needDit ? f.ditBytes : 0) + (needShared ? f.sharedBytes : 0)
     }
     /// Download size at precision `b` (the shared parts may exist at one precision and not at the other).
     public func downloadBytes(bits b: Int) -> Int64 {
-        if isAceStep, let p = plan(bits: b) { return p.fetchBytes }
+        if managed, let p = plan(bits: b) { return p.fetchBytes }
         var c = self; c.bits = b; return c.downloadBytes
     }
     public func neededBytes(bits b: Int) -> Int64 {
-        if isAceStep, let p = plan(bits: b) { return p.neededBytes }
+        if managed, let p = plan(bits: b) { return p.neededBytes }
         return downloadBytes(bits: b) + keptBytes(bits: b)
     }
     /// The header tag: "installing", "nothing to download", or "<X GB> to download" (ACE-Step: from the plan).
     public var headerTagText: String {
         if isInstalling { return "installing" }
-        if isAceStep, let p = plan {
+        if managed, let p = plan {
             return p.fetchBytes == 0 ? "nothing to download" : "\(Fmt.gb(p.fetchBytes)) to download"
         }
         return downloadBytes == 0 ? "installed" : "\(Fmt.gb(downloadBytes)) to download"
     }
     /// The Download disk row: with local files, the local bytes are said out loud.
     public var downloadRowText: String {
-        if isAceStep, let p = plan, p.localBytes > 0 {
+        if managed, let p = plan, p.localBytes > 0 {
             return "\(Fmt.gb(p.fetchBytes)) (\(Fmt.gb(p.localBytes)) found on this Mac, not downloaded)"
         }
         return Fmt.gb(downloadBytes)
     }
     /// The sizes of ACE-Step rows are measured; the "~" stays only on estimates.
-    public var sizesMeasured: Bool { isAceStep }
+    public var sizesMeasured: Bool { managed }
 
     public var recommendation: ModelFootprints.Recommendation? {
-        isAceStep ? ModelFootprints.recommendation(variant: variant, ramBytes: ramBytes) : nil
+        managed ? ModelFootprints.recommendation(variant: variant, ramBytes: ramBytes) : nil
     }
     public var recommendedBits: Int {
         if case .bits(let b)? = recommendation { return b }
@@ -168,7 +183,7 @@ public struct InstallSheetState {
     public func memoryGB(bits b: Int) -> Double? { variantInfo.memoryGB[b] }
     /// "SFT" for the Turbo sheet when the SFT model is complete on disk: who the shared parts were installed with.
     public var sharedInstalledWith: [String] {
-        guard isAceStep else {
+        guard managed else {
             return info.variants.filter { $0.id != variant && $0.components.allSatisfy { installed.contains($0) } }.map(\.label)
         }
         return info.variants.filter { $0.id != variant && (models.dits[$0.id]?.contains(bits) ?? false) }.map(\.label)
@@ -257,6 +272,8 @@ public final class AppModel {
     public var renamingProjectID: String?
     public var tokenDraft: String?
     public private(set) var tokenIsSet = false
+    /// The last access check of this session (Settings says "Set · access ok" after a pass).
+    public private(set) var tokenAccess: AccessState = .unchecked
     public var expandedPrompts: Set<String> = []
     public var expandedLyrics: Set<String> = []
 
@@ -304,7 +321,7 @@ public final class AppModel {
         let box = modelsBox
         queue = try! Queue(store: store, runner: runner, weights: { r in
             let models = box.get
-            if r.family == .acestep, let v = r.variant {
+            if ModelLayout.convertedFamilies.contains(r.family), let v = r.variant {
                 if let w = InstalledModels.scan(models: models).weights(models: models, variant: v) { return w }
                 if !req { return [:] }
                 let missing = Catalogue.missingComponents(family: r.family, variant: r.variant, installed: [])
@@ -387,7 +404,7 @@ public final class AppModel {
         freeBytes = ModelFiles.freeBytes(at: settings.modelsURL(in: paths))
         let models = settings.modelsURL(in: paths)
         installedModels = InstalledModels.scan(models: models)
-        installedComponents = ModelFiles.installed(in: models).filter { !$0.hasPrefix("acestep-") }.union(installedModels.componentIDs)
+        installedComponents = ModelFiles.installed(in: models).filter { !$0.hasPrefix("acestep-") && !$0.hasPrefix("stableaudio3-") }.union(installedModels.componentIDs)
         tokenIsSet = tokens.read() != nil
         if host == nil { engineLine = "No engine" }
         else if host!.isBusy { engineLine = "Engine busy" }
@@ -840,7 +857,7 @@ public final class AppModel {
         s.planProvider = { [weak self] models, v, b in self?.makeInstaller().plan(variant: v, bits: b, models: models) }
         s.changing = changingPrecision
         s.bits = s.recommendedBits
-        if changingPrecision, f == .acestep, let cur = installedModels.bestBits(variant: v) {
+        if changingPrecision, ModelLayout.convertedFamilies.contains(f), let cur = installedModels.bestBits(variant: v) {
             // Offer the other precision first.
             s.bits = cur == s.recommendedBits ? (cur == 8 ? 6 : 8) : s.recommendedBits
         }
@@ -854,6 +871,8 @@ public final class AppModel {
         cfg.sources = installSources
         if let b = installBaseURL { cfg.baseURL = b }
         if let sc = installSession { cfg.sessionConfiguration = sc }
+        let store = tokens
+        cfg.token = { store.read() }
         let conv: ModelConverter = host ?? NoConverter()
         return ModelInstaller(config: cfg, converter: conv)
     }
@@ -867,8 +886,8 @@ public final class AppModel {
 
     public func install() {
         guard var s = installSheet, !s.isInstalling else { return }
-        guard s.family == .acestep else {
-            s.message = "Only the ACE-Step models can be installed in this build."
+        guard s.managed else {
+            s.message = "Only the ACE-Step and Stable Audio 3 models can be installed in this build."
             installSheet = s
             return
         }
@@ -884,6 +903,19 @@ public final class AppModel {
         }
         if installRun != nil { s.message = "Another installation is running."; installSheet = s; return }
         if queue.runningRequestID != nil { s.message = InstallError.engineBusy.localizedDescription; installSheet = s; return }
+        // A licence-gated model: Install stays clickable and says what is missing (the token field is outlined).
+        let gate = s.gate
+        if gate != nil {
+            let typed = s.tokenField.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty { saveToken(typed); s.tokenField = "" }
+            if (tokens.read() ?? "").isEmpty {
+                s.accessState = .noToken
+                s.tokenOutlined = true
+                installSheet = s
+                return
+            }
+        }
+        s.tokenOutlined = false
         s.progress = InstallProgress()
         s.error = nil
         s.message = nil
@@ -892,7 +924,20 @@ public final class AppModel {
         let inst = makeInstaller()
         installer = inst
         let family = s.family, variant = s.variant, bits = s.bits, changing = s.changing
+        let baseURL = installBaseURL ?? URL(string: "https://huggingface.co")!
+        let sessionConfig = installSession
+        let store = tokens
         installTask = Task { [weak self] in
+            // The gate first: nothing is downloaded (or written) before a weight file resolves with this token.
+            if let gate {
+                let state = await HFAccess.check(gate: gate, token: store.read(), baseURL: baseURL,
+                                                 sessionConfiguration: sessionConfig?() ?? .ephemeral)
+                if state != .ok {
+                    await MainActor.run { [weak self] in self?.installBlocked(by: state) }
+                    return
+                }
+                await MainActor.run { [weak self] in self?.recordAccess(state) }
+            }
             do {
                 try await inst.install(variant: variant, bits: bits) { p in
                     Task { @MainActor [weak self] in self?.installProgressed(p) }
@@ -900,6 +945,50 @@ public final class AppModel {
                 await MainActor.run { [weak self] in self?.installFinished(family, variant, bits, changing: changing, error: nil) }
             } catch {
                 await MainActor.run { [weak self] in self?.installFinished(family, variant, bits, changing: changing, error: error) }
+            }
+        }
+    }
+
+    /// The gate refused: the installation never started; the sheet says why and the token field is outlined.
+    private func installBlocked(by state: AccessState) {
+        installer = nil
+        installTask = nil
+        installRun = nil
+        recordAccess(state)
+        installSheet?.progress = nil
+        installSheet?.accessState = state
+        installSheet?.tokenOutlined = true
+        installSheet?.message = nil
+        refreshStatus()
+    }
+
+    private func recordAccess(_ state: AccessState) {
+        tokenAccess = state
+        installSheet?.accessState = state
+    }
+
+    /// "Check access": puts the typed token into the Keychain (when there is one) and resolves a weight file of the pinned revision.
+    public func checkAccess() {
+        guard var s = installSheet, let gate = s.info.gate, s.accessState != .checking else { return }
+        let typed = s.tokenField.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty { saveToken(typed); s.tokenField = "" }
+        s.message = nil
+        let token = tokens.read()
+        if (token ?? "").isEmpty {
+            s.accessState = .noToken; s.tokenOutlined = true
+            installSheet = s
+            return
+        }
+        s.accessState = .checking
+        s.tokenOutlined = false
+        installSheet = s
+        let baseURL = installBaseURL ?? URL(string: "https://huggingface.co")!
+        let cfg = installSession?() ?? .ephemeral
+        Task { [weak self] in
+            let state = await HFAccess.check(gate: gate, token: token, baseURL: baseURL, sessionConfiguration: cfg)
+            await MainActor.run { [weak self] in
+                self?.recordAccess(state)
+                self?.installSheet?.tokenOutlined = state != .ok
             }
         }
     }
@@ -956,10 +1045,15 @@ public final class AppModel {
         if let u = URL(string: Catalogue.info(f).licence.url) { NSWorkspace.shared.open(u) }
     }
 
+    /// Any link of the sheet (a further licence, the model page where the licence is accepted).
+    public func openLink(_ url: String) {
+        if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+    }
+
     /// Row menu → Remove…: asks first (`pendingRemoveModel`), `confirmRemoveModel` deletes.
     public func removeModel(_ f: Family, _ v: String) {
         popup = .none
-        guard f == .acestep else { showToast("Only the ACE-Step models can be removed in this build"); return }
+        guard ModelLayout.convertedFamilies.contains(f) else { showToast("Only the ACE-Step and Stable Audio 3 models can be removed in this build"); return }
         pendingRemoveModel = (f, v)
     }
 
@@ -1017,6 +1111,7 @@ public final class AppModel {
         let trimmed = t.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { tokens.clear() } else if !tokens.write(trimmed) { showToast("The Keychain refused the token") }
         tokenIsSet = tokens.read() != nil
+        tokenAccess = .unchecked
         tokenDraft = nil
     }
 

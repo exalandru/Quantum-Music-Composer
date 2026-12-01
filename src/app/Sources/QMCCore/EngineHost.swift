@@ -55,9 +55,11 @@ public struct GenerateCommand: Equatable, Sendable {
     }
 }
 
-/// One `convert` command (acestep): official snapshots -> `out`, part `dit`, `shared` or `all`.
+/// One `convert` command: official snapshots -> `out`, part `dit`, `shared` or `all`. acestep: `weights` = `root`/`dit`/`planner`
+/// snapshot directories; stableaudio3: `weights` = `{snapshot}` (the one repository), no variant on the wire.
 public struct ConvertCommand: Equatable, Sendable {
     public var id: String
+    public var family: Family = .acestep
     public var variant: String
     /// `root`, `dit`, `planner` snapshot directories (the parts each `part` needs: see PROTOCOL.md).
     public var weights: [String: String]
@@ -67,14 +69,17 @@ public struct ConvertCommand: Equatable, Sendable {
     /// `root` / `dit` / `planner` -> commit SHA recorded in `qmc-model.json`.
     public var revision: [String: String]
     public init(id: String, variant: String, weights: [String: String], bits: Int, out: String, part: String,
-                revision: [String: String] = [:]) {
-        self.id = id; self.variant = variant; self.weights = weights; self.bits = bits; self.out = out
+                revision: [String: String] = [:], family: Family = .acestep) {
+        self.id = id; self.family = family; self.variant = variant; self.weights = weights; self.bits = bits; self.out = out
         self.part = part; self.revision = revision
     }
     public func json() -> [String: Any] {
-        var o: [String: Any] = ["cmd": "convert", "id": id, "family": "acestep", "variant": variant, "weights": weights,
+        var o: [String: Any] = ["cmd": "convert", "id": id, "family": family.rawValue, "weights": weights,
                                 "bits": bits, "out": out, "part": part]
-        if !revision.isEmpty { o["revision"] = revision }
+        if family == .acestep {
+            o["variant"] = variant
+            if !revision.isEmpty { o["revision"] = revision }
+        }
         return o
     }
 }

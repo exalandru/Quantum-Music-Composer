@@ -152,6 +152,10 @@ func convert(_ cmd: [String: Any]) {
     let part = cmd["part"] as? String ?? "dit"
     let bits = (cmd["bits"] as? NSNumber)?.intValue ?? 8
     let variant = cmd["variant"] as? String ?? "turbo"
+    let sa3 = (cmd["family"] as? String) == "stableaudio3"
+    if sa3 && (((cmd["weights"] as? [String: Any])?["snapshot"] as? String) ?? "").isEmpty {
+        emit(["event": "error", "id": id, "code": "invalid", "message": "convert stableaudio3 needs weights.snapshot", "completed": []]); stateLock.lock(); busy = false; stateLock.unlock(); return
+    }
     let fm = FileManager.default
     let partial = out + ".partial"
     func idle() { stateLock.lock(); busy = false; cancelRequested = false; let q = quitRequested; stateLock.unlock(); if q { exit(0) } }
@@ -169,14 +173,14 @@ func convert(_ cmd: [String: Any]) {
             emit(["event": "cancelled", "id": id, "completed": []]); idle(); return
         }
         written += 1000
-        emit(["event": "convert_progress", "id": id, "component": part == "shared" ? "planner" : "dit", "tensor": t,
+        emit(["event": "convert_progress", "id": id, "component": part == "shared" ? (sa3 ? "text_encoder" : "planner") : "dit", "tensor": t,
               "tensors": total, "bytesWritten": written])
     }
     let bytes = 1000 * total
     fm.createFile(atPath: partial + "/weights.safetensors", contents: Data(count: bytes))
-    var m: [String: Any] = ["format": 1, "family": "acestep", "part": part, "bits": bits, "group": 64,
+    var m: [String: Any] = ["format": 1, "family": sa3 ? "stableaudio3" : "acestep", "part": part, "bits": bits, "group": 64,
                             "files": [["name": "weights.safetensors", "bytes": bytes]], "sourceRevision": cmd["revision"] ?? [:]]
-    if part == "dit" { m["variant"] = variant }
+    if part == "dit" && !sa3 { m["variant"] = variant }
     try? JSONSerialization.data(withJSONObject: m).write(to: URL(fileURLWithPath: partial + "/qmc-model.json"))
     try? fm.moveItem(atPath: partial, toPath: out)
     emit(["event": "converted", "id": id, "out": out, "bytes": bytes, "seconds": Date().timeIntervalSince(started),

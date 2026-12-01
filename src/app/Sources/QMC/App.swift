@@ -7,16 +7,18 @@ import SwiftUI
 enum Boot {
     /// `QMC_DATA_ROOT` redirects the library. The engine is the `qmc-engine` bundled in `Contents/Helpers/` (with its MLX
     /// metallib next to it); `QMC_ENGINE_PATH` overrides it for development (a stub then needs no weights).
+    /// `QMC_KEYCHAIN_SERVICE` names another Keychain service for the Hugging Face token (scratch runs; the default is the product's).
     static let model: AppModel = {
         let env = ProcessInfo.processInfo.environment
+        let tokens = KeychainTokenStore(service: env["QMC_KEYCHAIN_SERVICE"].flatMap { $0.isEmpty ? nil : $0 } ?? KeychainTokenStore.defaultService)
         if let o = env["QMC_ENGINE_PATH"], !o.isEmpty {
-            return AppModel(paths: .standard(), engineURL: URL(fileURLWithPath: o))
+            return AppModel(paths: .standard(), engineURL: URL(fileURLWithPath: o), tokens: tokens)
         }
         let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
         let engine = helpers.appendingPathComponent("qmc-engine")
-        guard FileManager.default.isExecutableFile(atPath: engine.path) else { return AppModel(paths: .standard()) }
+        guard FileManager.default.isExecutableFile(atPath: engine.path) else { return AppModel(paths: .standard(), tokens: tokens) }
         let metallib = helpers.appendingPathComponent("mlx.metallib")
-        return AppModel(paths: .standard(), engineURL: engine, requireInstalledModels: true,
+        return AppModel(paths: .standard(), engineURL: engine, tokens: tokens, requireInstalledModels: true,
                         engineEnvironment: ["QMC_MLX_METALLIB": metallib.path])
     }()
 }

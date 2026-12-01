@@ -90,7 +90,7 @@ final class AppModelTests: XCTestCase {
         m.generate()
         XCTAssertEqual(m.installSheet?.family, .heartmula)
         m.install()
-        XCTAssertTrue(m.installSheet?.message?.contains("Only the ACE-Step models") == true, "other families have no installer yet")
+        XCTAssertTrue(m.installSheet?.message?.contains("Only the ACE-Step and Stable Audio 3 models") == true, "other families have no installer yet")
     }
 
     func testGenerateMessagesForOtherFields() throws {

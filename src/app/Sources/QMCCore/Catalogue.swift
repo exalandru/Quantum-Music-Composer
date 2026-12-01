@@ -29,6 +29,17 @@ public struct Licence: Equatable, Sendable {
     public var url: String
 }
 
+/// A licence-gated repository: its weights are served only to an account that accepted the licence on the model page, so the
+/// install sheet asks for a Hugging Face token and checks access (`HFAccess`) before anything is downloaded.
+public struct Gate: Equatable, Sendable {
+    /// Where the licence is accepted.
+    public var modelPage: String
+    /// The pinned repository and the weight file whose resolution answers for access (never the README: it answers 200
+    /// before the licence is accepted).
+    public var repo: SourceRepo
+    public var probeFile: String
+}
+
 public struct ParamControl: Equatable, Sendable {
     public enum Kind: String, Sendable { case int, float, bool }
     public var key: String
@@ -70,11 +81,16 @@ public struct FamilyInfo: Equatable, Sendable, Identifiable {
     public var promptHelp: String
     /// Licence of the weights, verified against the model cards (checked against the model cards).
     public var licence: Licence
+    /// Further licences that apply to the install (Stable Audio 3: the Gemma terms of its text encoder).
+    public var extraLicences: [Licence] = []
+    /// Set for a licence-gated family.
+    public var gate: Gate? = nil
     public var variants: [Variant]
     var defaultVariantID: String
     /// `true` when the family cannot sing (no lyrics, no instrumental switch): lyrics are kept but unused.
     public var instrumentalOnly: Bool { !fields.contains(.lyrics) }
     public var built: Bool { variants.contains { $0.built } }
+    public var licences: [Licence] { [licence] + extraLicences }
     public var defaultVariant: Variant { variants.first { $0.id == defaultVariantID } ?? variants[0] }
 }
 
@@ -137,8 +153,14 @@ public enum Catalogue {
               approximate: false, caption: "diffusion model, 5.0B"),
         .init(id: "acestep-sft", label: "ACE-Step XL SFT", downloadBytes: ModelSources.aceStepSFT.totalBytes,
               approximate: false, caption: "diffusion model, 5.0B"),
-        .init(id: "stableaudio3-medium", label: "Stable Audio 3 Medium", downloadBytes: bytes(6.9), approximate: false,
-              caption: "diffusion model 1.4B · SAME autoencoder · T5Gemma text encoder"),
+        // Stable Audio 3 Medium: the root files of the one repository (DiT + SAME decoder in `model.safetensors`) and the T5Gemma
+        // encoder folder. Real sizes at the pinned revision (`ModelSources.stableAudio3Medium`).
+        .init(id: "stableaudio3-medium", label: "Stable Audio 3 Medium",
+              downloadBytes: ModelSources.stableAudio3Medium.topLevelFiles.reduce(0) { $0 + $1.bytes }, approximate: false,
+              caption: "diffusion model 1.4B · SAME autoencoder"),
+        .init(id: "stableaudio3-shared", label: "T5Gemma text encoder",
+              downloadBytes: ModelSources.stableAudio3Medium.totalBytes - ModelSources.stableAudio3Medium.topLevelFiles.reduce(0) { $0 + $1.bytes },
+              approximate: false, caption: "0.3B · kept with the SAME decoder"),
         // HeartMuLa 3B (happy-new-year) as the plan's catalogue sizes it, ~8 GB in all: the 8-bit song model (4.94 GB)
         // and the fp16 HeartCodec (3.15 GB) of `mlx-community` (research-engine-inventory.md). Estimates until the
         // installer measures the files it really downloads.
@@ -229,13 +251,16 @@ public enum Catalogue {
                 + "Instrumental only. BPM and key are added to the prompt as text: hints, not controls.",
             licence: Licence(name: "Stability AI Community",
                              url: "https://huggingface.co/stabilityai/stable-audio-3-medium/blob/main/LICENSE.md"),
+            extraLicences: [Licence(name: "Gemma Terms of Use", url: "https://ai.google.dev/gemma/terms")],
+            gate: Gate(modelPage: "https://huggingface.co/stabilityai/stable-audio-3-medium", repo: ModelSources.stableAudio3Medium,
+                       probeFile: "model.safetensors"),
             variants: [
                 Variant(id: "medium", label: "Medium", summary: "the largest, up to 6 minutes",
                         defaults: ["steps": .int(8)],
                         controls: [control("steps", "Diffusion steps", .int, 1, 100, 1,
                                            "Post-trained models are distilled for 8 steps.")],
-                        components: ["stableaudio3-medium"], maxDuration: 380, built: true,
-                        memoryGB: [8: 6, 6: 5]),
+                        components: ["stableaudio3-medium", "stableaudio3-shared"], maxDuration: 380, built: true,
+                        memoryGB: [8: 5.18, 6: 4.81], memoryMeasured: true),
             ], defaultVariantID: "medium"),
         FamilyInfo(
             family: .heartmula, label: "HeartMuLa",

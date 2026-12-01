@@ -162,11 +162,12 @@ public protocol TokenStore: AnyObject {
     func clear()
 }
 
-/// The login Keychain, generic password `com.exalandru.qmc` / `huggingface-token`.
+/// The login Keychain, generic password `com.exalandru.qmc.hf` / `huggingface-token`. Tests pass their own service name.
 public final class KeychainTokenStore: TokenStore {
+    public static let defaultService = Paths.bundleIdentifier + ".hf"
     private let service: String
     private let account = "huggingface-token"
-    public init(service: String = Paths.bundleIdentifier) { self.service = service }
+    public init(service: String = KeychainTokenStore.defaultService) { self.service = service }
 
     private var base: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]

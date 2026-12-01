@@ -30,13 +30,14 @@ enum UISupport {
     }
 
     /// A converted directory as the engine's `convert` leaves it: `qmc-model.json` listing one file of the right size.
-    static func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int, bytes: Int = 16) throws {
-        let dir = part == "shared" ? ModelLayout.sharedDir(models, bits: bits) : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
+    static func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int, bytes: Int = 16, family: Family = .acestep) throws {
+        let dir = part == "shared" ? ModelLayout.sharedDir(models, bits: bits, family: family)
+            : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data(count: bytes).write(to: dir.appendingPathComponent("weights.safetensors"))
-        var m: [String: Any] = ["format": 1, "family": "acestep", "part": part, "bits": bits, "group": 64,
+        var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(family), "part": part, "bits": bits, "group": 64,
                                 "files": [["name": "weights.safetensors", "bytes": bytes]]]
-        if let variant { m["variant"] = variant }
+        if let variant, family == .acestep { m["variant"] = variant }
         try JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
     }
 

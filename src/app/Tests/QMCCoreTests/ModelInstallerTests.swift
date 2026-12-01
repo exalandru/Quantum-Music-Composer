@@ -11,6 +11,8 @@ final class FixtureHF: URLProtocol, @unchecked Sendable {
         var body = Data()
         /// Deliver only this many bytes of `body`, then fail the connection (an interruption).
         var failAfter: Int?
+        /// Fail the request before any response (offline, DNS, TLS…).
+        var error: URLError.Code?
     }
     nonisolated(unsafe) static var handler: ((URLRequest) -> Reply)?
     nonisolated(unsafe) static var requests: [URLRequest] = []
@@ -27,7 +29,15 @@ final class FixtureHF: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         Self.lock.lock(); Self.requests.append(request); let h = Self.handler; Self.lock.unlock()
         let r = h?(request) ?? Reply(status: 404)
+        if let e = r.error { client?.urlProtocol(self, didFailWithError: URLError(e)); return }
         let resp = HTTPURLResponse(url: request.url!, statusCode: r.status, httpVersion: "HTTP/1.1", headerFields: r.headers)!
+        // A redirect: continue with the SAME request headers on the new URL, the worst case for the token (the delegate must drop it).
+        if (300..<400).contains(r.status), let loc = r.headers["Location"], let to = URL(string: loc) {
+            var next = request
+            next.url = to
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: resp)
+            return
+        }
         client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
         let n = r.failAfter.map { min($0, r.body.count) } ?? r.body.count
         var i = 0
@@ -80,9 +90,9 @@ final class FakeConverter: ModelConverter, @unchecked Sendable {
         let out = URL(fileURLWithPath: cmd.out)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         try? Data(count: 64).write(to: out.appendingPathComponent("w.safetensors"))
-        var m: [String: Any] = ["format": 1, "family": "acestep", "part": cmd.part, "bits": cmd.bits,
+        var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(cmd.family), "part": cmd.part, "bits": cmd.bits,
                                 "files": [["name": "w.safetensors", "bytes": 64]]]
-        if cmd.part == "dit" { m["variant"] = cmd.variant }
+        if cmd.part == "dit", cmd.family == .acestep { m["variant"] = cmd.variant }
         try? JSONSerialization.data(withJSONObject: m).write(to: out.appendingPathComponent(ModelLayout.manifestName))
         return .converted(out: cmd.out, bytes: 64, seconds: 0.01, peakFootprintGB: 1)
     }

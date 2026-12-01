@@ -1,8 +1,9 @@
 import Foundation
 
-/// Measured sizes and memory of one converted ACE-Step variant at one precision. Source: `tools/bench/footprints-acestep.json`
+/// Measured sizes and memory of one converted variant at one precision. Sources: `tools/bench/footprints-acestep.json`
 /// (qmc-engine, release build, M3 Ultra 96 GB, 30 s with the planner, fresh process): `convertedBytes.{dit,shared}` and
-/// `generate30s.peakFootprintGB` (kernel lifetime peak of `phys_footprint`).
+/// `generate30s.peakFootprintGB` (kernel lifetime peak of `phys_footprint`); `tools/bench/footprints-stableaudio3.json`:
+/// `convertedBytes.{dit,shared}` and `generate180s.peakFootprintGB` (the longest duration measured).
 public struct AceFootprint: Equatable, Sendable {
     public var bits: Int
     /// Bytes of the converted DiT directory / of the converted shared directory (the sum of its manifest's files).
@@ -28,7 +29,17 @@ public enum ModelFootprints {
         ],
     ]
 
-    public static func footprint(variant: String, bits: Int) -> AceFootprint? { acestep[variant]?[bits] }
+    /// Stable Audio 3 Medium. The shared part (T5Gemma encoder + SAME decoder) is the same size at every precision.
+    public static let stableaudio3: [String: [Int: AceFootprint]] = [
+        "medium": [
+            8: AceFootprint(bits: 8, ditBytes: 1_487_805_584, sharedBytes: 1_418_188_225, peakGB: 5.18),
+            6: AceFootprint(bits: 6, ditBytes: 1_142_168_686, sharedBytes: 1_418_188_201, peakGB: 4.81),
+        ],
+    ]
+
+    static func table(_ variant: String) -> [Int: AceFootprint]? { acestep[variant] ?? stableaudio3[variant] }
+
+    public static func footprint(variant: String, bits: Int) -> AceFootprint? { table(variant)?[bits] }
 
     public enum Recommendation: Equatable, Sendable {
         case bits(Int)
@@ -39,7 +50,7 @@ public enum ModelFootprints {
     /// 8 bits when its peak plus the headroom fits the RAM, else 6, else does-not-fit. `ramBytes` is the physical memory
     /// (a "96 GB" Mac has 96 x 2^30 bytes).
     public static func recommendation(variant: String, ramBytes: UInt64) -> Recommendation? {
-        guard let table = acestep[variant], let p8 = table[8], let p6 = table[6] else { return nil }
+        guard let tbl = table(variant), let p8 = tbl[8], let p6 = tbl[6] else { return nil }
         let ram = Double(ramBytes) / 1_073_741_824
         if p8.peakGB + headroomGB <= ram { return .bits(8) }
         if p6.peakGB + headroomGB <= ram { return .bits(6) }

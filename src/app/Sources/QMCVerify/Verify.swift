@@ -23,13 +23,13 @@ func dataRoot() -> URL {
 }
 
 /// A converted directory as `convert` leaves it (a manifest listing one small file): the install state the sheets read.
-func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int) {
-    let dir = part == "shared" ? ModelLayout.sharedDir(models, bits: bits) : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
+func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int, family: Family = .acestep) {
+    let dir = part == "shared" ? ModelLayout.sharedDir(models, bits: bits, family: family) : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try? Data(count: 16).write(to: dir.appendingPathComponent("weights.safetensors"))
-    var m: [String: Any] = ["format": 1, "family": "acestep", "part": part, "bits": bits, "group": 64,
+    var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(family), "part": part, "bits": bits, "group": 64,
                             "files": [["name": "weights.safetensors", "bytes": 16]]]
-    if let variant { m["variant"] = variant }
+    if let variant, family == .acestep { m["variant"] = variant }
     try? JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
 }
 
@@ -68,6 +68,21 @@ enum VerifyMain {
             installReal()
         case "real-prepare":
             realPrepare()
+        case "sa3-real":
+            sa3Real()
+        case "keychain-clear":
+            KeychainTokenStore(service: p6bService).clear()
+            print("test Keychain item \(p6bService): \(KeychainTokenStore(service: p6bService).read() == nil ? "deleted" : "STILL THERE")")
+            exit(0)
+        case "capture-sa3-real":
+            guard args.count >= 3 else { fail("usage: QMCVerify capture-sa3-real <out-dir>") }
+            let app = NSApplication.shared
+            app.setActivationPolicy(.regular)
+            let d = VerifyDelegate(out: URL(fileURLWithPath: args[2], isDirectory: true), reuse: true)
+            d.capture = "capture-sa3-real"
+            delegate = d
+            app.delegate = d
+            app.run()
         case "capture-install-c", "capture-feed":
             guard args.count >= 3 else { fail("usage: QMCVerify \(args[1]) <out-dir>") }
             let app = NSApplication.shared
@@ -162,6 +177,87 @@ enum VerifyMain {
         exit(0)
     }
 
+    /// The test-only Keychain item of the end-to-end run (the product's item is `com.exalandru.qmc.hf`).
+    static let p6bService = "com.exalandru.qmc.hf.test-p6b"
+
+    /// `QMCVerify sa3-real <qmc-engine>`: Stable Audio 3 Medium through the real installer and the real engine from the local hub
+    /// cache (`QMC_P6B_HF`) into `QMC_P6B_MODELS` at 8 bits (0 bytes downloaded), then one real access check against
+    /// huggingface.co. The token is read from `~/.cache/huggingface/token` HERE, put into the test-only Keychain item and read back
+    /// from it; it is never printed or written anywhere else.
+    static func sa3Real() {
+        let env = ProcessInfo.processInfo.environment
+        guard CommandLine.arguments.count >= 3 else { fail("usage: QMCVerify sa3-real <qmc-engine>") }
+        let engine = URL(fileURLWithPath: CommandLine.arguments[2])
+        guard let m = env["QMC_P6B_MODELS"], let hf = env["QMC_P6B_HF"] else { fail("QMC_P6B_MODELS and QMC_P6B_HF are required") }
+        let models = URL(fileURLWithPath: m, isDirectory: true)
+        let paths = Paths(root: dataRoot())
+        try? paths.ensureDirectories()
+        var settings = QMCCore.Settings.load(from: paths.settingsURL)
+        settings.modelsFolder = models.path
+        settings.localHFCache = hf
+        settings.lastImport = .init(source: "p6b scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
+        try! settings.save(to: paths.settingsURL)
+        let host = EngineHost(config: .init(executable: engine, environment: ["QMC_MLX_METALLIB": engine.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path],
+                                            logURL: paths.engineLogURL))
+        let inst = ModelInstaller(config: .init(models: models, localHFCache: URL(fileURLWithPath: hf, isDirectory: true)), converter: host)
+        let plan = inst.plan(variant: "medium", bits: 8)
+        print("plan: fetch=\(plan.fetchBytes) B, local files=\(plan.localFiles) (\(plan.localBytes) B), converted~\(plan.convertedBytes) B, shared=\(plan.needShared) dit=\(plan.needDit)")
+        let sem = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var failure: Error?
+        let started = Date()
+        Task.detached {
+            let lastPrint = LockedBox(Date.distantPast)
+            do {
+                try await inst.install(variant: "medium", bits: 8) { p in
+                    if Date().timeIntervalSince(lastPrint.get) > 3 || p.phase == .done {
+                        lastPrint.set(Date())
+                        print("  [\(Int(Date().timeIntervalSince(started))) s] \(p.phase.rawValue) download \(p.downloadedBytes)/\(p.downloadTotal) convert \(p.component) \(p.tensor)/\(p.tensors) freed \(p.freedBytes)")
+                    }
+                }
+            } catch { failure = error }
+            sem.signal()
+        }
+        sem.wait()
+        if let failure { fail("install failed: \(failure)") }
+        print("install: done in \(Int(Date().timeIntervalSince(started))) s")
+        print("install: bytesDownloaded=\(inst.bytesDownloaded) bytesFromLocal=\(inst.bytesFromLocal)")
+        precondition(inst.bytesDownloaded == 0, "nothing may be downloaded from a local source")
+        let state = InstalledModels.scan(models: models)
+        print("install: usable bits medium = \(state.usableBits(variant: "medium")), components = \(state.componentIDs.sorted()), kept \(state.keptBytes(variant: "medium", bits: 8)) B")
+        for sub in ["stableaudio3/medium-8bit", "stableaudio3/shared-8bit"] {
+            let mf = (try? Data(contentsOf: models.appendingPathComponent(sub + "/qmc-model.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            print("manifest \(sub): family=\(mf["family"] ?? "-") part=\(mf["part"] ?? "-") bits=\(mf["bits"] ?? "-") sourceRevision=\(mf["sourceRevision"] ?? "-")")
+        }
+        // The access check, with the token from Hugging Face's own file, through the test-only Keychain item.
+        let tokenPath = NSHomeDirectory() + "/.cache/huggingface/token"
+        guard let raw = try? String(contentsOfFile: tokenPath, encoding: .utf8) else { fail("no token file") }
+        let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let store = KeychainTokenStore(service: p6bService)
+        precondition(store.write(token), "the test Keychain item could not be written")
+        precondition(store.read() == token, "the test Keychain item does not round-trip")
+        print("keychain: test item \(p6bService) written and read back (\(token.count) characters, not shown)")
+        let gate = Catalogue.info(.stableaudio3).gate!
+        let semA = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var good: AccessResult?
+        nonisolated(unsafe) var bad: AccessResult?
+        nonisolated(unsafe) var none: AccessResult?
+        Task.detached {
+            good = await HFAccess.checkDetailed(gate: gate, token: store.read())
+            bad = await HFAccess.checkDetailed(gate: gate, token: "hf_" + String(repeating: "x", count: 34))
+            none = await HFAccess.checkDetailed(gate: gate, token: nil)
+            semA.signal()
+        }
+        semA.wait()
+        func line(_ r: AccessResult) -> String {
+            "state=\(r.state) http=\(r.status.map(String.init) ?? "-") answered by \(r.host ?? "-") hops=" + r.hops.map { "[\($0.host) \($0.status.map(String.init) ?? "-") bearer-header=\($0.authorization ? "YES" : "NO")]" }.joined(separator: " → ")
+        }
+        print("access check (real token, HEAD \(gate.repo.id)@\(gate.repo.revision.prefix(8))/\(gate.probeFile)): \(line(good!))")
+        print("access check (invalid token): \(line(bad!))")
+        print("access check (no token): \(line(none!))")
+        precondition(good!.state == .ok && good!.status == 200, "the real token must resolve a weight file (200)")
+        exit(0)
+    }
+
     /// `QMCVerify real-prepare`: a project in the scratch library and one persisted request (2 takes of 30 s, planner on,
     /// no lyrics: the model writes them). The queue is paused while it is written; the app binary then works it off.
     static func realPrepare() {
@@ -177,6 +273,16 @@ enum VerifyMain {
         try! q.pause()
         // QMC_P5_LYRICS (text): a second request with typed lyrics in the same project (the planner does not write lyrics).
         let typed = ProcessInfo.processInfo.environment["QMC_P5_LYRICS"] ?? ""
+        if ProcessInfo.processInfo.environment["QMC_P6B_SA3"] == "1" {
+            let sp = try! store.projectSummaries().first { $0.project.title == "SA3 real" }?.project ?? store.createProject(title: "SA3 real")
+            let sd = DraftRequest(family: .stableaudio3, variant: "medium",
+                                  prompt: "A nostalgic synthwave instrumental for a night drive: warm analog pads, a pulsing bassline, gated-reverb drums and a soaring lead",
+                                  bpm: 100, key: "A minor", duration: 30, takes: 2)
+            let sr = try! q.enqueue(projectID: sp.id, draft: sd, seeds: [6101, 6102])
+            try! store.setMeta(Queue.pausedKey, nil)
+            print("queued request \(sr.id) (Stable Audio 3 Medium, 2 takes, 30 s) in project \(sp.id)")
+            exit(0)
+        }
         let p = try! store.projectSummaries().first { $0.project.title == "Real engine" }?.project ?? store.createProject(title: "Real engine")
         let d = DraftRequest(family: .acestep, variant: "turbo",
                              prompt: typed.isEmpty ? "Warm synthwave with an airy female vocal, gated-reverb snare, analog bassline, nostalgic night drive"
@@ -249,6 +355,54 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         model.player.outputGain = 0
         app = model
         show(model)
+        if which == "capture-sa3-real" {
+            // The real scratch library of the end-to-end run, the real token (test Keychain item) and the real access check.
+            let real = AppModel(paths: Paths(root: root), engineURL: nil, tokens: KeychainTokenStore(service: VerifyMain.p6bService), startTimers: false)
+            real.player.outputGain = 0
+            app = real
+            show(real)
+            if let t = real.projects.first(where: { $0.project.title == "SA3 real" }) { real.selectProject(t.id) }
+            real.reloadFeed()
+            let done = real.entries.flatMap(\.takes).filter { $0.status == .done }
+            check(done.count >= 2, "the feed shows \(done.count) finished Stable Audio 3 takes")
+            if let t = done.first { real.playTake(t) }
+            real.selectModel(.stableaudio3, "medium")
+            real.draft.prompt = "A nostalgic synthwave instrumental for a night drive: warm analog pads, a pulsing bassline, gated-reverb drums and a soaring lead."
+            real.draft.bpmText = "100"; real.draft.key = "A minor"; real.draft.lengthText = "0:30"
+            await shot("sa3-real-composer", settle: 1.5)
+            // Sheet E with the real access check (no local cache for this view: the gate applies).
+            real.setLocalHFCache(nil)
+            let models = real.settings.modelsURL(in: real.paths)
+            let spare = models.deletingLastPathComponent().appendingPathComponent("models-p6b-sheet-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: spare, withIntermediateDirectories: true)
+            real.setModelsFolder(spare)
+            real.openInstall(.stableaudio3, "medium")
+            real.installSheet?.freeBytes = 113_000_000_000
+            await shot("sa3-real-sheet-e-before")
+            real.checkAccess()
+            let t0 = Date().addingTimeInterval(30)
+            while Date() < t0, real.installSheet?.accessState != .ok { await settle(0.25) }
+            check(real.installSheet?.accessState == .ok, "the real access check says ok (\(String(describing: real.installSheet?.accessState)))")
+            await shot("sa3-real-sheet-e-ok")
+            real.installSheet = nil
+            real.setModelsFolder(models)
+            try? FileManager.default.removeItem(at: spare)
+            // Settings: the token row after a passed check.
+            window.contentView = NSView()
+            let sw = VerifyWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 620), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            sw.title = "Settings"; sw.appearance = NSAppearance(named: .darkAqua)
+            sw.backgroundColor = NSColor(red: 0.082, green: 0.106, blue: 0.141, alpha: 1)
+            let host = NSHostingView(rootView: SettingsView(app: real))
+            sw.contentView = host; sw.makeKeyAndOrderFront(nil)
+            let fit = host.fittingSize
+            sw.setFrame(NSRect(x: 60, y: 60, width: 680, height: fit.height + 28), display: true)
+            await settle(0.8)
+            png(of: sw, to: out.appendingPathComponent("sa3-real-settings.png"))
+            print("shot sa3-real-settings; token row: tokenIsSet=\(real.tokenIsSet) tokenAccess=\(real.tokenAccess)")
+            check(real.tokenAccess == .ok && real.tokenIsSet, "Settings row: Set · access ok")
+            sw.orderOut(nil)
+            return
+        }
         if which == "capture-install-c" {
             let session = ProcessInfo.processInfo.environment["QMC_REAL_SESSION"] ?? ""
             let events = ((try? String(contentsOfFile: session, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { EngineEventParser.parse(String($0)) }
@@ -391,7 +545,9 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
             fakeConverted(paths.modelsDir, part: "shared", variant: nil, bits: b)
             for v in ["turbo", "sft"] { fakeConverted(paths.modelsDir, part: "dit", variant: v, bits: b) }
         }
-        for id in ["stableaudio3-medium", "minimax3-q8"] {
+        fakeConverted(paths.modelsDir, part: "shared", variant: nil, bits: 8, family: .stableaudio3)
+        fakeConverted(paths.modelsDir, part: "dit", variant: "medium", bits: 8, family: .stableaudio3)
+        for id in ["minimax3-q8"] {
             let d = paths.modelsDir.appendingPathComponent(id)
             try? fm.createDirectory(at: d, withIntermediateDirectories: true)
             try? Data(repeating: 0, count: 1024).write(to: d.appendingPathComponent("weights.bin"))
@@ -498,6 +654,29 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         check(app.installSheet?.message?.contains("Not enough space") == true && app.installSheet?.isInstalling == false,
               "Install with too little disk is refused before anything is downloaded: \(app.installSheet?.message ?? "-")")
         app.installSheet = nil
+
+        // Install sheet E: Stable Audio 3 is licence-gated. No token (Install says what is missing and outlines the field), the
+        // licence refused (403), access confirmed.
+        let tokenStore = app.tokens as? MemoryTokenStore
+        let savedToken = tokenStore?.token
+        tokenStore?.token = nil
+        app.refreshStatus()
+        app.openInstall(.stableaudio3, "medium")
+        app.installSheet?.freeBytes = 113_000_000_000
+        check(app.installSheet?.gate != nil, "Stable Audio 3 with nothing on disk and no local cache is gated")
+        await shot("sheet-e-notoken")
+        check(!records(label: "check access").isEmpty, "the sheet draws the Check access button")
+        app.install()
+        check(app.installSheet?.tokenOutlined == true && app.installSheet?.isInstalling == false && app.installSheet?.accessState == .noToken,
+              "Install without a token stays clickable, says what is missing and outlines the token field")
+        await shot("sheet-e-install-notoken")
+        tokenStore?.token = "hf_test"
+        app.installSheet?.accessState = .licenceNotAccepted; app.installSheet?.tokenOutlined = true
+        await shot("sheet-e-403")
+        app.installSheet?.accessState = .ok; app.installSheet?.tokenOutlined = false
+        await shot("sheet-e-ok")
+        tokenStore?.token = savedToken
+        app.installSheet = nil
         app.setModelsFolder(nil)
         try? fm.removeItem(at: emptyModels)
 
@@ -529,6 +708,9 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         sApp.removeEnhancer()
         await shotSettings("settings-window-absent")
         check(!records(label: "install enhancer").isEmpty && records(label: "remove enhancer").isEmpty, "Settings, enhancer absent: Install is drawn, Remove is not")
+        (sApp.tokens as? MemoryTokenStore)?.token = nil
+        sApp.refreshStatus()
+        await shotSettings("settings-window-notoken")
         sApp.shutdown()
         sw.orderOut(nil)
         sw.contentView = NSView()

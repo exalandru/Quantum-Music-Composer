@@ -114,6 +114,7 @@ struct InstallSheet: View {
                         section("Precision") { precision(s) }
                         section("Disk · \(volume(s)) (models folder) · \(Fmt.gb(s.freeBytes)) free") { disk(s) }
                         notice(s)
+                        if let g = s.gate { gateNote(s, g) }
                     }
                     footer(s)
                 }
@@ -282,6 +283,65 @@ struct InstallSheet: View {
         }
     }
 
+    // State E: a licence-gated model. Says what to do, takes the token, checks a weight file of the pinned revision.
+    @ViewBuilder private func gateNote(_ s: InstallSheetState, _ g: Gate) -> some View {
+        let vendor = s.info.licence.name.replacingOccurrences(of: " Community", with: "")
+        let ok = s.accessState == .ok
+        let tint: Color = ok ? Theme.live : (s.accessState == .checking || s.accessState == .unchecked ? Theme.warn : Theme.down)
+        VStack(alignment: .leading, spacing: Theme.s2) {
+            HStack(alignment: .top, spacing: Theme.s2) {
+                Image(systemName: ok ? "checkmark.seal" : "key").font(.system(size: Theme.iconSm)).foregroundStyle(tint)
+                VStack(alignment: .leading, spacing: 4) {
+                    switch s.accessState {
+                    case .ok:
+                        Text("Access confirmed. ").bold() + Text("This token can download the \(s.info.label) weights.")
+                    case .checking:
+                        Text("Checking access…").bold()
+                    case .licenceNotAccepted:
+                        Text("Access refused (403) for this token. ").bold()
+                            + Text("The token is valid but the licence has not been accepted on the model page yet. Accept it, then check again.")
+                    case .tokenInvalid:
+                        Text("The token was not accepted (401). ").bold()
+                            + Text("Hugging Face does not know it. Paste a valid access token (read) and check again.")
+                    case .network(let m):
+                        Text("Could not reach Hugging Face. ").bold() + Text("\(m) Check the connection, then check again.")
+                    case .unexpected(let status, let host):
+                        Text("Unexpected answer (\(status)) from \(host). ").bold() + Text("Try again in a moment.")
+                    case .unchecked, .noToken:
+                        Text("\(vendor) asks every user to accept its licence before downloading. ").bold()
+                            + Text("1. Open the model page and accept the \(s.info.licence.name) Licence with your Hugging Face account. "
+                                   + "2. Paste an access token (read) below; it is kept in the macOS Keychain.")
+                    }
+                    if s.accessState != .ok {
+                        Button { app.openLink(g.modelPage) } label: {
+                            Text("Open the model page").font(Theme.fontXS()).foregroundStyle(Theme.accent).underline()
+                        }.buttonStyle(.qmcPlain).help(g.modelPage)
+                    }
+                    if s.accessState == .noToken {
+                        Text("Paste your Hugging Face access token first: \(s.info.label) is licence-gated.").foregroundStyle(Theme.down)
+                    }
+                }
+                .font(Theme.fontXS()).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            if !ok {
+                HStack(spacing: Theme.s2) {
+                    FieldBox(invalid: s.tokenOutlined) {
+                        SecureField(app.tokenIsSet ? "hf_… (a token is in the Keychain)" : "hf_…", text: Binding(get: { s.tokenField }, set: { app.installSheet?.tokenField = $0 }))
+                            .textFieldStyle(.plain).font(Theme.mono)
+                            .onSubmit { app.checkAccess() }
+                    }
+                    Button { app.checkAccess() } label: { Text(s.accessState == .checking ? "Checking…" : "Check access") }
+                        .buttonStyle(QMCButtonStyle(label: "check access"))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.s3)
+        .background(RoundedRectangle(cornerRadius: Theme.radiusLg).fill(tint.opacity(0.16)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLg).stroke(s.tokenOutlined ? Theme.down : Color.clear, lineWidth: 1))
+    }
+
     // State C: three steps with real numbers.
     private func installingSection(_ s: InstallSheetState, _ p: InstallProgress) -> some View {
         let bits = s.bits
@@ -332,14 +392,31 @@ struct InstallSheet: View {
         }
     }
 
-    private func footer(_ s: InstallSheetState) -> some View {
-        HStack(spacing: Theme.s2) {
-            HStack(spacing: 4) {
-                Text("Licence: \(s.info.licence.name) ·").font(Theme.fontXS()).foregroundStyle(Theme.faint)
-                Button { app.openLicence(s.family) } label: { Text("read").font(Theme.fontXS()).foregroundStyle(Theme.accent) }
+    /// "Licence: Stability AI Community · read", or, with several, "Licences: A · read · B · read" on a row of its own.
+    private func licenceRow(_ s: InstallSheetState) -> some View {
+        HStack(spacing: 6) {
+            Text(s.info.licences.count > 1 ? "Licences:" : "Licence:").font(Theme.fontXS()).foregroundStyle(Theme.faint)
+            ForEach(Array(s.info.licences.enumerated()), id: \.offset) { i, l in
+                if i > 0 { Text("·").font(Theme.fontXS()).foregroundStyle(Theme.faint) }
+                Text(l.name).font(Theme.fontXS()).foregroundStyle(Theme.faint).lineLimit(1)
+                Button { app.openLink(l.url) } label: { Text("read").font(Theme.fontXS()).foregroundStyle(Theme.accent) }
                     .buttonStyle(.qmcPlain)
-                    .help(s.info.licence.url)
+                    .help(l.url)
             }
+        }
+        .fixedSize()
+    }
+
+    private func footer(_ s: InstallSheetState) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s2) {
+            if s.info.licences.count > 1 { licenceRow(s) }
+            footerButtons(s)
+        }
+    }
+
+    private func footerButtons(_ s: InstallSheetState) -> some View {
+        HStack(spacing: Theme.s2) {
+            if s.info.licences.count == 1 { licenceRow(s) }
             Spacer()
             if s.isInstalling {
                 Button { app.cancelInstall() } label: { Text("Cancel installation") }
@@ -413,7 +490,8 @@ public struct SettingsView: View {
                 } else {
                     row("Access token", sub: "For licence-gated models (Stable Audio 3) · in the Keychain") {
                         HStack(spacing: Theme.s2) {
-                            Tag(text: app.tokenIsSet ? "Set" : "Not set", style: app.tokenIsSet ? .live : .plain)
+                            Tag(text: app.tokenIsSet ? (app.tokenAccess == .ok ? "Set · access ok" : "Set") : "Not set",
+                                style: app.tokenIsSet ? .live : .plain)
                             Button { app.tokenDraft = "" } label: { Text("Change…") }.buttonStyle(QMCButtonStyle(label: "change token"))
                         }
                     }

@@ -325,4 +325,41 @@ final class ImporterTests: XCTestCase {
         XCTAssertTrue(sa3.isSubset(of: instrumentalListed), "every Stable Audio 3 request is listed as instrumental")
         XCTAssertTrue(sa3.isDisjoint(with: vocalsListed), "and none as with vocals")
     }
+
+    /// Imported 0.3 Stable Audio 3 takes: Medium ones (17 tagged + 4 untagged, the engine's default) belong to the catalogue entry
+    /// the installer now builds; Small-Music ones keep their legacy label and no variant.
+    func testRealBackupMediumTakesMapToTheCatalogueEntry() throws {
+        let tracks = Self.backup.appendingPathComponent("tracks")
+        guard FileManager.default.fileExists(atPath: tracks.path) else { throw XCTSkip("0.3 backup not present at \(Self.backup.path)") }
+        let scratch = try Support.tempDir("qmc-scratch-sa3-map")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let cp = Process()
+        cp.executableURL = URL(fileURLWithPath: "/bin/cp")
+        cp.arguments = ["-Rp", tracks.path, scratch.path]
+        try cp.run(); cp.waitUntilExit()
+        let (store, root) = try Support.makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try LegacyImporter.run(source: scratch, into: store)
+        var medium = 0, untagged = 0, legacy = 0
+        for proj in try store.projectSummaries() {
+            for e in try store.entries(projectID: proj.id) where e.request.family == .stableaudio3 {
+                let n = e.takes.count
+                if e.request.variant == "medium" {
+                    medium += n
+                    if e.request.modelDefaulted { untagged += n }
+                    XCTAssertNotNil(Catalogue.variant(.stableaudio3, e.request.variant), "it maps to a catalogue entry")
+                    XCTAssertEqual("Stable Audio 3 " + (Catalogue.variant(.stableaudio3, e.request.variant)?.label ?? ""), "Stable Audio 3 Medium")
+                } else {
+                    legacy += n
+                    XCTAssertNil(e.request.variant); XCTAssertTrue(e.request.legacyModel?.hasPrefix("stable-audio-3|small") == true, e.request.legacyModel ?? "-")
+                }
+            }
+        }
+        // 17 tagged + 4 untagged takes. (Untagged takes group with a tagged request of the same prompt, so the per-request
+        // `modelDefaulted` flag only marks some of them: the total is the invariant.)
+        XCTAssertEqual(medium, 21, "17 Medium + 4 untagged takes map to the catalogue entry")
+        XCTAssertGreaterThan(untagged, 0, "untagged requests are recorded as defaulted")
+        XCTAssertEqual(legacy, 4, "the Small-Music takes keep their legacy label")
+        print("sa3 takes: medium=\(medium) (untagged \(untagged)), legacy small=\(legacy)")
+    }
 }
