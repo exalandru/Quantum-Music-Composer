@@ -89,8 +89,12 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(m.generateProblem)
         m.generate()
         XCTAssertEqual(m.installSheet?.family, .minimax3)
+        XCTAssertEqual(m.installSheet?.isInterim, true, "MiniMax has an installer now (no precision, no conversion): Install is not pressed here, it would download")
+        // a family without an installer still says so
+        m.installSheet = nil
+        m.openInstall(.yue2, "3b")
         m.install()
-        XCTAssertTrue(m.installSheet?.message?.contains("Only the ACE-Step, Stable Audio 3 and HeartMuLa models") == true, "other families have no installer yet")
+        XCTAssertTrue(m.installSheet?.message?.contains("Only the ACE-Step, Stable Audio 3, HeartMuLa and MiniMax models") == true, "other families have no installer yet")
     }
 
     func testGenerateMessagesForOtherFields() throws {
@@ -477,7 +481,8 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(s.memoryGB(bits: 6), 11.98)
         s.models.dits = [:]
         XCTAssertTrue(s.sharedInstalledWith.isEmpty, "shared parts alone are not 'installed with SFT'")
-        XCTAssertNil(InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), "no figure yet for a family that is not built")
+        XCTAssertEqual(InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), ModelFootprints.miniMaxPeakGB, "MiniMax: the measured peak of the real run (P8)")
+        XCTAssertNil(InstallSheetState(family: .yue2, variant: "3b", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), "no figure for a family that is not built")
         XCTAssertEqual(InstallSheetState(family: .heartmula, variant: "happy-new-year", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), 13.68, "HeartMuLa: the measured 120 s peak (P7c: fp32 codec)")
     }
 

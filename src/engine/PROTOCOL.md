@@ -4,15 +4,16 @@ The app (`QMCCore.EngineHost`) talks to one persistent `qmc-engine --serve` proc
 object per line, UTF-8, `\n`-terminated. **stdout carries protocol lines only**; logs go to stderr (the host
 redirects them to `<data>/logs/engine.log`). Modelled on Quantum Image Studio's `src/engine/PROTOCOL.md`.
 This file is the contract as built (moved from `.hermes/plans/PROTOCOL-draft.md`; the differences are listed at the end).
-Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium) and `heartmula` (3B happy-new-year + HeartCodec), `convert` for all three. Every other family answers `error` `invalid` "… not built yet".
+Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium) and `heartmula` (3B happy-new-year + HeartCodec), `convert` for all three; and `minimax3` (MiniMax Music 3, interim: the engine runs the bundled `mm-synth` as a child process, no `convert`; see item 12). Every other family answers `error` `invalid` "… not built yet".
 
 ## Lifetime
 - Spawned with `posix_spawn` in its own process group (`POSIX_SPAWN_SETPGROUP`); prints `ready` first.
 - Exits (0) on `quit`, on stdin EOF, when `getppid() == 1` (polled every 2 s), on `SIGTERM` (the take being written is removed
   first). The host owns the idle policy (sends `unload` after the Settings delay). Never outlives the app.
 - `quit` / EOF while a request runs: the request ends `cancelled` (finished takes stay), then the process exits 0.
-- Host stop sequence: `quit`, then `SIGTERM` to the group after 3 s, `SIGKILL` after 10 s. The group kill
-  also reaches a running `mm-synth` child (see MiniMax below).
+- Host stop sequence: `quit`, then `SIGTERM` to the group after 3 s, `SIGKILL` after 10 s. A running `mm-synth` child is in its own
+  group (item 12); it does not need the host's group kill: the engine kills it on `quit` / EOF / `SIGTERM` / parent gone, and a
+  watchdog in the child's group does so if the engine itself is `SIGKILL`ed.
 - A request is accepted again **before** its terminal event is written: a host that sends the next request on seeing `done` /
   `cancelled` / `error` never gets `busy`.
 
@@ -23,7 +24,7 @@ Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium
 | `generate` | One request, one or more takes (seeds). One GPU job at a time: `error` `busy` (with the new request's `id`) otherwise. |
 | `convert` | Official snapshot → MLX affine prequantized directory (8 / 6 / 4 bits, group 64), atomic `<out>.partial/` rename. Unloads residents first. |
 | `enhance` | Rewrite a description for a target model with the local rewriter LLM. **Not built:** `error` `invalid`. |
-| `cancel` `{id}` | Cooperative: between load phases, planner tokens, diffusion steps, VAE chunks, tensors (`convert`). For MiniMax: `SIGTERM` to the `mm-synth` child. Stale or unknown id ignored. |
+| `cancel` `{id}` | Cooperative: between load phases, planner tokens, diffusion steps, VAE chunks, tensors (`convert`). For `minimax3`: `SIGTERM` to the child's process group, `SIGKILL` after 5 s; the terminal event is written when the group is gone. Stale or unknown id ignored. |
 | `unload` | Release every resident model (`Memory.clearCache()`), answer `unloaded`. While a request runs: `error` `busy` without `id`, nothing released. |
 | `quit` | Exit after the current boundary; a running request ends `cancelled`. |
 
@@ -77,7 +78,7 @@ Not built (`error` `invalid`). Planned: `{id, weights: <dir>, target: <family>, 
 
 | `event` | Fields | When |
 |---|---|---|
-| `ready` | `protocol: 1`, `pid`, `families` (`["acestep", "stableaudio3", "heartmula"]`) | once |
+| `ready` | `protocol: 1`, `pid`, `families` (`["acestep", "stableaudio3", "heartmula"]`, plus `"minimax3"` when the `mm-synth` runtime is configured, item 12) | once |
 | `loading` / `loaded` | `id`, `component` (`planner` \| `text_encoder` \| `condition` \| `dit` \| `vae`; stableaudio3: `text_encoder` \| `dit` \| `decoder`; later `rewriter`, `runtime`), `seconds` (loaded) | component not resident |
 | `stage` | `id`, `stage` (`plan` \| `encode` \| `diffuse` \| `decode`), `take` (0-based; only `diffuse` and `decode`) | phase change |
 | `progress` | `id`, `stage`, `step`, `steps`, `take` (diffuse/decode) | `plan`: every 8 planner tokens, `step` = tokens so far in the phase, `steps` = 0 in phase 1 (unknown) and the number of codes (5 × duration) in phase 2. `diffuse`: after each step, 1-based, `steps` total. `decode`: before each VAE chunk, `step` = chunk index (0-based), `steps` = chunk count |
@@ -104,11 +105,8 @@ Exactly one terminal event per accepted request (`done` | `cancelled` | `error`;
 
 - **stableaudio3**: per request: `stage` `encode` → the T5Gemma encoder loads, encodes, is released → DiT + decoder (if not resident) → per take: `diffuse` (one progress event per step), `decode` (one progress event per decoder chunk of 128 latents, `step` = chunk index, `steps` = chunk count), `take`. DiT and decoder stay resident between requests of this family (1.5 GB + 0.85 GB); another family's request, `convert` or `unload` releases them. No planner: no `plan` stage, no `planned` event.
 
-## MiniMax Music 3 (interim, plan D9) — not built
-`family: "minimax3"` with `weights.gguf` is served by spawning the bundled static `mm-synth`
-(`Contents/Helpers/mm-synth`) per take with a request JSON (caption, lyrics, duration, steps, seed, lm_seed, lm_cfg,
-dit_cfg, lm_top_k, output_format `wav24`), mapping its stdout (`[AR] Frame i/n`, `[DiT] Window i/n`, `[VAE] …`) to
-`progress` and its exit to `take`/`error` (`runtime`). Replaced by the MLX port without a protocol change.
+## MiniMax Music 3 (interim, plan D9)
+See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the bundled static `mm-synth` as a child process of the engine; replaced by the MLX port without a protocol change.
 
 ## Changes from the draft
 1. `weights` for acestep: converted = `{converted, shared}` as drafted; the raw form is `{root, dit, planner}` (three snapshots), not one `root`.
@@ -121,7 +119,7 @@ dit_cfg, lm_top_k, output_format `wav24`), mapping its stdout (`[AR] Frame i/n`,
 8. `EngineHost`'s decoder (`EngineEventParser`) parses every event except `convert_progress` / `converted` (returns `nil`, the line is ignored): the app has no convert client yet.
 9. P6a: family `stableaudio3` (Medium): `ready.families` gains it; `generate` fields as in the table above (duration 1–380, `params.steps` only, 44.1 kHz output, bpm/key folded into the prompt); `convert` with `weights.snapshot`; `loading`/`loaded`/`convert_progress` `component` gained `decoder`. No event or field was removed or renamed. The app's `EngineEventParser` already accepts every event used (`loading`, `loaded`, `stage`, `progress`, `take`, `done`, `error`, `cancelled`); `convert_progress` / `converted` are still ignored there.
 10. P7a: family `heartmula` (HeartMuLa 3B happy-new-year + HeartCodec-oss-20260123). Additions only; nothing was removed or renamed.
-    - `ready.families` gains `heartmula`. `error` `invalid` "family heartmula is not built yet" is gone (`minimax3`, `yue2` still answer it).
+    - `ready.families` gains `heartmula`. `error` `invalid` "family heartmula is not built yet" is gone (`yue2` still answers it (`minimax3` is built since P8)).
     - `generate`, `family: "heartmula"`. `weights`, converted (product): `{"converted": <lm dir>, "shared": <codec dir>}` (`convert --family heartmula`; family and part are checked (see item 11: the codec is not tied to the LM's `bits`); the lm directory also carries `config.json`, `tokenizer.json`, `gen_config.json`); raw (parity tests):
       `{"mula": <HeartMuLa-oss-3B-happy-new-year snapshot>, "codec": <HeartCodec-oss-20260123 snapshot>, "gen": <HeartMuLaGen snapshot>}`.
       `prompt` = the **tags** (≤ 1000 chars; comma- or newline-separated, normalised as QMC 0.3 `normalize_tags`: stripped, empty entries dropped; at least one tag, else `invalid`).
@@ -150,3 +148,30 @@ dit_cfg, lm_top_k, output_format `wav24`), mapping its stdout (`[AR] Frame i/n`,
     dtype and never derives it from the LM's `bits`; the former rule "`bits` of lm and codec must be equal" is gone, so one codec directory pairs with an LM of any precision (`weights.shared`).
     A codec manifest without `estimatorDType` or with `bits` > 0 (the 0.6.0 format, stamped with the LM's bits) is refused with `error` `weights` "... converted by an older version ... reinstall HeartMuLa".
     `convert --part codec` ignores `bits` for the manifest (it still must be 8, 6 or 4 to be a valid request). No other family's manifest has `estimatorDType`.
+12. P8: family `minimax3` (MiniMax Music 3, Q8 GGUF), interim runtime (plan D9). Additions only; nothing was removed or renamed.
+    - **The runtime.** The engine stays the app's single process. `minimax3` is served by running `mm-synth` (minimaxmusic.cpp, static, Metal) as a **child of the engine**, one process
+      per take; the app never spawns it. The host gives the path in the engine's environment: `QMC_MM_SYNTH=<absolute path>` (the app: `Contents/Helpers/mm-synth`; a checkout:
+      `build/native/mm-synth` from `make mm`). `ready.families` lists `minimax3` **only when `QMC_MM_SYNTH` is an executable file**; without it a `minimax3` request answers `error` `runtime`
+      "The MiniMax Music 3 runtime (mm-synth) was not found…". The one MiniMax-specific environment variable; `QMC_MLX_METALLIB` does not apply.
+    - **No conversion.** The weights are the Q8 GGUF set 0.3 used, as downloaded (`Serveurperso/MiniMax-Music3-GGUF` at `d4f7a6402a4ca10c8b3ca2f648c8a46c103558bc`): `weights: {"gguf": <dir>}` with
+      `MiniMax-Music3-language_model-Q8_0.gguf`, `…rvq_depth_decoder-Q8_0.gguf`, `…transformer-Q8_0.gguf`, `…condition_encoder-F32.gguf`, `…vocoder-F32.gguf`. A missing file, or one that does not start
+      with `GGUF`, → `error` `weights` naming it. If the directory has a `qmc-model.json` (the app's installer writes one: `family: "minimax3"`, `files: [{name, bytes}]`), every listed file must have
+      its size. `convert` for this family: `error` `invalid` (not applicable).
+    - `generate` fields. `prompt` = the description (1..1000 chars, required: `invalid` when blank). `lyrics` ≤ 4096; `instrumental`, or blank lyrics, sends QMC 0.3's `[Intro]…[Outro]` structure
+      tags as the lyrics and appends `Instrumental, no vocals.` to the caption. `bpm` (30–300) and `key` (`"D minor"`) are put into the caption as QMC 0.3 did (`bpm is 92.`, `key is D, and scale is minor.`),
+      on the `Basic Attributes:` line of a structured caption, and not at all when the caption already says `bpm` / `key`. `timeSignature`, `language` → `invalid` "does not apply to minimax3". `duration`
+      10–360 s, default 120 (above 360 → `invalid`; 0.3 clamped silently). `takes` 1..8, `format` `wav` | `flac` as the other families (44.1 kHz stereo 24-bit; `mm-synth` writes the 24-bit WAV, which is
+      moved to `<out>.part` and renamed; FLAC is encoded from it by the same code as the other families). `params` (unknown key → `invalid`): `steps` (integer 4–60, default 30), `lmCfg` (1–4, 1.5),
+      `ditCfg` (1–4, 1.7), `topK` (integer 1–200, 50). The seed of a take is both `seed` and `lm_seed` of `mm-synth`.
+    - **Events**, per take (every event carries `take`, plan included; there is no `planned`, and the planner runs once per take): `stage` `plan` (at the start; the model loads first) →
+      `progress` `plan` (`step` = the `[AR] Frame i/n` line, the child logs every 100th frame, `steps` = n) → `stage` `diffuse` → `progress` `diffuse` (`step` = windows finished: the child's
+      `[DiT] Window i/n` line is printed when window i is done; `steps` = n) → `stage` `decode` → `progress` `decode` (before each decoder window: `step` = index, `steps` = window count) → `take`.
+      `loading` / `loaded` are not sent. `done.peakFootprintGB` = the child's lifetime peak `phys_footprint` sampled every 0.25 s while it runs (a lower bound of the true peak); no `peakMemoryGB`.
+    - **Process rules.** The child runs in its **own process group** (it leads it; stdin `/dev/null`, stdout+stderr one pipe, no other descriptor inherited, default signal dispositions). Cancel,
+      `quit`, stdin EOF = `SIGTERM` to the group, `SIGKILL` after 5 s, and after any exit a final `SIGKILL` to the group (nothing of it outlives the request); the terminal event (`cancelled`)
+      is written after that. Engine `SIGTERM` / parent gone → the group is killed (`SIGKILL`) and the scratch directory removed before exit. Engine `SIGKILL`: a small watchdog shell in the child's group
+      (started by the `/bin/sh -c … exec mm-synth` wrapper, redirected away from the pipe) polls the engine's pid every 0.5 s and kills the group when it is gone; it ends with the child otherwise.
+      A non-zero exit → `error` `runtime` "mm-synth failed (exit N): <last four non-progress lines of its output>"; death by signal → "mm-synth was terminated by signal N: …"; exit 0 without a WAV →
+      "MiniMax Music 3 finished without writing audio". The scratch directory (`$TMPDIR/qmc-minimax-<uuid>`: the job file, the WAV, the replay JSON `mm-synth` writes) is removed in every case.
+    - **Residency.** Nothing of MiniMax is resident in the engine (the child frees its models at exit). A `minimax3` request first releases whatever family is resident (`unload`), so the child has
+      the GPU; the next request of another family loads again.

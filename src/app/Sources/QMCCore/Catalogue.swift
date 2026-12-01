@@ -92,6 +92,8 @@ public struct FamilyInfo: Equatable, Sendable, Identifiable {
     public var extraLicences: [Licence] = []
     /// Set for a licence-gated family.
     public var gate: Gate? = nil
+    /// Set for a family served by an interim runtime (MiniMax Music 3, plan D9): the install sheet says so instead of offering a precision.
+    public var interimNote: String? = nil
     public var variants: [Variant]
     var defaultVariantID: String
     /// `true` when the family cannot sing (no lyrics, no instrumental switch): lyrics are kept but unused.
@@ -175,13 +177,21 @@ public enum Catalogue {
         .init(id: "heartmula-3b-happy-new-year", label: "HeartMuLa 3B (happy-new-year)",
               downloadBytes: ModelSources.heartMuLaLM.totalBytes + ModelSources.heartMuLaGen.totalBytes, approximate: false,
               caption: "song model 3B · tokenizer"),
-        .init(id: "minimax3-q8", label: "MiniMax Music 3 (Q8)", downloadBytes: bytes(12.83), approximate: false,
-              caption: "planner 8B · diffusion model 2.4B · depth decoder · VAE (Q8 GGUF)"),
+        // MiniMax Music 3 (interim runtime): the 0.3 Q8 GGUF set, two rows as the install sheet draws them (sheet F). Real sizes: the files of the
+        // pinned revision (`ModelSources.miniMaxQ8`); nothing is converted, so what is kept is what is downloaded.
+        .init(id: "minimax3-planner", label: "Planner 8B", downloadBytes: ModelSources.miniMaxQ8.files.first { $0.path == ModelSources.miniMaxPlannerFile }!.bytes,
+              approximate: false, caption: "Q8 GGUF"),
+        .init(id: "minimax3-synth", label: "Depth decoder, diffusion model, VAE",
+              downloadBytes: ModelSources.miniMaxQ8.totalBytes - ModelSources.miniMaxQ8.files.first { $0.path == ModelSources.miniMaxPlannerFile }!.bytes,
+              approximate: false, caption: "Q8 / F32 GGUF"),
         // Not built: size from research-music-models.md (7.3 GB bf16).
         .init(id: "yue2-3b", label: "YuE2-3B", downloadBytes: bytes(7.3), approximate: true, caption: "song model 3B"),
     ]
 
     public static func component(_ id: String) -> ModelComponent? { components.first { $0.id == id } }
+
+    /// The component ids of a variant (what `InstalledModels.componentIDs` marks installed together).
+    public static func components(ofVariant family: Family, _ variant: String) -> [String] { Self.variant(family, variant)?.components ?? [] }
 
     // MARK: Controls
 
@@ -236,6 +246,8 @@ public enum Catalogue {
                 + "caption; tempo and key come from their fields. Lyrics take section tags like [Verse].",
             licence: Licence(name: "MiniMax-Music3 Community",
                              url: "https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE"),
+            interimNote: "MiniMax Music 3 runs on its own bundled runtime until our engine supports it: the weights are used as published "
+                + "(8 bits), no conversion. About 6× real time on this Mac: a 3-minute song takes ~18 minutes.",
             variants: [
                 Variant(id: "music-3", label: "Music 3 (Q8)", summary: "complete songs up to six minutes",
                         defaults: ["steps": .int(30), "lmCfg": .double(1.5), "ditCfg": .double(1.7),
@@ -245,8 +257,8 @@ public enum Catalogue {
                                    control("lmCfg", "Planner guidance", .float, 1, 4, 0.1, ""),
                                    control("ditCfg", "Synthesis guidance", .float, 1, 4, 0.1, ""),
                                    control("topK", "Planner top-k", .int, 1, 200, 1, "")],
-                        components: ["minimax3-q8"], maxDuration: 360, built: true,
-                        speedNote: "slow (~6× real time)"),
+                        components: ["minimax3-planner", "minimax3-synth"], maxDuration: 360, built: true,
+                        speedNote: "slow (~6× real time)", memoryGB: [8: ModelFootprints.miniMaxPeakGB], memoryMeasured: true),
             ], defaultVariantID: "music-3"),
         FamilyInfo(
             family: .stableaudio3, label: "Stable Audio 3",

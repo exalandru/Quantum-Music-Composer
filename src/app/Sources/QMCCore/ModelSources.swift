@@ -28,7 +28,7 @@ public struct SourceRepo: Equatable, Sendable, Identifiable {
     /// `models--ACE-Step--acestep-v15-xl-turbo`, the hub cache directory name.
     public var hubDirectoryName: String { "models--" + id.replacingOccurrences(of: "/", with: "--") }
     /// Repositories whose downloads are staged as `<hub dir>/snapshots/<revision>/` (the engine reads the commit from the folder name).
-    public var usesSnapshotLayout: Bool { ["snapshot", "mula", "codec", "gen"].contains(role) }
+    public var usesSnapshotLayout: Bool { ["snapshot", "mula", "codec", "gen", "gguf"].contains(role) }
     /// The files of the repository's top level (no subfolder): what the SA3 DiT part reads.
     public var topLevelFiles: [SourceFile] { files.filter { !$0.path.contains("/") } }
 }
@@ -128,6 +128,21 @@ public enum ModelSources {
             SourceFile("tokenizer.json", 9085657, sha256: nil),
         ])
 
+    /// MiniMax Music 3 (interim runtime, plan D9): the Q8 GGUF set QMC 0.3 ran (`src/server/qmc/engines/minimax.py`: `REPO`, `FILES`), at the same
+    /// pinned revision. NOT converted: `mm-synth` reads these files as published, so the installer only downloads (or copies from the local
+    /// Hugging Face cache) and verifies them. Sizes and LFS oids are those of the pinned revision (Hugging Face tree API, 2026-12-01). The
+    /// repository is public (no account, no licence gate); its licence is the MiniMax-Music3 Community licence.
+    public static let miniMaxQ8 = SourceRepo(
+        id: "Serveurperso/MiniMax-Music3-GGUF", role: "gguf", revision: "d4f7a6402a4ca10c8b3ca2f648c8a46c103558bc", files: [
+            SourceFile("MiniMax-Music3-language_model-Q8_0.gguf", 9127257376, sha256: "9ffa190eb5892c5c0829014dc3070b9ce8d2464636bbaae884b08f1bf6de0ad3"),
+            SourceFile("MiniMax-Music3-rvq_depth_decoder-Q8_0.gguf", 686513600, sha256: "7da73a953747f3f40857ba266a53eeb5487adbe473d4e7a53c99d5eaf9e5c3d5"),
+            SourceFile("MiniMax-Music3-transformer-Q8_0.gguf", 2602401248, sha256: "cbadca0600f325ba9263ea4dcf0d71d0361abf0733303398b9995fbadac6b38e"),
+            SourceFile("MiniMax-Music3-condition_encoder-F32.gguf", 100672192, sha256: "ebb69ec6e6d730b4dcc48ba1b51da4f201514cbaaa7cae0c8d6259d3b178efb0"),
+            SourceFile("MiniMax-Music3-vocoder-F32.gguf", 306102784, sha256: "4eaa451e54fa755cfe7b0fd15b0bfe64458db35b822e1d250488d0a2a363507d"),
+        ])
+    /// The planner (the 8B language model): the first row of the install sheet; the other four files are the second.
+    public static let miniMaxPlannerFile = "MiniMax-Music3-language_model-Q8_0.gguf"
+
     /// The repositories one ACE-Step variant needs for a full install: `shared` = root + planner (+ the variant's own repo,
     /// whose condition side the shared part is converted from); the DiT alone needs only its own repo.
     public static func aceStepDiT(_ variant: String) -> SourceRepo { variant == "turbo" ? aceStepTurbo : aceStepSFT }
@@ -145,11 +160,14 @@ public struct ModelSourceSet: Equatable, Sendable {
     public var heartLM: SourceRepo
     public var heartCodec: SourceRepo
     public var heartGen: SourceRepo
+    /// The MiniMax Music 3 GGUF repository (no conversion).
+    public var miniMax: SourceRepo
     public init(root: SourceRepo, planner: SourceRepo, turbo: SourceRepo, sft: SourceRepo,
                 sa3: SourceRepo = ModelSources.stableAudio3Medium, heartLM: SourceRepo = ModelSources.heartMuLaLM,
-                heartCodec: SourceRepo = ModelSources.heartMuLaCodec, heartGen: SourceRepo = ModelSources.heartMuLaGen) {
+                heartCodec: SourceRepo = ModelSources.heartMuLaCodec, heartGen: SourceRepo = ModelSources.heartMuLaGen,
+                miniMax: SourceRepo = ModelSources.miniMaxQ8) {
         self.root = root; self.planner = planner; self.turbo = turbo; self.sft = sft; self.sa3 = sa3
-        self.heartLM = heartLM; self.heartCodec = heartCodec; self.heartGen = heartGen
+        self.heartLM = heartLM; self.heartCodec = heartCodec; self.heartGen = heartGen; self.miniMax = miniMax
     }
     public static let pinned = ModelSourceSet(root: ModelSources.aceStepRoot, planner: ModelSources.aceStepPlanner,
                                               turbo: ModelSources.aceStepTurbo, sft: ModelSources.aceStepSFT)

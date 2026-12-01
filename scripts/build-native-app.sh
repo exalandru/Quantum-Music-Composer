@@ -1,14 +1,15 @@
 #!/bin/bash
 #
 # Assemble `dist/native/Quantum Music Composer.app` around the SwiftPM `QMC` executable (the native SwiftUI app).
-# Bundle id com.exalandru.qmc, the existing icon from assets/, `qmc-engine` + its MLX metallib in Contents/Helpers/, ad-hoc signed. The dev-only QMCVerify and the test stub
+# Bundle id com.exalandru.qmc, the existing icon from assets/, `qmc-engine` + its MLX metallib and `mm-synth` (the MiniMax Music 3 runtime, interim,
+# built by scripts/build-mm.sh) in Contents/Helpers/, ad-hoc signed. The dev-only QMCVerify and the test stub
 # are never copied into the bundle. The old menubar app (`make build-app`) is untouched.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG="$ROOT/src/app"
 APP="$ROOT/dist/native/Quantum Music Composer.app"
-VERSION="${QMC_NATIVE_VERSION:-0.6.1}"
+VERSION="${QMC_NATIVE_VERSION:-0.7.0}"
 ENGINE_PKG="$ROOT/src/engine"
 
 echo "==> building QMC (release)"
@@ -25,6 +26,11 @@ METALLIB="$METALLIB_BUNDLE/Contents/Resources/default.metallib"
 [ -x "$ENGINE" ] || { echo "the qmc-engine binary is missing at $ENGINE"; exit 1; }
 [ -f "$METALLIB" ] || { echo "the MLX metallib is missing at $METALLIB"; exit 1; }
 
+echo "==> building mm-synth (MiniMax Music 3 runtime)"
+"$ROOT/scripts/build-mm.sh"
+MM="$ROOT/build/native/mm-synth"
+[ -x "$MM" ] || { echo "the mm-synth binary is missing at $MM"; exit 1; }
+
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 cp "$BIN" "$APP/Contents/MacOS/QMC"
@@ -32,6 +38,8 @@ cp "$BIN" "$APP/Contents/MacOS/QMC"
 # so MLX's own lookup works too).
 cp "$ENGINE" "$APP/Contents/Helpers/qmc-engine"
 cp "$METALLIB" "$APP/Contents/Helpers/mlx.metallib"
+# The MiniMax runtime: one static executable (system frameworks only), run by the engine as a child (QMC_MM_SYNTH).
+cp "$MM" "$APP/Contents/Helpers/mm-synth"
 cp -R "$METALLIB_BUNDLE" "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle"
 cp "$ROOT/assets/icons/icon.icns" "$APP/Contents/Resources/icon.icns"
 
@@ -57,7 +65,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 # Helpers first (inside-out), then the app.
-for h in "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle" "$APP/Contents/Helpers/qmc-engine"; do
+for h in "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle" "$APP/Contents/Helpers/qmc-engine" "$APP/Contents/Helpers/mm-synth"; do
   codesign --force --sign - "$h"
 done
 codesign --force --sign - "$APP/Contents/Helpers/mlx.metallib" 2>/dev/null || true

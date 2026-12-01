@@ -385,7 +385,7 @@ private struct ModelRow: View {
 
             if hover {
                 Menu {
-                    Button("Change precision…") { app.changePrecision(family, variant.id) }
+                    if family != .minimax3 { Button("Change precision…") { app.changePrecision(family, variant.id) } }
                     Button("Show in Finder") { app.showModelInFinder(family, variant.id) }
                     Divider()
                     Button("Remove…", role: .destructive) { app.removeModel(family, variant.id) }

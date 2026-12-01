@@ -154,9 +154,11 @@ public final class ModelInstaller: @unchecked Sendable {
         return nil
     }
 
-    public func plan(variant: String, bits: Int, models: InstalledModels? = nil) -> InstallPlan {
+    public func plan(variant: String, bits requestedBits: Int, models: InstalledModels? = nil) -> InstallPlan {
         let have = models ?? InstalledModels.scan(models: config.models)
         let family = ModelLayout.family(ofVariant: variant)
+        // MiniMax is published at one precision: whatever the caller says, the plan is for those files.
+        let bits = family == .minimax3 ? ModelLayout.miniMaxBits : requestedBits
         let needShared = !have.shared(family).contains(bits)
         let needDit = !(have.dits[variant]?.contains(bits) ?? false)
         var repos: [SourceRepo] = []
@@ -166,6 +168,8 @@ public final class ModelInstaller: @unchecked Sendable {
             if needShared { repos.append(config.sources.heartCodec) }
         } else if family == .stableaudio3 {
             if needShared || needDit { repos.append(config.sources.sa3) }
+        } else if family == .minimax3 {
+            if needDit { repos.append(config.sources.miniMax) }
         } else {
             if needShared || needDit { repos.append(config.sources.dit(variant)) }
             if needShared { repos += [config.sources.root, config.sources.planner] }
@@ -218,8 +222,9 @@ public final class ModelInstaller: @unchecked Sendable {
     /// Installs one ACE-Step variant at `bits`. Throws `InstallError`; on `cancelled` and on a conversion failure everything
     /// this installation wrote is removed (a network failure keeps the partial downloads, they resume next time).
     @discardableResult
-    public func install(variant: String, bits: Int, progress: @escaping @Sendable (InstallProgress) -> Void) async throws -> InstallPlan {
+    public func install(variant: String, bits requestedBits: Int, progress: @escaping @Sendable (InstallProgress) -> Void) async throws -> InstallPlan {
         lock.withLock { cancelled = false }
+        let bits = ModelLayout.family(ofVariant: variant) == .minimax3 ? ModelLayout.miniMaxBits : requestedBits
         let fm = FileManager.default
         let plan = plan(variant: variant, bits: bits)
         var p = InstallProgress()
@@ -273,6 +278,23 @@ public final class ModelInstaller: @unchecked Sendable {
             }
             lock.withLock { _bytesFromLocal += usedLocal }
             if isCancelled { throw InstallError.cancelled }
+
+            // MiniMax Music 3 (interim runtime): nothing to convert, the files are placed as published.
+            if ModelLayout.family(ofVariant: variant) == .minimax3 {
+                p.phase = .converting
+                p.currentFile = ""
+                progress(p)
+                let out = ModelLayout.ditDir(config.models, variant: variant, bits: bits)
+                createdOutputs.append(out)
+                try placeMiniMax(into: out, base: p, progress: progress)
+                p.phase = .finishing
+                progress(p)
+                p.freedBytes = Self.downloadedBytes(in: staging)
+                try? fm.removeItem(at: staging)
+                p.phase = .done
+                progress(p)
+                return plan
+            }
 
             // Convert: shared once per precision, then the variant's DiT.
             p.phase = .converting
@@ -334,6 +356,65 @@ public final class ModelInstaller: @unchecked Sendable {
             throw e
         } catch {
             throw InstallError.network(error.localizedDescription)
+        }
+    }
+
+    /// MiniMax Music 3: the five GGUF files (downloaded, or the local cache's) go to `<out>.partial/`, the installer's manifest is written, and
+    /// the directory is renamed to `out`. A local-cache file is cloned (APFS, same volume: no extra space) or copied; the cache itself is
+    /// never touched. `convertProgress` reuses `tensor`/`tensors` as file i of n.
+    private func placeMiniMax(into out: URL, base: InstallProgress, progress: @escaping @Sendable (InstallProgress) -> Void) throws {
+        let fm = FileManager.default
+        let repo = config.sources.miniMax
+        let partial = URL(fileURLWithPath: out.path + ".partial")
+        try? fm.removeItem(at: out); try? fm.removeItem(at: partial)
+        do {
+            try fm.createDirectory(at: partial, withIntermediateDirectories: true)
+            var written: Int64 = 0
+            for (i, f) in repo.files.enumerated() {
+                if isCancelled { throw InstallError.cancelled }
+                let src = stagePath(repo, f)
+                let dst = partial.appendingPathComponent(f.path)
+                var isLink = false
+                if let v = try? src.resourceValues(forKeys: [.isSymbolicLinkKey]) { isLink = v.isSymbolicLink == true }
+                if isLink { try copyFile(from: src.resolvingSymlinksInPath(), to: dst) } else { try fm.moveItem(at: src, to: dst) }
+                let size = Self.size(of: dst) ?? 0
+                if size != f.bytes { throw InstallError.sizeMismatch(file: f.path, expected: f.bytes, got: size) }
+                written += f.bytes
+                var q = base
+                q.component = f.path; q.tensor = i + 1; q.tensors = repo.files.count; q.convertedBytes = written
+                progress(q)
+            }
+            let manifest: [String: Any] = [
+                "format": 1, "family": ModelLayout.manifestFamily(.minimax3), "part": ModelLayout.ditPart(.minimax3), "bits": ModelLayout.miniMaxBits,
+                "files": repo.files.map { ["name": $0.path, "bytes": $0.bytes] as [String: Any] },
+                "sourceRevision": [repo.id: repo.revision], "createdBy": "QMC installer (the GGUF files as published, not converted)",
+            ]
+            try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+                .write(to: partial.appendingPathComponent(ModelLayout.manifestName))
+            try fm.moveItem(at: partial, to: out)
+        } catch let e as InstallError {
+            try? fm.removeItem(at: partial)
+            throw e
+        } catch {
+            try? fm.removeItem(at: partial)
+            throw InstallError.convertFailed(error.localizedDescription)
+        }
+        if ConvertedManifest.read(dir: out, part: ModelLayout.ditPart(.minimax3), variant: nil, bits: ModelLayout.miniMaxBits, family: .minimax3) == nil {
+            throw InstallError.convertFailed("\(out.lastPathComponent) has no valid qmc-model.json")
+        }
+    }
+
+    /// `clonefile` (instant, no extra space) when the volume allows it, else a chunked copy that notices a cancel between chunks.
+    private func copyFile(from src: URL, to dst: URL) throws {
+        if clonefile(src.path, dst.path, 0) == 0 { return }
+        let fm = FileManager.default
+        guard fm.createFile(atPath: dst.path, contents: nil) else { throw InstallError.network("cannot create \(dst.path)") }
+        let r = try FileHandle(forReadingFrom: src), w = try FileHandle(forWritingTo: dst)
+        defer { try? r.close(); try? w.close() }
+        while true {
+            if isCancelled { throw InstallError.cancelled }
+            guard let chunk = try r.read(upToCount: 8 << 20), !chunk.isEmpty else { break }
+            try w.write(contentsOf: chunk)
         }
     }
 

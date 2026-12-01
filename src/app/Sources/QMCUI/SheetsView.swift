@@ -111,7 +111,7 @@ struct InstallSheet: View {
                         installingSection(s, p)
                     } else {
                         section("What gets installed") { componentTable(s) }
-                        section("Precision") { precision(s) }
+                        if !s.isInterim { section("Precision") { precision(s) } }
                         section("Disk · \(volume(s)) (models folder) · \(Fmt.gb(s.freeBytes)) free") { disk(s) }
                         notice(s)
                         if let g = s.gate { gateNote(s, g) }
@@ -167,7 +167,7 @@ struct InstallSheet: View {
                 let have = s.have(c)
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(have && c.id != "heartmula-codec" ? "Shared parts" : c.label).font(Theme.fontSM()).foregroundStyle(have ? Theme.muted : Theme.text)
+                        Text(have && c.id != "heartmula-codec" && !s.isInterim ? "Shared parts" : c.label).font(Theme.fontSM()).foregroundStyle(have ? Theme.muted : Theme.text)
                         if !have && !c.caption.isEmpty {
                             Text(c.caption + (c.approximate ? " · size approximate" : ""))
                                 .font(Theme.fontXS()).foregroundStyle(Theme.faint)
@@ -235,9 +235,9 @@ struct InstallSheet: View {
 
     private func disk(_ s: InstallSheetState) -> some View {
         Card {
-            diskRow("Download (official weights, deleted after conversion)", s.downloadRowText)
+            diskRow(s.isInterim ? "Download (published weights, used as they are)" : "Download (official weights, deleted after conversion)", s.downloadRowText)
             let tilde = s.sizesMeasured ? "" : "~"
-            diskRow("Converted model, kept", tilde + Fmt.gb(s.keptBytes(bits: s.bits)))
+            diskRow(s.isInterim ? "Weights, kept" : "Converted model, kept", tilde + Fmt.gb(s.keptBytes(bits: s.bits)))
             Rectangle().fill(Theme.line).frame(height: 1)
             diskRow("Needed during installation", tilde + Fmt.gb(s.neededBytes(bits: s.bits)))
             diskRow("Used once installed", tilde + Fmt.gb(s.keptBytes(bits: s.bits)))
@@ -265,7 +265,7 @@ struct InstallSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 (Text("Not enough space on \(volumeName): \(Fmt.gb(s.neededBytes(bits: s.bits))) needed, \(Fmt.gb(s.freeBytes)) free. ").bold()
                  + Text("Free \(Fmt.gb(s.shortBy)), choose another models folder in Settings"
-                        + (s.bits == 8 ? ", or pick \(other) bits (\(Fmt.gb(s.neededBytes(bits: other))) needed)." : ".")))
+                        + (s.bits == 8 && !s.isInterim ? ", or pick \(other) bits (\(Fmt.gb(s.neededBytes(bits: other))) needed)." : ".")))
                     .font(Theme.fontXS())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -274,7 +274,7 @@ struct InstallSheet: View {
         } else {
             HStack(alignment: .top, spacing: Theme.s2) {
                 Image(systemName: "info.circle").font(.system(size: Theme.iconSm)).foregroundStyle(Theme.muted)
-                Text(s.message ?? "The official weights are converted on this Mac, once. Nothing is uploaded. Converting takes a few minutes and little memory.")
+                Text(s.message ?? s.info.interimNote ?? "The official weights are converted on this Mac, once. Nothing is uploaded. Converting takes a few minutes and little memory.")
                     .font(Theme.fontXS()).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -349,7 +349,8 @@ struct InstallSheet: View {
         let parts = s.missing.map { $0.isShared ? $0.sharedSummary : $0.label }.joined(separator: " · ")
         let downloadRight = p.downloadTotal == 0 && p.phase != .preparing ? "nothing to download"
             : "\(Fmt.gb(min(p.downloadedBytes, p.downloadTotal))) / \(Fmt.gb(p.downloadTotal))"
-        let convertSub = p.tensors > 0 ? "\(p.component.replacingOccurrences(of: "_", with: " ")) · \(p.tensor) / \(p.tensors) tensors" : "starting the engine…"
+        let convertSub = s.isInterim ? (p.tensors > 0 ? "file \(p.tensor) / \(p.tensors)" : "")
+            : p.tensors > 0 ? "\(p.component.replacingOccurrences(of: "_", with: " ")) · \(p.tensor) / \(p.tensors) tensors" : "starting the engine…"
         let convertRight = p.convertedBytes > 0 ? Fmt.gb(p.convertedBytes) + " written" : ""
         let overall: Double = {
             let dl = p.downloadTotal > 0 ? Double(min(p.downloadedBytes, p.downloadTotal)) / Double(p.downloadTotal) : 1
@@ -362,12 +363,12 @@ struct InstallSheet: View {
             case .done: return 1
             }
         }()
-        return section("Installing · \(bits) bits") {
+        return section(s.isInterim ? "Installing" : "Installing · \(bits) bits") {
             Card {
-                stepRow(state: phaseIndex > 0 ? .done : .run, title: "Download official weights", sub: parts, right: downloadRight)
-                stepRow(state: phaseIndex > 1 ? .done : (phaseIndex == 1 ? .run : .todo), title: "Convert to \(bits) bits",
-                        sub: phaseIndex >= 1 ? convertSub : "on this Mac, nothing is uploaded", right: convertRight)
-                stepRow(state: phaseIndex == 2 ? .run : .todo, title: "Check and delete the downloaded originals",
+                stepRow(state: phaseIndex > 0 ? .done : .run, title: s.isInterim ? "Download the published weights" : "Download official weights", sub: parts, right: downloadRight)
+                stepRow(state: phaseIndex > 1 ? .done : (phaseIndex == 1 ? .run : .todo), title: s.isInterim ? "Place the weights (no conversion)" : "Convert to \(bits) bits",
+                        sub: phaseIndex >= 1 ? convertSub : (s.isInterim ? "used as published" : "on this Mac, nothing is uploaded"), right: convertRight)
+                stepRow(state: phaseIndex == 2 ? .run : .todo, title: s.isInterim ? "Check the files and clean up" : "Check and delete the downloaded originals",
                         sub: "", right: p.freedBytes > 0 ? "\(Fmt.gb(p.freedBytes)) freed" : "")
                 ProgressBar(fraction: overall)
                 Text("You can close this sheet and keep working: progress stays in the status bar.")
@@ -429,7 +430,7 @@ struct InstallSheet: View {
                 Button { app.chooseModelsFolder(); app.openInstall(s.family, s.variant) } label: { Text("Choose another folder…") }
                     .buttonStyle(QMCButtonStyle(kind: .primary, label: "choose folder"))
             } else {
-                Button { app.install() } label: { Text(s.changing ? "Reinstall · \(s.bits) bits" : "Install · \(s.bits) bits") }
+                Button { app.install() } label: { Text(s.isInterim ? "Install" : (s.changing ? "Reinstall · \(s.bits) bits" : "Install · \(s.bits) bits")) }
                     .buttonStyle(QMCButtonStyle(kind: .primary, label: "install"))
             }
             }

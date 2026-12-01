@@ -10,10 +10,12 @@ final class Server: @unchecked Sendable {
     private var cancelRequested = false
     private var quitRequested = false
     private var currentPart: String?
-    private let pipeline = ResidentPipeline()
+    let pipeline = ResidentPipeline()
+    private var currentScratch: String?
+    private var currentChild: pid_t = 0
 
     func run() {
-        Out.emit(["event": "ready", "protocol": 1, "pid": Int(getpid()), "families": GenerateRequest.families])
+        Out.emit(["event": "ready", "protocol": 1, "pid": Int(getpid()), "families": GenerateRequest.families + (MiniMax.synth == nil ? [] : ["minimax3"])])
         startOrphanWatch()
         while let line = readLine(strippingNewline: true) {
             handle(line)
@@ -28,20 +30,33 @@ final class Server: @unchecked Sendable {
         let t = Thread {
             while true {
                 sleep(2)
-                if getppid() == 1 { Out.log("parent is gone, exiting"); self.removePart(); exit(0) }
+                if getppid() == 1 { Out.log("parent is gone, exiting"); self.abandon(); exit(0) }
             }
         }
         t.start()
     }
 
-    private func setPart(_ p: String?) { lock.lock(); currentPart = p; lock.unlock() }
+    func setPart(_ p: String?) { lock.lock(); currentPart = p; lock.unlock() }
 
     func removePart() {
         lock.lock(); let p = currentPart; lock.unlock()
         if let p { try? FileManager.default.removeItem(atPath: p) }
     }
 
-    private var shouldStop: Bool { lock.lock(); defer { lock.unlock() }; return cancelRequested || quitRequested }
+    func setScratch(_ p: String?) { lock.lock(); currentScratch = p; lock.unlock() }
+    /// The `mm-synth` child being run (its pid is its process group id), `nil` between takes.
+    func setChild(_ pid: pid_t?) { lock.lock(); currentChild = pid ?? 0; lock.unlock() }
+
+    /// The engine is leaving without finishing its request (SIGTERM, parent gone): the take being written goes, and so does a
+    /// running `mm-synth` with everything in its group. The child never outlives the engine.
+    func abandon() {
+        lock.lock(); let c = currentChild; let s = currentScratch; lock.unlock()
+        if c > 0 { killpg(c, SIGKILL) }
+        removePart()
+        if let s { try? FileManager.default.removeItem(atPath: s) }
+    }
+
+    var shouldStop: Bool { lock.lock(); defer { lock.unlock() }; return cancelRequested || quitRequested }
 
     private func begin(_ id: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -155,7 +170,7 @@ final class Server: @unchecked Sendable {
 
     // MARK: generate
 
-    private func terminal(_ error: Error, id: String, completed: [Int]) -> [String: Any] {
+    func terminal(_ error: Error, id: String, completed: [Int]) -> [String: Any] {
         func err(_ code: String, _ m: String) -> [String: Any] { ["event": "error", "id": id, "code": code, "message": m, "completed": completed] }
         if let q = error as? QMCError {
             switch q {
@@ -282,6 +297,7 @@ final class Server: @unchecked Sendable {
         let id = (o["id"] as? String) ?? ""
         if (o["family"] as? String) == "stableaudio3" { return await runGenerateSA3(o) }
         if (o["family"] as? String) == "heartmula" { return await runGenerateHeart(o) }
+        if (o["family"] as? String) == "minimax3" { return await runGenerateMiniMax(o) }
         var completed: [Int] = []
         do {
             let req = try GenerateRequest.parse(o)

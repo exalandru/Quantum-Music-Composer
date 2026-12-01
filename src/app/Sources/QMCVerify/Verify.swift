@@ -72,6 +72,10 @@ enum VerifyMain {
             sa3Real()
         case "heart-real":
             heartReal()
+        case "minimax-real":
+            minimaxReal()
+        case "minimax-cancel":
+            minimaxCancel()
         case "capture-heart-real":
             guard args.count >= 3 else { fail("usage: QMCVerify capture-heart-real <out-dir>") }
             let app = NSApplication.shared
@@ -324,6 +328,119 @@ enum VerifyMain {
         exit(0)
     }
 
+    /// `QMCVerify minimax-real`: MiniMax Music 3 through the real installer (no engine involved: nothing is converted) from the local hub cache
+    /// (`QMC_P8_HF`) into `QMC_P8_MODELS`: the five GGUF files placed as published, the manifest, 0 bytes downloaded.
+    static func minimaxReal() {
+        let env = ProcessInfo.processInfo.environment
+        guard let m = env["QMC_P8_MODELS"], let hf = env["QMC_P8_HF"] else { fail("QMC_P8_MODELS and QMC_P8_HF are required") }
+        let models = URL(fileURLWithPath: m, isDirectory: true)
+        let paths = Paths(root: dataRoot())
+        try? paths.ensureDirectories()
+        var settings = QMCCore.Settings.load(from: paths.settingsURL)
+        settings.modelsFolder = models.path
+        settings.localHFCache = hf
+        settings.lastImport = .init(source: "p8 scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
+        try! settings.save(to: paths.settingsURL)
+        struct NoConvert: ModelConverter {
+            func convert(_ cmd: ConvertCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
+                fail("MiniMax must not ask the engine to convert anything")
+            }
+            func cancel(id: String) {}
+        }
+        let inst = ModelInstaller(config: .init(models: models, localHFCache: URL(fileURLWithPath: hf, isDirectory: true)), converter: NoConvert())
+        let plan = inst.plan(variant: "music-3", bits: 8)
+        print("plan: repos=\(plan.repos.map(\.id)) fetch=\(plan.fetchBytes) B, local files=\(plan.localFiles) (\(plan.localBytes) B), kept~\(plan.convertedBytes) B, shared=\(plan.needShared) dit=\(plan.needDit)")
+        let sem = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var failure: Error?
+        let started = Date()
+        Task.detached {
+            let lastPrint = LockedBox(Date.distantPast)
+            do {
+                try await inst.install(variant: "music-3", bits: 8) { p in
+                    if Date().timeIntervalSince(lastPrint.get) > 2 || p.phase == .done {
+                        lastPrint.set(Date())
+                        print("  [\(Int(Date().timeIntervalSince(started))) s] \(p.phase.rawValue) download \(p.downloadedBytes)/\(p.downloadTotal) place file \(p.tensor)/\(p.tensors) \(p.convertedBytes) B freed \(p.freedBytes)")
+                    }
+                }
+            } catch { failure = error }
+            sem.signal()
+        }
+        sem.wait()
+        if let failure { fail("install failed: \(failure)") }
+        print("install: done in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+        print("install: bytesDownloaded=\(inst.bytesDownloaded) bytesFromLocal=\(inst.bytesFromLocal)")
+        precondition(inst.bytesDownloaded == 0, "nothing may be downloaded from a local source")
+        let state = InstalledModels.scan(models: models)
+        print("install: usable bits = \(state.usableBits(variant: "music-3")), components = \(state.componentIDs.sorted()), kept \(state.keptBytes(variant: "music-3", bits: 8)) B, weights = \(state.weights(models: models, variant: "music-3") ?? [:])")
+        let dir = ModelLayout.ditDir(models, variant: "music-3", bits: 8)
+        let mf = (try? Data(contentsOf: dir.appendingPathComponent("qmc-model.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        print("manifest: family=\(mf["family"] ?? "-") part=\(mf["part"] ?? "-") bits=\(mf["bits"] ?? "-") sourceRevision=\(mf["sourceRevision"] ?? "-")")
+        exit(0)
+    }
+
+    nonisolated static func pgrep(_ pattern: String) -> String {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        p.arguments = ["-fl", pattern]
+        let out = Pipe()
+        p.standardOutput = out
+        try? p.run()
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// `QMCVerify minimax-cancel <qmc-engine> <mm-synth>`: the real engine and the real runtime, one 30 s MiniMax request queued through the
+    /// app's Queue; once synthesis has started the request is cancelled (what the cancel button does). Prints how long the engine took to
+    /// answer `cancelled` and what `pgrep` finds right after it, and after the engine was stopped.
+    static func minimaxCancel() {
+        let env = ProcessInfo.processInfo.environment
+        guard CommandLine.arguments.count >= 4, let m = env["QMC_P8_MODELS"] else { fail("usage: QMC_P8_MODELS=… QMCVerify minimax-cancel <qmc-engine> <mm-synth>") }
+        let engine = URL(fileURLWithPath: CommandLine.arguments[2]), synth = CommandLine.arguments[3]
+        let models = URL(fileURLWithPath: m, isDirectory: true)
+        let paths = Paths(root: dataRoot())
+        try? paths.ensureDirectories()
+        let store = try! Store(paths: paths)
+        let host = EngineHost(config: .init(executable: engine, environment: ["QMC_MLX_METALLIB": engine.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path,
+                                                                             "QMC_MM_SYNTH": synth], logURL: paths.engineLogURL))
+        let q = try! Queue(store: store, runner: host, weights: { _ in InstalledModels.scan(models: models).weights(models: models, variant: "music-3") ?? [:] })
+        let project = try! store.createProject(title: "MiniMax cancel")
+        let stage = LockedBox("")
+        let cancelAt = LockedBox(Date.distantPast)
+        let finishedAt = LockedBox(Date.distantPast)
+        let status = LockedBox("")
+        let seenPids = LockedBox("")
+        let sem = DispatchSemaphore(value: 0)
+        let cancelled = LockedBox(false)
+        q.onEvent = { e in
+            switch e {
+            case .progress(_, _, let s, let step, let steps):
+                if s != stage.get { stage.set(s); print("stage \(s) (step \(step)/\(steps))") }
+                if s == "diffuse" && !cancelled.get {
+                    cancelled.set(true)
+                    seenPids.set(VerifyMain.pgrep("mm-synth|qmc-engine --serve"))
+                    print("pgrep while running:\n\(seenPids.get)")
+                    cancelAt.set(Date())
+                    q.cancelRunning()
+                }
+            case .finished(_, let st):
+                finishedAt.set(Date()); status.set("\(st)"); sem.signal()
+            default: break
+            }
+        }
+        let d = DraftRequest(family: .minimax3, variant: "music-3", prompt: "Synthwave, driving, nostalgic, instrumental", lyrics: "", instrumental: true, duration: 30, takes: 1)
+        _ = try! q.enqueue(projectID: project.id, draft: d, seeds: [8101])
+        if sem.wait(timeout: .now() + 600) == .timedOut { fail("the request did not finish") }
+        let answered = finishedAt.get.timeIntervalSince(cancelAt.get)
+        print("request ended \(status.get) \(String(format: "%.2f", answered)) s after the cancel")
+        print("pgrep after the terminal event (engine still running, no job):\n\(VerifyMain.pgrep("mm-synth|qmc-engine --serve"))")
+        let stopped = DispatchSemaphore(value: 0)
+        Task.detached { await host.stopAndWait(); stopped.signal() }
+        stopped.wait()
+        print("pgrep after the engine was stopped: [\(VerifyMain.pgrep("mm-synth|qmc-engine --serve"))]")
+        exit(0)
+    }
+
     /// `QMCVerify real-prepare`: a project in the scratch library and one persisted request (2 takes of 30 s, planner on,
     /// no lyrics: the model writes them). The queue is paused while it is written; the app binary then works it off.
     static func realPrepare() {
@@ -339,6 +456,18 @@ enum VerifyMain {
         try! q.pause()
         // QMC_P5_LYRICS (text): a second request with typed lyrics in the same project (the planner does not write lyrics).
         let typed = ProcessInfo.processInfo.environment["QMC_P5_LYRICS"] ?? ""
+        if ProcessInfo.processInfo.environment["QMC_P8_MINIMAX"] == "1" {
+            let env = ProcessInfo.processInfo.environment
+            let mp = try! store.projectSummaries().first { $0.project.title == "MiniMax real" }?.project ?? store.createProject(title: "MiniMax real")
+            let md = DraftRequest(family: .minimax3, variant: "music-3",
+                                  prompt: "Synthwave, driving, nostalgic: warm analog pads, a pulsing bassline, gated-reverb drums",
+                                  lyrics: "", instrumental: true, bpm: 100, key: "D minor", duration: Double(env["QMC_P8_SECONDS"] ?? "") ?? 30,
+                                  takes: Int(env["QMC_P8_TAKES"] ?? "") ?? 1)
+            let mr = try! q.enqueue(projectID: mp.id, draft: md, seeds: Array([8201, 8202].prefix(md.takes)))
+            try! store.setMeta(Queue.pausedKey, nil)
+            print("queued request \(mr.id) (MiniMax Music 3, \(md.takes) take(s), \(Int(md.duration ?? 0)) s) in project \(mp.id)")
+            exit(0)
+        }
         if ProcessInfo.processInfo.environment["QMC_P7B_HEART"] == "1" {
             let hp = try! store.projectSummaries().first { $0.project.title == "HeartMuLa real" }?.project ?? store.createProject(title: "HeartMuLa real")
             let hd = DraftRequest(family: .heartmula, variant: "happy-new-year", prompt: heartTags, lyrics: heartLyrics, duration: 30, takes: Int(ProcessInfo.processInfo.environment["QMC_P7C_TAKES"] ?? "") ?? 2)
@@ -664,11 +793,7 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         }
         fakeConverted(paths.modelsDir, part: "shared", variant: nil, bits: 8, family: .stableaudio3)
         fakeConverted(paths.modelsDir, part: "dit", variant: "medium", bits: 8, family: .stableaudio3)
-        for id in ["minimax3-q8"] {
-            let d = paths.modelsDir.appendingPathComponent(id)
-            try? fm.createDirectory(at: d, withIntermediateDirectories: true)
-            try? Data(repeating: 0, count: 1024).write(to: d.appendingPathComponent("weights.bin"))
-        }
+        fakeConverted(paths.modelsDir, part: "gguf", variant: "music-3", bits: ModelLayout.miniMaxBits, family: .minimax3)
         app.refreshStatus()
         app.reloadAll()
         if let s = app.projects.first(where: { $0.project.title == "Synthwave" }) ?? app.projects.first { app.selectProject(s.id) }

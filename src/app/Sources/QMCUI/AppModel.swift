@@ -14,11 +14,14 @@ public struct TakeProgress: Equatable {
     public var steps: Int
     /// When each take index first reported progress (for the time-left estimate).
     public var started: [Int: Date] = [:]
+    /// MiniMax Music 3 reports three phases of very different length (planning, synthesis, decoding): no estimate can come from the
+    /// steps of one of them, so none is given.
+    public var phased = false
 
     /// Seconds left for the current take, once at least one step is done.
     public func secondsLeft(now: Date = Date()) -> Double? {
         // HeartMuLa's `generate` steps are an upper bound (the model ends the song itself): no estimate from them.
-        guard let i = take, let s = started[i], step > 0, steps > step, stage != "generate" else { return nil }
+        guard let i = take, let s = started[i], step > 0, steps > step, stage != "generate", !phased else { return nil }
         let per = now.timeIntervalSince(s) / Double(step)
         return per * Double(steps - step)
     }
@@ -89,6 +92,8 @@ public struct InstallSheetState {
     public var isAceStep: Bool { family == .acestep }
     /// The families whose weights the installer downloads and converts (sizes measured, install state from the manifests).
     public var managed: Bool { ModelLayout.convertedFamilies.contains(family) }
+    /// MiniMax Music 3 (interim runtime): published at one precision, installed as downloaded: no precision choice, no conversion.
+    public var isInterim: Bool { info.interimNote != nil }
     /// The family's licence gate, when the install needs files from the network: files found in the local Hugging Face cache need
     /// neither the licence nor a token.
     public var gate: Gate? {
@@ -123,6 +128,8 @@ public struct InstallSheetState {
 
     /// Bytes kept on disk once installed: measured converted sizes for ACE-Step, `bits / 32` of the download otherwise.
     public func keptBytes(of c: ModelComponent, bits b: Int) -> Int64 {
+        // Nothing is converted for MiniMax: what is kept is what is downloaded.
+        if isInterim { return c.downloadBytes }
         guard managed, let f = ModelFootprints.footprint(variant: variant, bits: b) else {
             return Int64(Double(c.downloadBytes) * Double(b) / 32.0)
         }
@@ -167,6 +174,7 @@ public struct InstallSheetState {
         managed ? ModelFootprints.recommendation(variant: variant, ramBytes: ramBytes) : nil
     }
     public var recommendedBits: Int {
+        if isInterim { return ModelLayout.miniMaxBits }
         if case .bits(let b)? = recommendation { return b }
         if case .doesNotFit? = recommendation { return 6 }
         return ramBytes >= 32 * 1_073_741_824 ? 8 : 6
@@ -252,6 +260,8 @@ public final class AppModel {
     public private(set) var peakFootprintGB: Double?
     public private(set) var installedComponents: Set<String> = []
     public private(set) var installedModels = InstalledModels()
+    /// The family of the request the engine is working on (from its events), `nil` when idle.
+    private var runningFamily: Family?
     /// The installation in progress (the sheet may be closed; the status bar shows it).
     public private(set) var installRun: InstallSheetState?
     @ObservationIgnored private var installer: ModelInstaller?
@@ -405,7 +415,7 @@ public final class AppModel {
         freeBytes = ModelFiles.freeBytes(at: settings.modelsURL(in: paths))
         let models = settings.modelsURL(in: paths)
         installedModels = InstalledModels.scan(models: models)
-        installedComponents = ModelFiles.installed(in: models).filter { !$0.hasPrefix("acestep-") && !$0.hasPrefix("stableaudio3-") && !$0.hasPrefix("heartmula-") }.union(installedModels.componentIDs)
+        installedComponents = ModelFiles.installed(in: models).filter { !$0.hasPrefix("acestep-") && !$0.hasPrefix("stableaudio3-") && !$0.hasPrefix("heartmula-") && !$0.hasPrefix("minimax3-") }.union(installedModels.componentIDs)
         tokenIsSet = tokens.read() != nil
         if host == nil { engineLine = "No engine" }
         else if host!.isBusy { engineLine = "Engine busy" }
@@ -420,11 +430,13 @@ public final class AppModel {
             var p = progress ?? TakeProgress(take: take, stage: stage, step: step, steps: steps)
             if let t = take, p.started[t] == nil { p.started[t] = Date() }
             p.take = take; p.stage = stage; p.step = step; p.steps = steps
+            p.phased = runningFamily == .minimax3
             progress = p
             if queueSnapshot?.running == nil { refreshQueue() }
         case .changed:
             reloadAll(); reloadFeed(); refreshQueue()
         case .finished:
+            runningFamily = nil
             reloadAll(); reloadFeed(); refreshQueue(); refreshStatus()
         }
     }
@@ -432,6 +444,7 @@ public final class AppModel {
     private func observe(_ cmd: GenerateCommand, _ ev: EngineEvent) {
         switch ev {
         case .loaded, .stage, .progress:
+            runningFamily = cmd.family
             loadedModel = ModelNames.shortName(family: cmd.family, variant: cmd.variant)
         case .done(_, _, let mem, let foot):
             if let g = foot ?? mem { peakFootprintGB = g }
@@ -888,7 +901,7 @@ public final class AppModel {
     public func install() {
         guard var s = installSheet, !s.isInstalling else { return }
         guard s.managed else {
-            s.message = "Only the ACE-Step, Stable Audio 3 and HeartMuLa models can be installed in this build."
+            s.message = "Only the ACE-Step, Stable Audio 3, HeartMuLa and MiniMax models can be installed in this build."
             installSheet = s
             return
         }
@@ -1054,7 +1067,7 @@ public final class AppModel {
     /// Row menu → Remove…: asks first (`pendingRemoveModel`), `confirmRemoveModel` deletes.
     public func removeModel(_ f: Family, _ v: String) {
         popup = .none
-        guard ModelLayout.convertedFamilies.contains(f) else { showToast("Only the ACE-Step, Stable Audio 3 and HeartMuLa models can be removed in this build"); return }
+        guard ModelLayout.convertedFamilies.contains(f) else { showToast("Only the ACE-Step, Stable Audio 3, HeartMuLa and MiniMax models can be removed in this build"); return }
         pendingRemoveModel = (f, v)
     }
 

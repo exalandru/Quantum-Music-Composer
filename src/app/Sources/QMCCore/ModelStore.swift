@@ -1,8 +1,10 @@
 import Foundation
 
 /// Where converted models live: `<models folder>/acestep/{shared,turbo,sft}-<bits>bit/` and
-/// `<models folder>/stableaudio3/{shared,medium}-<bits>bit/` and `<models folder>/heartmula/{codec,lm-<bits>bit}/`. What is installed is decided by
-/// the `qmc-model.json` the engine's `convert` writes into each directory (not by the directory existing).
+/// `<models folder>/stableaudio3/{shared,medium}-<bits>bit/` and `<models folder>/heartmula/{codec,lm-<bits>bit}/` and, MiniMax Music 3 (interim
+/// runtime, not converted), `<models folder>/minimax3/gguf/` (the Q8 GGUF files as published, the installer writes the manifest). What is
+/// installed is decided by the `qmc-model.json` the engine's `convert` (or the installer, for MiniMax) writes into each directory (not by the
+/// directory existing).
 public enum ModelLayout {
     public static let manifestName = "qmc-model.json"
     /// Where the installer parks downloaded originals until they are converted (hidden, inside the models folder so the
@@ -10,11 +12,14 @@ public enum ModelLayout {
     public static let stagingName = ".install"
 
     /// Families whose weights the app converts through the engine, and their variants.
-    public static let convertedFamilies: [Family] = [.acestep, .stableaudio3, .heartmula]
+    public static let convertedFamilies: [Family] = [.acestep, .stableaudio3, .heartmula, .minimax3]
+    /// MiniMax's weights are stored at the one precision they are published at; the sheet has no choice.
+    public static let miniMaxBits = 8
     public static func variants(of family: Family) -> [String] {
         switch family {
         case .stableaudio3: return ["medium"]
         case .heartmula: return ["happy-new-year"]
+        case .minimax3: return ["music-3"]
         default: return ["turbo", "sft"]
         }
     }
@@ -32,6 +37,8 @@ public enum ModelLayout {
     }
     public static func ditDir(_ models: URL, variant: String, bits: Int) -> URL {
         let f = family(ofVariant: variant)
+        // MiniMax: one directory whatever `bits` says (the files are used as published).
+        if f == .minimax3 { return familyDir(models, f).appendingPathComponent("gguf", isDirectory: true) }
         return familyDir(models, f).appendingPathComponent(f == .heartmula ? "lm-\(bits)bit" : "\(variant)-\(bits)bit", isDirectory: true)
     }
     /// The `bits` a shared directory's manifest carries: the precision it was converted at, except HeartMuLa's codec (0.6.1+: unquantized, 0).
@@ -40,7 +47,7 @@ public enum ModelLayout {
     public static func manifestFamily(_ family: Family) -> String { family.rawValue }
     /// The `part` of the manifest (and of the `convert` command) for the shared and the model directory of a family.
     public static func sharedPart(_ family: Family) -> String { family == .heartmula ? "codec" : "shared" }
-    public static func ditPart(_ family: Family) -> String { family == .heartmula ? "lm" : "dit" }
+    public static func ditPart(_ family: Family) -> String { family == .heartmula ? "lm" : family == .minimax3 ? "gguf" : "dit" }
     public static func stagingDir(_ models: URL) -> URL { models.appendingPathComponent(stagingName, isDirectory: true) }
 }
 
@@ -91,10 +98,12 @@ public struct InstalledModels: Equatable, Sendable {
 
     /// Precisions with a valid shared directory of `family`.
     public func shared(_ family: Family) -> Set<Int> {
-        switch family { case .stableaudio3: return sharedSA3; case .heartmula: return sharedHeart; default: return shared }
+        // MiniMax has no shared part: nothing to be missing (its one directory is the "dit" of the variant).
+        switch family { case .stableaudio3: return sharedSA3; case .heartmula: return sharedHeart; case .minimax3: return [ModelLayout.miniMaxBits]; default: return shared }
     }
     public func sharedBytes(_ family: Family, bits: Int) -> Int64 {
-        (family == .stableaudio3 ? sharedSA3Bytes : family == .heartmula ? sharedHeartBytes : sharedBytes)[bits] ?? 0
+        if family == .minimax3 { return 0 }
+        return (family == .stableaudio3 ? sharedSA3Bytes : family == .heartmula ? sharedHeartBytes : sharedBytes)[bits] ?? 0
     }
 
     public static func scan(models: URL) -> InstalledModels {
@@ -137,12 +146,14 @@ public struct InstalledModels: Equatable, Sendable {
         for v in ModelLayout.variants(of: .acestep) where !usableBits(variant: v).isEmpty { ids.insert("acestep-\(v)"); ids.insert("acestep-shared") }
         if !usableBits(variant: "medium").isEmpty { ids.insert("stableaudio3-medium"); ids.insert("stableaudio3-shared") }
         if !usableBits(variant: "happy-new-year").isEmpty { ids.insert("heartmula-3b-happy-new-year"); ids.insert("heartmula-codec") }
+        if !usableBits(variant: "music-3").isEmpty { ids.formUnion(Catalogue.components(ofVariant: .minimax3, "music-3")) }
         return ids
     }
 
     /// The weights of a `generate` request: `{converted, shared}`.
     public func weights(models: URL, variant: String) -> [String: String]? {
         guard let b = bestBits(variant: variant) else { return nil }
+        if ModelLayout.family(ofVariant: variant) == .minimax3 { return ["gguf": ModelLayout.ditDir(models, variant: variant, bits: b).path] }
         return ["converted": ModelLayout.ditDir(models, variant: variant, bits: b).path,
                 "shared": ModelLayout.sharedDir(models, bits: b, family: ModelLayout.family(ofVariant: variant)).path]
     }
@@ -164,6 +175,7 @@ public struct InstalledModels: Equatable, Sendable {
             let dir = ModelLayout.ditDir(models, variant: variant, bits: b)
             if fm.fileExists(atPath: dir.path) { freed += Disk.directorySize(dir); try? fm.removeItem(at: dir) }
         }
+        if family == .minimax3 { return freed }  // no shared part
         let after = scan(models: models)
         if family == .heartmula {
             // One codec directory for every precision: it goes only when no LM precision is left.
@@ -201,6 +213,7 @@ extension InstalledModels {
         let fm = FileManager.default
         let family = ModelLayout.family(ofVariant: variant)
         var freed: Int64 = 0
+        if family == .minimax3 { return 0 }  // one precision only: nothing to change
         for b in bitsOptions where b != bits {
             let dir = ModelLayout.ditDir(models, variant: variant, bits: b)
             if fm.fileExists(atPath: dir.path) { freed += Disk.directorySize(dir); try? fm.removeItem(at: dir) }

@@ -46,7 +46,14 @@ public enum ModelFootprints {
         ],
     ]
 
-    static func table(_ variant: String) -> [Int: AceFootprint]? { acestep[variant] ?? stableaudio3[variant] ?? heartmula[variant] }
+    /// MiniMax Music 3 (interim runtime): the Q8 GGUF files as downloaded (nothing is converted), and the child process's peak
+    /// `phys_footprint` of the real 30 s run (P8: `done.peakFootprintGB`, M3 Ultra 96 GB, `tools/bench/footprints-minimax.json`). One precision only.
+    public static let miniMaxPeakGB = 13.58
+    public static let minimax: [String: [Int: AceFootprint]] = [
+        "music-3": [8: AceFootprint(bits: 8, ditBytes: ModelSources.miniMaxQ8.totalBytes, sharedBytes: 0, peakGB: miniMaxPeakGB)],
+    ]
+
+    static func table(_ variant: String) -> [Int: AceFootprint]? { acestep[variant] ?? stableaudio3[variant] ?? heartmula[variant] ?? minimax[variant] }
 
     public static func footprint(variant: String, bits: Int) -> AceFootprint? { table(variant)?[bits] }
 
@@ -59,7 +66,8 @@ public enum ModelFootprints {
     /// 8 bits when its peak plus the headroom fits the RAM, else 6, else does-not-fit. `ramBytes` is the physical memory
     /// (a "96 GB" Mac has 96 x 2^30 bytes).
     public static func recommendation(variant: String, ramBytes: UInt64) -> Recommendation? {
-        guard let tbl = table(variant), let p8 = tbl[8], let p6 = tbl[6] else { return nil }
+        // MiniMax has one precision: when 8 does not fit there is no smaller one.
+        guard let tbl = table(variant), let p8 = tbl[8], let p6 = tbl[6] ?? (variant == "music-3" ? p8 : nil) else { return nil }
         let ram = Double(ramBytes) / 1_073_741_824
         if p8.peakGB + headroomGB <= ram { return .bits(8) }
         if p6.peakGB + headroomGB <= ram { return .bits(6) }

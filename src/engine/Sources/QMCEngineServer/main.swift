@@ -41,7 +41,7 @@ if args.contains("--serve") {
     let server = Server()
     signal(SIGTERM, SIG_IGN)
     let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
-    src.setEventHandler { server.removePart(); exit(0) }
+    src.setEventHandler { server.abandon(); exit(0) }
     src.resume()
     server.run()
 } else if args.count > 1, args[1] == "convert", arg("--family") == "heartmula" {

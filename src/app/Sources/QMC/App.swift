@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 enum Boot {
     /// `QMC_DATA_ROOT` redirects the library. The engine is the `qmc-engine` bundled in `Contents/Helpers/` (with its MLX
-    /// metallib next to it); `QMC_ENGINE_PATH` overrides it for development (a stub then needs no weights).
+    /// metallib and `mm-synth` next to it); `QMC_ENGINE_PATH` overrides it for development (a stub then needs no weights).
     /// `QMC_KEYCHAIN_SERVICE` names another Keychain service for the Hugging Face token (scratch runs; the default is the product's).
     static let model: AppModel = {
         let env = ProcessInfo.processInfo.environment
@@ -18,8 +18,11 @@ enum Boot {
         let engine = helpers.appendingPathComponent("qmc-engine")
         guard FileManager.default.isExecutableFile(atPath: engine.path) else { return AppModel(paths: .standard(), tokens: tokens) }
         let metallib = helpers.appendingPathComponent("mlx.metallib")
-        return AppModel(paths: .standard(), engineURL: engine, tokens: tokens, requireInstalledModels: true,
-                        engineEnvironment: ["QMC_MLX_METALLIB": metallib.path])
+        var environment = ["QMC_MLX_METALLIB": metallib.path]
+        // MiniMax Music 3 (interim): the engine runs the bundled `mm-synth` as a child; the app only says where it is.
+        let synth = helpers.appendingPathComponent("mm-synth")
+        if FileManager.default.isExecutableFile(atPath: synth.path) { environment["QMC_MM_SYNTH"] = synth.path }
+        return AppModel(paths: .standard(), engineURL: engine, tokens: tokens, requireInstalledModels: true, engineEnvironment: environment)
     }()
 }
 
