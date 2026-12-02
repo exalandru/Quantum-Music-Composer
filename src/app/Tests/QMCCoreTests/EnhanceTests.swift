@@ -41,7 +41,7 @@ final class EnhanceTests: XCTestCase {
     func testThePinIsZeroPointThrees() {
         let r = ModelSources.rewriter
         XCTAssertEqual(r.id, "mlx-community/Qwen3-4B-Instruct-2507-4bit")
-        XCTAssertEqual(r.revision, "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b", "src/server/qmc/enhance/catalogue.py REVISION")
+        XCTAssertEqual(r.revision, "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b", "QMC 0.3 qmc/enhance/catalogue.py REVISION (commit c25d628)")
         XCTAssertEqual(r.revision.count, 40)
         XCTAssertEqual(r.files.map(\.path), r.files.map(\.path).sorted())
         XCTAssertFalse(r.files.contains { $0.path == "README.md" || $0.path == ".gitattributes" })

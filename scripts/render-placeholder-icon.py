@@ -1,11 +1,11 @@
 """Render the placeholder app icon: a blue-tinted dark squircle with a waveform in the accent colour.
 
 A stand-in, and meant to be replaced: the real icon should be drawn by hand and exported into `assets/icons/png/`, which
-`make app-icon` then packs (see `src/menubar/pack-app-icon.mjs` for why this repository does not rasterize artwork).
+`make app-icon` then packs (see `scripts/pack-app-icon.mjs` for why this repository does not rasterize artwork).
 This exists so that the app has *an* icon, drawn natively at each size rather than shrunk: a 16 px icon is a different
 drawing from a 1024 px one, with fewer and thicker bars.
 
-    uv run --project src/server python scripts/render-placeholder-icon.py
+    uv run --no-project --with pillow python scripts/render-placeholder-icon.py
 """
 
 from pathlib import Path

@@ -1,7 +1,7 @@
 import Foundation
 
 // The Enhance rules: what the rewriter is asked, and above all what it is refused. A line-for-line port of QMC 0.3's
-// `src/server/qmc/enhance/{profiles,prompt,__init__}.py` (the behaviour contract), pure functions over strings: no MLX, no weights.
+// `git show c25d628:src/server/qmc/enhance/{profiles,prompt,__init__}.py` (the behaviour contract), pure functions over strings: no MLX, no weights.
 // A rule that must hold is enforced here, not asked of the model: the system prompt asks for it, `check` makes it true.
 // Python's `len`/slicing count code points, so every length and index below is in Unicode scalars, not Characters.
 

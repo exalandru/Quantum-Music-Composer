@@ -1,16 +1,13 @@
 #!/bin/bash
 #
-# Package QMC.app into a distributable disk image.
+# Package dist/Quantum Music Composer.app into dist/Quantum-Music-Composer-<version>.dmg.
 #
-# The DMG was produced by the Tauri bundler before v2. SwiftPM has no bundler,
-# so the app is assembled by hand (`bundle-menubar.sh`) and the image is made
+# SwiftPM has no bundler, so the app is assembled by hand (`build-app.sh`) and the image is made
 # here: `hdiutil` over a staging directory holding the app and a symlink to
 # /Applications, which is the drag-to-install layout macOS users expect.
 #
-# The version is read from the built app's `Info.plist` rather than from
-# `pyproject.toml`. Both would give the same answer today, but only one of them
-# is a statement about the bundle actually being packaged -- reading the source
-# again would let a stale `dist/app/QMC.app` ship under a fresh version number.
+# The version is read from the built app's `Info.plist`: it is a statement about the bundle actually
+# being packaged, so a stale app cannot ship under a fresh version number.
 #
 # ## Why this is a two-stage build
 #
@@ -20,7 +17,7 @@
 # image, mount it, let Finder arrange it, unmount, then convert to UDZO. The
 # single `hdiutil create -format UDZO` this replaces could not carry any of it,
 # which is why the window opened with Finder's defaults -- and why Applications
-# sat to the LEFT of QMC.app, making the install drag run right-to-left.
+# sat to the LEFT of the app, making the install drag run right-to-left.
 #
 # The background is `assets/dmg/background*.png`, committed to the repository and
 # regenerated only on demand by `make dmg-background`. Nothing here draws it, so
@@ -28,12 +25,15 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DIST="$ROOT/dist/app"
-APP="$DIST/QMC.app"
+DIST="$ROOT/dist"
+APP_NAME="Quantum Music Composer.app"
+APP="$DIST/$APP_NAME"
+STEM="Quantum-Music-Composer"
+VOLUME_PREFIX="Quantum Music Composer"
 ART="$ROOT/assets/dmg"
 
 [ -d "$APP" ] || {
-  echo "$APP is missing. Run 'make build-app' first."
+  echo "$APP is missing. Run 'make app' first."
   exit 1
 }
 
@@ -41,8 +41,8 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
   "$APP/Contents/Info.plist" 2>/dev/null || true)"
 [ -n "$VERSION" ] || { echo "could not read CFBundleShortVersionString from the bundle"; exit 1; }
 
-DMG="$DIST/QMC-$VERSION.dmg"
-VOLUME="QMC $VERSION"
+DMG="$DIST/$STEM-$VERSION.dmg"
+VOLUME="$VOLUME_PREFIX $VERSION"
 STAGE="$(mktemp -d)"
 RW="$(mktemp -u)/rw.dmg"
 mkdir -p "$(dirname "$RW")"
@@ -58,10 +58,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> packaging QMC $VERSION"
-# `cp -R` and not a move: `dist/app/QMC.app` stays where `make build-app` put it,
+echo "==> packaging $APP_NAME $VERSION"
+# `cp -R` and not a move: the app stays where `make app` put it,
 # so building the image twice does not consume the thing it packages.
-cp -R "$APP" "$STAGE/QMC.app"
+cp -R "$APP" "$STAGE/$APP_NAME"
 ln -s /Applications "$STAGE/Applications"
 
 # The window dressing, when the artwork is present. Absent, the image is still
@@ -105,7 +105,7 @@ hdiutil create \
 MOUNTPOINT="/Volumes/$VOLUME"
 # A volume of this name left over from an interrupted build has to go first.
 # macOS does not refuse a duplicate name, it *renames* the new mount to
-# "QMC 2.2.1 1" — so `tell disk "QMC 2.2.1"` would find the stale one and dress
+# "Quantum Music Composer 1.0.0 1" — so `tell disk "Quantum Music Composer 1.0.0"` would find the stale one and dress
 # it, and this build would ship an undressed image with no error anywhere.
 if [ -d "$MOUNTPOINT" ]; then
   echo "    detaching a leftover $VOLUME"
@@ -145,22 +145,22 @@ fi
 chflags hidden "$MOUNTPOINT/.background" 2>/dev/null || true
 chflags hidden "$MOUNTPOINT/.VolumeIcon.icns" 2>/dev/null || true
 
-# Caption the icon "QMC", not "QMC.app".
+# Caption the icon "Quantum Music Composer", without ".app".
 #
 # Set on the MOUNTED copy, before Finder is told to arrange the window: applied
 # to the staging directory instead, the flag did not survive `hdiutil create`
-# and the finished image still read "QMC.app". `-a E` is the extension-hidden
-# bit; it lives in the item's own metadata, so `dist/app/QMC.app` and the
+# and the finished image still read the ".app" name. `-a E` is the extension-hidden
+# bit; it lives in the item's own metadata, so `dist/` and the
 # installed application are untouched either way.
 #
 # Best effort by nature, and the limit is worth stating so a future reader does
 # not chase it: a user who has turned on "Show all filename extensions"
-# (`NSGlobalDomain AppleShowAllExtensions`, off by default) sees "QMC.app"
+# (`NSGlobalDomain AppleShowAllExtensions`, off by default) sees the ".app" name
 # regardless. That preference deliberately overrides the per-item flag, and no
 # disk image can opt out of it — verified on a machine with it enabled, where
 # the flag is set and Finder shows the extension anyway.
-SetFile -a E "$MOUNTPOINT/QMC.app" 2>/dev/null || \
-  echo "warning: could not hide the .app extension; the icon will read 'QMC.app'"
+SetFile -a E "$MOUNTPOINT/$APP_NAME" 2>/dev/null || \
+  echo "warning: could not hide the .app extension; the icon will read '$APP_NAME'"
 
 # `bounds` is the window's frame, and the background fills its *content* area —
 # the two differ by the title bar. Setting {200,140,900,580} gave a 700-wide
@@ -178,7 +178,7 @@ TITLEBAR=28
 #
 # Everything below is deliberate:
 #
-# * QMC.app on the LEFT, Applications on the RIGHT. This is the fix that
+# * The app on the LEFT, Applications on the RIGHT. This is the fix that
 #   matters most and it costs nothing: the default layout had them reversed,
 #   so the drag people are asked to perform ran right-to-left.
 # * Coordinates are the *centres* of the icons and must agree with the artwork's
@@ -213,13 +213,16 @@ if [ "$DRESSED" != "0" ]; then
         set icon size of options to 92
         set text size of options to 12
         set background picture of options to file ".background:$BACKGROUND_FILE"
-        set position of item "QMC.app" of container window to {190, 185}
+        set position of item "$APP_NAME" of container window to {190, 185}
         set position of item "Applications" of container window to {510, 185}
         -- Force the write, then give the daemon a moment to flush it. Without
         -- the delay the .DS_Store is sometimes still buffered when we detach and
         -- the whole arrangement is lost.
         close
         open
+        -- Finder (macOS 27) reopens the window at its own default size (920 x 464 measured), and that is what the
+        -- .DS_Store then records: a bare white strip right of the 700-wide picture. Set the frame again here.
+        set the bounds of container window to {$WINDOW_LEFT, $WINDOW_TOP, $((WINDOW_LEFT + 700)), $((WINDOW_TOP + 400 + TITLEBAR))}
         update without registering applications
         delay 2
         close

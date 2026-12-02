@@ -1,6 +1,6 @@
 import Foundation
 
-/// Display rules shared with the 0.3 composer (`src/dashboard/src/composer/lib.ts`).
+/// Display rules shared with the 0.3 composer (`git show c25d628:src/dashboard/src/composer/lib.ts`).
 public enum Display {
     /// What a take is called: its description, or for a structured caption the "Basic Attributes" line.
     public static func titleOf(prompt: String) -> String {

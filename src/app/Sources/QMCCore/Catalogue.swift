@@ -15,7 +15,7 @@ public enum ComposeField: String, Codable, CaseIterable, Sendable {
 public struct ModelComponent: Equatable, Sendable, Identifiable {
     public var id: String
     public var label: String
-    /// Download size, from the 0.3 component tables (`src/server/qmc/engines/*.py`) or the research notes.
+    /// Download size, from the 0.3 component tables (`git show c25d628:src/server/qmc/engines/`) or the research notes.
     public var downloadBytes: Int64
     /// The size is an estimate (no separate figure exists in the 0.3 tables).
     public var approximate: Bool

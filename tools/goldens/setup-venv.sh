@@ -1,6 +1,6 @@
 #!/bin/sh
-# Goldens environment: the pinned ACE-Step 1.5 commit (same as src/server/pyproject.toml) on the exact
-# MLX core that mlx-swift 0.33.0 embeds (0.32.4). The QMC .venv is left alone.
+# Goldens environment: the pinned ACE-Step 1.5 commit (the one QMC 0.3 ran) on the exact
+# MLX core that mlx-swift 0.33.0 embeds (0.32.4).
 set -eu
 cd "$(dirname "$0")/../.."
 V=build/goldens-venv

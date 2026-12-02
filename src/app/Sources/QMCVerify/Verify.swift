@@ -24,7 +24,7 @@ func dataRoot() -> URL {
 
 /// A converted directory as `convert` leaves it (a manifest listing one small file): the install state the sheets read.
 func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int, family: Family = .acestep) {
-    let dir = part == "shared" ? ModelLayout.sharedDir(models, bits: bits, family: family) : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
+    let dir = part == "shared" || part == "codec" ? ModelLayout.sharedDir(models, bits: bits, family: family) : ModelLayout.ditDir(models, variant: variant ?? "turbo", bits: bits)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try? Data(count: 16).write(to: dir.appendingPathComponent("weights.safetensors"))
     var m: [String: Any] = ["format": 1, "family": ModelLayout.manifestFamily(family), "part": part, "bits": family == .heartmula && part == "codec" ? 0 : bits, "group": 64,
@@ -116,7 +116,7 @@ enum VerifyMain {
             delegate = d
             app.delegate = d
             app.run()
-        case "capture-install-c", "capture-feed":
+        case "capture-install-c", "capture-feed", "readme-shots":
             guard args.count >= 3 else { fail("usage: QMCVerify \(args[1]) <out-dir>") }
             let app = NSApplication.shared
             app.setActivationPolicy(.regular)
@@ -577,6 +577,7 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         app = model
         show(model)
         if which == "capture-enhance-real" { await captureEnhanceReal(root: root); return }
+        if which == "readme-shots" { model.shutdown(); await readmeShots(root: root); return }
         if which == "capture-heart-real" {
             // The real scratch library of the end-to-end run (two real takes) with the converted models of the same run.
             let real = AppModel(paths: Paths(root: root), engineURL: nil, tokens: MemoryTokenStore(), startTimers: false)
@@ -795,6 +796,76 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         print("engine pid \(real.engineProcessID.map(String.init) ?? "-")")
         real.shutdown()
         print("shutdown done")
+    }
+
+    /// `readme-shots`: the README screenshots (`assets/screenshots/*.png`, 1440x900 pt) from a COPY of a real library
+    /// (`QMC_DATA_ROOT`, see `scripts/readme-shots.sh`). The project `QMC_README_PROJECT` (default "Synthwave") is shown while the
+    /// stub engine runs a 2-take request; the copy's models folder gets install manifests so the picker reads as a set-up Mac.
+    func readmeShots(root: URL) async {
+        let env = ProcessInfo.processInfo.environment
+        setenv("STUB_STEPS", "32", 1); setenv("STUB_STEP_MS", "1000", 1); setenv("STUB_SECONDS", "1.0", 1)
+        let paths = Paths(root: root)
+        let models = QMCCore.Settings.load(from: paths.settingsURL).modelsURL(in: paths)
+        check(models.path.hasPrefix(root.path), "the models folder is inside the copy: \(models.path)")
+        fakeConverted(models, part: "shared", variant: nil, bits: 8)
+        for v in ["turbo", "sft"] { fakeConverted(models, part: "dit", variant: v, bits: 8) }
+        fakeConverted(models, part: "shared", variant: nil, bits: 8, family: .stableaudio3)
+        fakeConverted(models, part: "dit", variant: "medium", bits: 8, family: .stableaudio3)
+        fakeConverted(models, part: "codec", variant: nil, bits: 0, family: .heartmula)
+        fakeConverted(models, part: "lm", variant: "happy-new-year", bits: 8, family: .heartmula)
+        fakeConverted(models, part: "gguf", variant: "music-3", bits: ModelLayout.miniMaxBits, family: .minimax3)
+        writeFakeRewriter(models: models)
+
+        let real = AppModel(paths: paths, engineURL: stubURL(), tokens: MemoryTokenStore(), startTimers: true)
+        real.player.outputGain = 0
+        app = real
+        show(real)
+        real.refreshStatus()
+        real.reloadAll()
+        let title = env["QMC_README_PROJECT"] ?? "Synthwave"
+        guard let p = real.projects.first(where: { $0.project.title == title }) else { fail("no project titled \(title)") }
+        real.selectProject(p.id)
+        real.reloadFeed()
+        for (f, v) in [(Family.acestep, "sft"), (.stableaudio3, "medium"), (.heartmula, "happy-new-year"), (.minimax3, "music-3")] {
+            check(real.modelState(f, v) != .notDownloaded(bytes: 0), "\(v) reads as installed")
+        }
+
+        real.draft = ComposerDraft()
+        real.draft.family = .acestep; real.draft.variant = "sft"
+        real.draft.prompt = "Melancholic synthwave ballad, 1986 night drive: warm Juno pads, gated-reverb snare, slow analog bassline, airy female vocal with tape echo, wide chorus lift."
+        real.draft.bpmText = "92"; real.draft.key = "D minor"; real.draft.language = "en"; real.draft.lengthText = "3:00"
+        real.draft.lyrics = "[Verse 1]\nNeon on the water, engines in the rain\nYou left the radio playing our refrain\n\n[Chorus]\nDrive me to the morning, drive me out of time\nEvery light is falling into line"
+        real.draft.takes = 2
+        real.generate()
+        check(real.generateProblem == nil, "the request is queued")
+        let deadline = Date().addingTimeInterval(90)
+        while Date() < deadline, (real.progress?.step ?? 0) < 12 { await settle(0.25) }
+        check((real.progress?.step ?? 0) >= 12, "the running take is at step \(real.progress?.step ?? -1)")
+
+        let done = real.entries.flatMap(\.takes).filter { $0.status == .done }
+        check(done.count > 2, "the project has \(done.count) finished takes")
+        if done.count > 2 { real.playTake(done[1]) }
+        real.player.seek(fraction: 0.37)
+        if !real.player.isPlaying { real.player.play() }
+        if let e = real.entries.first(where: { !$0.request.lyrics.isEmpty && $0.takes.contains { $0.status == .done } }) {
+            real.expandedLyrics = [e.id]
+        }
+        await shot("main", settle: 1.5)
+        real.popup = .models; await shot("models", settle: 1.0)
+        real.popup = .settings; await shot("generation-settings", settle: 1.0)
+        real.popup = .none
+
+        // The install sheet as a Mac without the model sees it.
+        let spare = root.appendingPathComponent("models-empty")
+        try? FileManager.default.createDirectory(at: spare, withIntermediateDirectories: true)
+        real.setModelsFolder(spare)
+        real.openInstall(.minimax3, "music-3")
+        await shot("install", settle: 1.0)
+        real.installSheet = nil
+        real.setModelsFolder(models)
+        real.cancelRunning()
+        real.shutdown()
+        print(failures.isEmpty ? "ALL CHECKS PASSED" : "FAILURES: \(failures.count)")
     }
 
     // MARK: Window + capture

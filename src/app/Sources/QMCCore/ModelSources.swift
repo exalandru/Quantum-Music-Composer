@@ -128,7 +128,7 @@ public enum ModelSources {
             SourceFile("tokenizer.json", 9085657, sha256: nil),
         ])
 
-    /// MiniMax Music 3 (interim runtime, plan D9): the Q8 GGUF set QMC 0.3 ran (`src/server/qmc/engines/minimax.py`: `REPO`, `FILES`), at the same
+    /// MiniMax Music 3 (interim runtime, plan D9): the Q8 GGUF set QMC 0.3 ran (`git show c25d628:src/server/qmc/engines/minimax.py`: `REPO`, `FILES`), at the same
     /// pinned revision. NOT converted: `mm-synth` reads these files as published, so the installer only downloads (or copies from the local
     /// Hugging Face cache) and verifies them. Sizes and LFS oids are those of the pinned revision (Hugging Face tree API, 2026-12-01). The
     /// repository is public (no account, no licence gate); its licence is the MiniMax-Music3 Community licence.

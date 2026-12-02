@@ -2,7 +2,7 @@
 # Build `mm-synth`, the native MiniMax Music 3 runtime, as ONE static executable: build/native/mm-synth.
 #
 # minimaxmusic.cpp is a ggml port of MiniMax Music 3 with a Metal backend. Statically linked it depends on system
-# frameworks only, so the menubar app carries it as a single file (scripts/bundle-menubar.sh). Pinned to a commit, like
+# frameworks only, so the app carries it as a single file in Contents/Helpers (scripts/build-app.sh). Pinned to a commit, like
 # every other dependency here. Needs: git, cmake, Xcode's command line tools. Idempotent.
 set -euo pipefail
 

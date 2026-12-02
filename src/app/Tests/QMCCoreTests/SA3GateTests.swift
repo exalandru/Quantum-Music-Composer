@@ -70,7 +70,7 @@ final class SA3GateTests: XCTestCase {
         let v = try XCTUnwrap(Catalogue.variant(.stableaudio3, "medium"))
         XCTAssertEqual(v.maxDuration, 380)
         XCTAssertEqual(v.controls.map(\.key), ["steps"], "steps only: no guidance, no negative prompt")
-        XCTAssertEqual(v.defaults, ["steps": .int(8)], "the 0.3 default (src/server/qmc/engines/stableaudio.py)")
+        XCTAssertEqual(v.defaults, ["steps": .int(8)], "the 0.3 default (qmc/engines/stableaudio.py, commit c25d628)")
         XCTAssertEqual(v.controls[0].min, 1); XCTAssertEqual(v.controls[0].max, 100)
         XCTAssertEqual(info.fields, [.bpm, .key, .duration], "no lyrics, no language, no time signature")
         XCTAssertEqual(info.licences.map(\.name), ["Stability AI Community", "Gemma Terms of Use"])

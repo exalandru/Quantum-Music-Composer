@@ -1,6 +1,6 @@
 # QMCEngine — ACE-Step 1.5 XL port notes (turbo + SFT, text2music, 5 Hz planner)
 
-Reference: `ace-step @ ca1e85fe9430179831e6bc6be790c332190a3866` (the commit `src/server/pyproject.toml` pins), torch 2.12.1 / MLX 0.32.4
+Reference: `ace-step @ ca1e85fe9430179831e6bc6be790c332190a3866` (the commit QMC 0.3 pinned), torch 2.12.1 / MLX 0.32.4
 (= the core mlx-swift 0.33.0 embeds). Weights: `ACE-Step/Ace-Step1.5@19671f406d603126926c1b7e2adc169acbcade22` (vae, Qwen3-Embedding-0.6B),
 `acestep-v15-xl-turbo@d4a0b288b83ebb7e25a8c0b32c573c22e134e8ee`, `acestep-v15-xl-sft@d06de46b4622f781cf07f4a013a67d591ca52819`.
 Goldens: `tools/goldens/acestep_xl_capture.py` -> `$QUANTUM_DEV_DATA/QMC/goldens/acestep-xl/` (outside the repo, 124 MB). Run the tests with `make test-engine`.
