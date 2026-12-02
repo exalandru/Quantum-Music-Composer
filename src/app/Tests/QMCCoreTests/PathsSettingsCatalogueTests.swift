@@ -27,7 +27,6 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         s.idleUnloadSeconds = 90
         s.rewriterInstalled = true
         s.modelsFolder = "$QUANTUM_DEV_DATA/QMC/models"
-        s.lastImport = .init(source: "/x", date: 1, projects: 3, requests: 83, takes: 105)
         try s.save(to: url)
         XCTAssertEqual(Settings.load(from: url), s)
         XCTAssertEqual(s.modelsURL(in: Paths(root: dir)).path, "$QUANTUM_DEV_DATA/QMC/models")
@@ -78,19 +77,10 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         XCTAssertEqual(missing.map(\.id), ["acestep-sft"])
         // Sizes are the sums of the pinned revisions' files (`ModelSources`), measured, no longer the 0.3 tables' estimates.
         XCTAssertEqual(missing[0].downloadBytes, 19_953_255_715)
-        XCTAssertFalse(missing[0].approximate)
         XCTAssertEqual(Catalogue.component("acestep-shared")?.downloadBytes, 9_970_981_039)
         for v in Catalogue.families.flatMap(\.variants) {
             for c in v.components { XCTAssertNotNil(Catalogue.component(c), "\(v.id) → \(c)") }
         }
-    }
-
-    func testYuE2PresentButNotBuilt() {
-        let yue = Catalogue.info(.yue2)
-        XCTAssertFalse(yue.built)
-        let p = Catalogue.validate(Support.draft(.yue2, variant: "3b"))
-        XCTAssertTrue(p.contains { $0.code == .notBuilt })
-        XCTAssertTrue(Catalogue.info(.acestep).built)
     }
 
     func testValidateSaysWhatIsMissing() {
@@ -157,8 +147,8 @@ final class PathsSettingsCatalogueTests: XCTestCase {
     // MARK: P3b: data drawn in the mockups
 
     func testPickerGroupOrderAndSpeedNoteAndHeartMuLaSize() {
-        XCTAssertEqual(Catalogue.families.map(\.family), [.acestep, .minimax3, .stableaudio3, .heartmula, .yue2],
-                       "picker groups as drawn: ACE-Step, MiniMax, Stable Audio 3, HeartMuLa, YuE2")
+        XCTAssertEqual(Catalogue.families.map(\.family), [.acestep, .minimax3, .stableaudio3, .heartmula],
+                       "picker groups as drawn: ACE-Step, MiniMax, Stable Audio 3, HeartMuLa")
         XCTAssertEqual(Catalogue.variant(.minimax3, "music-3")?.speedNote, "slow (~6× real time)")
         XCTAssertNil(Catalogue.variant(.acestep, "sft")?.speedNote)
         let heart = Catalogue.variant(.heartmula, "happy-new-year")!
@@ -166,7 +156,6 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         // The plan's catalogue said ~8 GB (the 8-bit song model plus an fp16 codec); the installer downloads the official
         // fp32 repositories at their pinned revisions: 15.75 GB song model + tokenizer + 6.64 GB codec = 22.40 GB.
         XCTAssertEqual(gb, 22.4, accuracy: 0.05)
-        XCTAssertFalse(Catalogue.component("heartmula-codec")!.approximate)
     }
 
     func testEveryFamilyHasALicenceAndEveryComponentACaption() {
@@ -175,7 +164,6 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         XCTAssertEqual(names[.stableaudio3], "Stability AI Community")
         XCTAssertEqual(names[.heartmula], "Apache-2.0")
         XCTAssertEqual(names[.minimax3], "MiniMax-Music3 Community")
-        XCTAssertEqual(names[.yue2], "CC BY-NC 4.0", "the YuE2-3B model card says CC BY-NC 4.0 (the brief's Apache-2.0 is wrong)")
         for f in Catalogue.families { XCTAssertTrue(f.licence.url.hasPrefix("https://"), f.label) }
         for c in Catalogue.components { XCTAssertFalse(c.caption.isEmpty, c.id) }
         XCTAssertEqual(Catalogue.component("acestep-sft")?.caption, "diffusion model, 5.0B")

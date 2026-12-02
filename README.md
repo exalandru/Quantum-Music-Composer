@@ -59,7 +59,7 @@ The two ACE-Step XL models share their planner, text encoder and VAE, downloaded
 
 ## Install
 
-1. Download `Quantum-Music-Composer-0.8.0.dmg`, open it and drag **Quantum Music Composer** onto **Applications**.
+1. Download `Quantum-Music-Composer-1.0.0.dmg`, open it and drag **Quantum Music Composer** onto **Applications**.
 2. The app is not notarized yet. The first time, right-click it and choose **Open**, or clear the quarantine flag once
    with `xattr -dr com.apple.quarantine "/Applications/Quantum Music Composer.app"`.
 3. Launch it.
@@ -99,9 +99,6 @@ Everything is under `~/Library/Application Support/com.exalandru.qmc/`:
 
 **Settings → Show in Finder** opens it. To remove QMC completely, delete the app and that folder.
 
-Coming from Quantum Music Composer 0.3? **Settings → Import…** copies its projects and tracks into the new library. The
-old library is only read, never changed.
-
 ## Models and licences
 
 Each model keeps its own licence; QMC shows it on the install sheet. Check it before commercial use.
@@ -114,7 +111,7 @@ Each model keeps its own licence; QMC shows it on the install sheet. Check it be
 | [HeartMuLa 3B](https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year) and HeartCodec | HeartMuLa | Apache-2.0 |
 | Enhance: [Qwen3-4B Instruct 2507](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit) | Qwen / MLX Community | Apache-2.0 |
 
-QMC itself is Apache-2.0 (see [LICENSE](LICENSE)).
+QMC itself is Apache-2.0 (see [LICENSE](LICENSE)). The full notices ship in the app (`Quantum Music Composer.app/Contents/Resources/THIRD-PARTY-NOTICES.md`) and sit at the repository root as [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Building from source
 

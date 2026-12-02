@@ -57,8 +57,8 @@ struct QMCApp: App {
                 .frame(minWidth: 1024, minHeight: 680)
                 .onAppear {
                     model.installKeyMonitor()
-                    model.presentImportIfFirstLaunch()
-                    if model.importSheet == nil { model.ensureProject(); model.reloadFeed() }
+                    model.ensureProject()
+                    model.reloadFeed()
                 }
         }
         .windowStyle(.hiddenTitleBar)

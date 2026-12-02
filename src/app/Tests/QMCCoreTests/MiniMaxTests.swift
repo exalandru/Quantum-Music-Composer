@@ -94,7 +94,7 @@ final class MiniMaxTests: XCTestCase {
         XCTAssertTrue(r.files.allSatisfy { $0.sha256?.count == 64 })
         XCTAssertEqual(r.totalBytes, 12_822_947_200)
         let parts = Catalogue.components.filter { $0.id.hasPrefix("minimax3-") }
-        XCTAssertTrue(parts.allSatisfy { !$0.approximate && !$0.isShared })
+        XCTAssertTrue(parts.allSatisfy { !$0.isShared })
         XCTAssertEqual(parts.reduce(Int64(0)) { $0 + $1.downloadBytes }, r.totalBytes)
         XCTAssertEqual(parts[0].downloadBytes, 9_127_257_376, "the planner row")
     }
@@ -179,22 +179,6 @@ final class MiniMaxTests: XCTestCase {
             XCTAssertEqual(Catalogue.validate(d(params: [k: v])).map(\.code), bad ? [.paramOutOfRange] : [], "\(k)=\(v)")
         }
         XCTAssertEqual(Catalogue.validate(d(params: ["guidance": .double(3)])).map(\.code), [.unknownParam])
-    }
-
-    // MARK: 0.3 takes
-
-    /// The 0.3 MiniMax takes map onto this entry: family, variant, and every param key 0.3 stored is a control of the entry.
-    func testImportedTakesMapToTheEntry() throws {
-        let m = try XCTUnwrap(LegacyImporter.map(engine: "minimax-music-3", model: nil))
-        XCTAssertEqual(m.family, .minimax3); XCTAssertEqual(m.variant, "music-3"); XCTAssertNil(m.legacyModel)
-        XCTAssertNotNil(Catalogue.variant(m.family, m.variant), "the mapped request resolves to the catalogue entry")
-        let v = try XCTUnwrap(Catalogue.variant(.minimax3, "music-3"))
-        // the params 0.3's engine wrote (`ParamSpec` keys of engines/minimax.py), as the importer maps them
-        let mapped = LegacyImporter.mapParams(["model": .string("music-3"), "steps": .int(30), "lm_cfg": .double(1.5), "dit_cfg": .double(1.7),
-                                               "lm_top_k": .int(50), "format": .string("wav")], family: .minimax3)
-        XCTAssertEqual(mapped.keys.sorted(), ["ditCfg", "lmCfg", "steps", "topK"])
-        XCTAssertTrue(Set(mapped.keys).isSubset(of: Set(v.controls.map(\.key))))
-        XCTAssertEqual(mapped, v.defaults, "0.3's defaults are the entry's defaults")
     }
 
     // MARK: Layout and install state

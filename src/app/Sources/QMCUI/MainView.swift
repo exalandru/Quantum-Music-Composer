@@ -143,7 +143,7 @@ public struct MainView: View {
                 Rectangle().fill(Theme.line).frame(height: 1)
                 StatusBarView(app: app)
             }
-            .blur(radius: (app.importSheet != nil || app.installSheet != nil) ? 6 : 0)
+            .blur(radius: app.installSheet != nil ? 6 : 0)
 
             if app.popup != .none {
                 Color.black.opacity(0.001)
@@ -171,7 +171,6 @@ public struct MainView: View {
                 .zIndex(30)
             }
 
-            if app.importSheet != nil { ImportSheet(app: app).zIndex(50) }
             if app.installSheet != nil { InstallSheet(app: app).zIndex(50) }
         }
         .coordinateSpace(name: "qmc-root")

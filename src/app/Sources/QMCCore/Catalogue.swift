@@ -1,7 +1,7 @@
 import Foundation
 
 public enum Family: String, Codable, CaseIterable, Sendable {
-    case acestep, stableaudio3, heartmula, minimax3, yue2
+    case acestep, stableaudio3, heartmula, minimax3
 }
 
 /// The optional controls of a request that a family may or may not understand. The UI greys the others
@@ -15,10 +15,8 @@ public enum ComposeField: String, Codable, CaseIterable, Sendable {
 public struct ModelComponent: Equatable, Sendable, Identifiable {
     public var id: String
     public var label: String
-    /// Download size, from the 0.3 component tables (`git show c25d628:src/server/qmc/engines/`) or the research notes.
+    /// Download size: the sum of the pinned revision's files (`ModelSources`).
     public var downloadBytes: Int64
-    /// The size is an estimate (no separate figure exists in the 0.3 tables).
-    public var approximate: Bool
     /// What the part is, under its name in the install sheet ("diffusion model, 5.0B").
     public var caption: String = ""
     /// The part several precisions or variants of a family share: its own converted directory, kept while any model of the
@@ -68,8 +66,6 @@ public struct Variant: Equatable, Sendable, Identifiable {
     public var maxDuration: Double
     /// Shortest song the model makes, in seconds (the engine's own floor).
     public var minDuration: Double = Catalogue.minDuration
-    /// `false` for a family whose engine is not written yet (the request is refused, the entry is shown).
-    public var built: Bool
     /// How slow the model is, when it is slow enough to say so in the picker ("slow (~6× real time)").
     public var speedNote: String? = nil
     /// Estimated memory while generating, GB, by converted precision (bits). Empty when no figure exists yet.
@@ -98,7 +94,6 @@ public struct FamilyInfo: Equatable, Sendable, Identifiable {
     var defaultVariantID: String
     /// `true` when the family cannot sing (no lyrics, no instrumental switch): lyrics are kept but unused.
     public var instrumentalOnly: Bool { !fields.contains(.lyrics) }
-    public var built: Bool { variants.contains { $0.built } }
     public var licences: [Licence] { [licence] + extraLicences }
     public var defaultVariant: Variant { variants.first { $0.id == defaultVariantID } ?? variants[0] }
 }
@@ -128,7 +123,7 @@ public struct DraftRequest: Equatable, Sendable {
 /// One thing that stops Generate. `message` is what the UI says; `field` says where.
 public struct Problem: Equatable, Sendable {
     public enum Code: String, Sendable {
-        case unknownVariant, notBuilt, emptyPrompt, promptTooLong, lyricsTooLong, bpmOutOfRange, badKey,
+        case unknownVariant, emptyPrompt, promptTooLong, lyricsTooLong, bpmOutOfRange, badKey,
              badTimeSignature, durationTooShort, durationTooLong, badTakes, unknownParam, paramOutOfRange,
              modelMissing, badSeed, queueRefused
     }
@@ -156,36 +151,30 @@ public enum Catalogue {
         // ACE-Step: shared parts once (text encoder + VAE of the Ace-Step1.5 bundle, the 4B planner). Real sizes: the sum of
         // the files the installer downloads at the pinned revisions (`ModelSources`).
         .init(id: "acestep-shared", label: "ACE-Step parts shared by Turbo and SFT",
-              downloadBytes: ModelSources.aceStepRoot.totalBytes + ModelSources.aceStepPlanner.totalBytes, approximate: false,
-              caption: "planner 4.2B · text encoder 0.6B · VAE (kept as is)"),
+              downloadBytes: ModelSources.aceStepRoot.totalBytes + ModelSources.aceStepPlanner.totalBytes, caption: "planner 4.2B · text encoder 0.6B · VAE (kept as is)"),
         .init(id: "acestep-turbo", label: "ACE-Step XL Turbo", downloadBytes: ModelSources.aceStepTurbo.totalBytes,
-              approximate: false, caption: "diffusion model, 5.0B"),
+              caption: "diffusion model, 5.0B"),
         .init(id: "acestep-sft", label: "ACE-Step XL SFT", downloadBytes: ModelSources.aceStepSFT.totalBytes,
-              approximate: false, caption: "diffusion model, 5.0B"),
+              caption: "diffusion model, 5.0B"),
         // Stable Audio 3 Medium: the root files of the one repository (DiT + SAME decoder in `model.safetensors`) and the T5Gemma
         // encoder folder. Real sizes at the pinned revision (`ModelSources.stableAudio3Medium`).
         .init(id: "stableaudio3-medium", label: "Stable Audio 3 Medium",
-              downloadBytes: ModelSources.stableAudio3Medium.topLevelFiles.reduce(0) { $0 + $1.bytes }, approximate: false,
-              caption: "diffusion model 1.4B · SAME autoencoder"),
+              downloadBytes: ModelSources.stableAudio3Medium.topLevelFiles.reduce(0) { $0 + $1.bytes }, caption: "diffusion model 1.4B · SAME autoencoder"),
         .init(id: "stableaudio3-shared", label: "T5Gemma text encoder",
               downloadBytes: ModelSources.stableAudio3Medium.totalBytes - ModelSources.stableAudio3Medium.topLevelFiles.reduce(0) { $0 + $1.bytes },
-              approximate: false, caption: "0.3B · kept with the SAME decoder"),
+              caption: "0.3B · kept with the SAME decoder"),
         // HeartMuLa 3B (happy-new-year): the three repositories the engine's `convert` reads, at the revisions P7a pinned
         // (`ModelSources.heartMuLa*`): the song model (4 fp32 shards) and its tokenizer repo, and HeartCodec (2 shards).
-        .init(id: "heartmula-codec", label: "HeartCodec", downloadBytes: ModelSources.heartMuLaCodec.totalBytes, approximate: false,
-              caption: "audio codec · decoder kept at full precision"),
+        .init(id: "heartmula-codec", label: "HeartCodec", downloadBytes: ModelSources.heartMuLaCodec.totalBytes, caption: "audio codec · decoder kept at full precision"),
         .init(id: "heartmula-3b-happy-new-year", label: "HeartMuLa 3B (happy-new-year)",
-              downloadBytes: ModelSources.heartMuLaLM.totalBytes + ModelSources.heartMuLaGen.totalBytes, approximate: false,
-              caption: "song model 3B · tokenizer"),
+              downloadBytes: ModelSources.heartMuLaLM.totalBytes + ModelSources.heartMuLaGen.totalBytes, caption: "song model 3B · tokenizer"),
         // MiniMax Music 3 (interim runtime): the 0.3 Q8 GGUF set, two rows as the install sheet draws them (sheet F). Real sizes: the files of the
         // pinned revision (`ModelSources.miniMaxQ8`); nothing is converted, so what is kept is what is downloaded.
         .init(id: "minimax3-planner", label: "Planner 8B", downloadBytes: ModelSources.miniMaxQ8.files.first { $0.path == ModelSources.miniMaxPlannerFile }!.bytes,
-              approximate: false, caption: "Q8 GGUF"),
+              caption: "Q8 GGUF"),
         .init(id: "minimax3-synth", label: "Depth decoder, diffusion model, VAE",
               downloadBytes: ModelSources.miniMaxQ8.totalBytes - ModelSources.miniMaxQ8.files.first { $0.path == ModelSources.miniMaxPlannerFile }!.bytes,
-              approximate: false, caption: "Q8 / F32 GGUF"),
-        // Not built: size from research-music-models.md (7.3 GB bf16).
-        .init(id: "yue2-3b", label: "YuE2-3B", downloadBytes: bytes(7.3), approximate: true, caption: "song model 3B"),
+              caption: "Q8 / F32 GGUF"),
     ]
 
     public static func component(_ id: String) -> ModelComponent? { components.first { $0.id == id } }
@@ -227,13 +216,13 @@ public enum Catalogue {
                         defaults: ["steps": .int(8), "shift": .double(3), "planner": .bool(true),
                                    "plannerTemperature": .double(0.85)],
                         controls: [aceSteps, aceShift, acePlanner, acePlannerTemp],
-                        components: ["acestep-shared", "acestep-turbo"], maxDuration: 600, built: true,
+                        components: ["acestep-shared", "acestep-turbo"], maxDuration: 600,
                         memoryGB: [8: 11.99, 6: 11.98], memoryMeasured: true),
                 Variant(id: "sft", label: "XL SFT", summary: "32 steps with guidance",
                         defaults: ["steps": .int(32), "guidance": .double(4), "shift": .double(3),
                                    "planner": .bool(true), "plannerTemperature": .double(0.85)],
                         controls: [aceSteps, aceGuidance, aceShift, acePlanner, acePlannerTemp],
-                        components: ["acestep-shared", "acestep-sft"], maxDuration: 600, built: true,
+                        components: ["acestep-shared", "acestep-sft"], maxDuration: 600,
                         memoryGB: [8: 12.99, 6: 11.98], memoryMeasured: true),
             ], defaultVariantID: "sft"),
         FamilyInfo(
@@ -257,7 +246,7 @@ public enum Catalogue {
                                    control("lmCfg", "Planner guidance", .float, 1, 4, 0.1, ""),
                                    control("ditCfg", "Synthesis guidance", .float, 1, 4, 0.1, ""),
                                    control("topK", "Planner top-k", .int, 1, 200, 1, "")],
-                        components: ["minimax3-planner", "minimax3-synth"], maxDuration: 360, built: true,
+                        components: ["minimax3-planner", "minimax3-synth"], maxDuration: 360,
                         speedNote: "slow (~6× real time)", memoryGB: [8: ModelFootprints.miniMaxPeakGB], memoryMeasured: true),
             ], defaultVariantID: "music-3"),
         FamilyInfo(
@@ -278,7 +267,7 @@ public enum Catalogue {
                         defaults: ["steps": .int(8)],
                         controls: [control("steps", "Diffusion steps", .int, 1, 100, 1,
                                            "Post-trained models are distilled for 8 steps.")],
-                        components: ["stableaudio3-medium", "stableaudio3-shared"], maxDuration: 380, built: true,
+                        components: ["stableaudio3-medium", "stableaudio3-shared"], maxDuration: 380,
                         memoryGB: [8: 5.18, 6: 4.81], memoryMeasured: true),
             ], defaultVariantID: "medium"),
         FamilyInfo(
@@ -296,21 +285,9 @@ public enum Catalogue {
                                    control("topK", "Top-k", .int, 1, 200, 1, "Tokens sampled from at each step."),
                                    control("cfgScale", "Guidance (CFG)", .float, 1, 10, 0.5,
                                            "Classifier-free guidance for the tags and lyrics. 1 turns it off.")],
-                        components: ["heartmula-codec", "heartmula-3b-happy-new-year"], maxDuration: 360, minDuration: 1, built: true,
+                        components: ["heartmula-codec", "heartmula-3b-happy-new-year"], maxDuration: 360, minDuration: 1,
                         memoryGB: [8: 13.68, 6: 13.86], memoryMeasured: true),
             ], defaultVariantID: "happy-new-year"),
-        FamilyInfo(
-            family: .yue2, label: "YuE2",
-            fields: [.lyrics, .instrumental, .duration],
-            promptLabel: "Genre tags",
-            promptPlaceholder: "pop, female vocal, piano, uplifting",
-            promptHelp: "Not built yet.",
-            // The brief said Apache-2.0; the model card and its LICENSE say CC BY-NC 4.0 (non-commercial).
-            licence: Licence(name: "CC BY-NC 4.0", url: "https://huggingface.co/m-a-p/YuE2-3B/blob/main/LICENSE"),
-            variants: [
-                Variant(id: "3b", label: "3B", summary: "lyrics to full song (not built yet)",
-                        defaults: [:], controls: [], components: ["yue2-3b"], maxDuration: 300, built: false),
-            ], defaultVariantID: "3b"),
     ]
 
     public static func info(_ family: Family) -> FamilyInfo { families.first { $0.family == family }! }
@@ -340,7 +317,6 @@ public enum Catalogue {
             add(.unknownVariant, "variant", "\(info.label) has no variant “\(d.variant ?? "")”.")
             return out
         }
-        if !variant.built { add(.notBuilt, "variant", "\(info.label) is not built yet.") }
 
         let prompt = d.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let lyrics = d.lyrics.trimmingCharacters(in: .whitespacesAndNewlines)

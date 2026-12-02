@@ -6,11 +6,11 @@ import QMCEngine
 //
 //   qmc-bench --variant turbo|sft [--out file.wav] [--duration 30] [--seed 4242] [--precision fp32|bf16 (default fp32)]
 //             [--caption "..."] [--lyrics "..."] [--steps N] [--guidance G] [--noise-from-golden]
-//             [--planner [--track track.json] [--language fr] [--planner-precision bf16|fp32] [--planner-seed N]]
+//             [--planner --track track.json [--language fr] [--planner-precision bf16|fp32] [--planner-seed N]]
 //
 // Without --planner the silence-latent path (P1a) runs. With --planner the 5 Hz planner (acestep-5Hz-lm-4B) writes the
-// chain of thought and the semantic codes first; caption/lyrics/bpm/key/language default to the QMC 0.3 track given by
-// --track (read-only) when not passed on the command line.
+// chain of thought and the semantic codes first; caption/lyrics/bpm/key/language default to the request in the track.json given by
+// --track (required, read-only) when not passed on the command line.
 //
 // Environment: QMC_HF_HOME (default $QUANTUM_DEV_DATA/QMC/hf), QMC_MLX_METALLIB (optional non-fast-math metallib).
 
@@ -52,7 +52,7 @@ struct Bench {
             duration: Double(arg("--duration") ?? "30")!)
         req.planner = usePlanner
         if usePlanner {
-            let track = arg("--track") ?? "$QUANTUM_DEV_DATA/QMC/backup/com.exalandru.qmc-0.3-2026-11-30/tracks/20261009-194359-0e6f9f/track.json"
+            guard let track = arg("--track") else { fatalError("--planner needs --track <track.json>") }
             let obj = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: track))) as! [String: Any]
             let r = obj["request"] as! [String: Any]
             if arg("--caption") == nil { req.caption = r["prompt"] as! String }

@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Dev-only verification tool (never shipped, no flag in the app).
 ///   QMCVerify shots <out-dir> [--reuse]   renders every state off-screen to PNG, asserts behaviours, dumps control frames
-///   QMCVerify smoke-prepare               imports the 0.3 backup into QMC_DATA_ROOT and persists a 2-take request in the queue
+///   QMCVerify smoke-prepare               seeds QMC_DATA_ROOT with a generated library and persists a 2-take request in the queue
 ///   QMCVerify counts                      prints the library counts of QMC_DATA_ROOT
 /// `QMC_DATA_ROOT` is required: this tool never touches the real library. Engine: the sibling `StubQMCEngine`.
 
@@ -31,6 +31,54 @@ func fakeConverted(_ models: URL, part: String, variant: String?, bits: Int, fam
                             "files": [["name": "weights.safetensors", "bytes": 16]]]
     if let variant, family == .acestep { m["variant"] = variant }
     try? JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
+}
+
+/// A scratch library that needs no outside data: two projects, finished requests of every family with a tone as audio, favourites and
+/// lyrics. Written through `Store`, the way the queue leaves a finished request.
+func seedLibrary(store: Store, paths: Paths) throws {
+    func wav(_ url: URL, seconds: Double, hz: Double) throws {
+        let rate = 8000
+        var pcm = Data()
+        for i in 0..<Int(seconds * Double(rate)) {
+            let v = Int16(10000 * sin(2 * .pi * hz * Double(i) / Double(rate)))
+            pcm.append(UInt8(truncatingIfNeeded: v)); pcm.append(UInt8(truncatingIfNeeded: v >> 8))
+        }
+        func le32(_ x: UInt32) -> Data { var v = x.littleEndian; return Data(bytes: &v, count: 4) }
+        func le16(_ x: UInt16) -> Data { var v = x.littleEndian; return Data(bytes: &v, count: 2) }
+        var h = Data("RIFF".utf8)
+        h += le32(UInt32(36 + pcm.count)); h += Data("WAVEfmt ".utf8); h += le32(16); h += le16(1); h += le16(1)
+        h += le32(UInt32(rate)); h += le32(UInt32(rate * 2)); h += le16(2); h += le16(16)
+        h += Data("data".utf8); h += le32(UInt32(pcm.count)); h += pcm
+        try h.write(to: url)
+    }
+    let synth = try store.createProject(title: "Synthwave")
+    let calm = try store.createProject(title: "Ambient")
+    let rows: [(Project, Family, String, String, String, Bool)] = [
+        (synth, .acestep, "sft", "Melancholic synthwave ballad: warm Juno pads, gated-reverb snare, slow analog bassline, airy female vocal",
+         "[Verse]\nNeon on the water, engines in the rain\n\n[Chorus]\nDrive me to the morning, drive me out of time", false),
+        (synth, .acestep, "turbo", "Driving synthwave instrumental, pulsing bass, bright arpeggios", "", true),
+        (synth, .minimax3, "music-3", "Cinematic synthwave with a rising lead and a long outro", "", true),
+        (calm, .stableaudio3, "medium", "Slow ambient pads, distant bells, tape hiss, no drums", "", true),
+        (calm, .heartmula, "happy-new-year", "soft piano, warm, nostalgic, slow", "[Verse]\nLights go down along the shore", false),
+    ]
+    var seed: UInt64 = 9000
+    for (n, row) in rows.enumerated() {
+        let (project, family, variant, prompt, lyrics, instrumental) = row
+        var r = ComposeRequest(projectID: project.id, family: family, variant: variant, prompt: prompt, lyrics: lyrics,
+                               instrumental: instrumental, bpm: 92, key: "D minor", duration: 2, params: [:],
+                               createdAt: 1_700_000_000 + Double(n) * 600, status: .done)
+        r.id = "seed-req-\(n)"
+        var takes: [Take] = []
+        for i in 0..<2 {
+            seed += 1
+            let id = "seed-take-\(n)-\(i)"
+            try wav(paths.audioURL(fileName: "\(id).wav"), seconds: 2, hz: 220 + 55 * Double(n + i))
+            takes.append(Take(id: id, requestID: r.id, index: i, seed: seed, status: .done, audioFile: "\(id).wav", duration: 2,
+                              sampleRate: 8000, meta: ["bpm": .int(92), "key": .string("D minor")], favourite: n == 0 && i == 0,
+                              createdAt: r.createdAt))
+        }
+        try store.insert(request: r, takes: takes)
+    }
 }
 
 /// A rewriter directory as the installer leaves it (one small file and the manifest): the Settings row's "installed" state.
@@ -143,7 +191,6 @@ enum VerifyMain {
         var settings = QMCCore.Settings.load(from: paths.settingsURL)
         settings.modelsFolder = models.path
         settings.localHFCache = hf
-        settings.lastImport = .init(source: "p5 scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
         try! settings.save(to: paths.settingsURL)
         let host = EngineHost(config: .init(executable: engine, environment: ["QMC_MLX_METALLIB": engine.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path],
                                             logURL: paths.engineLogURL))
@@ -228,7 +275,6 @@ enum VerifyMain {
         var settings = QMCCore.Settings.load(from: paths.settingsURL)
         settings.modelsFolder = models.path
         settings.localHFCache = hf
-        settings.lastImport = .init(source: "p6b scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
         try! settings.save(to: paths.settingsURL)
         let host = EngineHost(config: .init(executable: engine, environment: ["QMC_MLX_METALLIB": engine.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path],
                                             logURL: paths.engineLogURL))
@@ -307,7 +353,6 @@ enum VerifyMain {
         var settings = QMCCore.Settings.load(from: paths.settingsURL)
         settings.modelsFolder = models.path
         settings.localHFCache = hf
-        settings.lastImport = .init(source: "p7b scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
         try! settings.save(to: paths.settingsURL)
         let host = EngineHost(config: .init(executable: engine, environment: ["QMC_MLX_METALLIB": engine.deletingLastPathComponent().appendingPathComponent("mlx.metallib").path],
                                             logURL: paths.engineLogURL))
@@ -357,7 +402,6 @@ enum VerifyMain {
         var settings = QMCCore.Settings.load(from: paths.settingsURL)
         settings.modelsFolder = models.path
         settings.localHFCache = hf
-        settings.lastImport = .init(source: "p8 scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
         try! settings.save(to: paths.settingsURL)
         struct NoConvert: ModelConverter {
             func convert(_ cmd: ConvertCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
@@ -515,17 +559,12 @@ enum VerifyMain {
         exit(0)
     }
 
-    /// Imports the backup through the same QMCCore importer the app uses and persists one 2-take request in the queue
-    /// (paused while it is written, so nothing runs here). The real app binary then works it off with the stub.
+    /// Seeds the scratch library (`seedLibrary`) and persists one 2-take request in the queue (paused while it is written, so
+    /// nothing runs here). The real app binary then works it off with the stub.
     static func smokePrepare() {
         let paths = Paths(root: dataRoot())
         let store = try! Store(paths: paths)
-        let t0 = Date()
-        let report = try! LegacyImporter.run(source: AppModel.backupFolder, into: store) { _, _ in }
-        var settings = QMCCore.Settings.load(from: paths.settingsURL)
-        settings.lastImport = report.record(source: AppModel.backupFolder)
-        try! settings.save(to: paths.settingsURL)
-        print("import: projects=\(report.projects) requests=\(report.requests) takes=\(report.takes) skipped=\(report.skippedExisting) audioCopied=\(report.audioCopied) bytes=\(report.bytesCopied) in \(Int(Date().timeIntervalSince(t0))) s")
+        try! seedLibrary(store: store, paths: paths)
         struct NoRun: EngineRunner {
             func generate(_ cmd: GenerateCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
                 .died(reason: "prepare only", exitCode: nil, signal: nil)
@@ -717,7 +756,6 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         var st = QMCCore.Settings.load(from: paths.settingsURL)
         st.modelsFolder = models
         st.localHFCache = env["QMC_P9_HF"]
-        st.lastImport = .init(source: "p9 scratch", date: Date().timeIntervalSince1970, projects: 0, requests: 0, takes: 0)
         try! st.save(to: paths.settingsURL)
         check(root.path.contains("qmc-p9"), "the library is the scratch one: \(root.path)")
         let real = AppModel(paths: paths, engineURL: engineURL, tokens: MemoryTokenStore(),
@@ -946,29 +984,17 @@ final class VerifyDelegate: NSObject, NSApplicationDelegate {
         if !reuse { try? fm.removeItem(at: root) }
         try? paths.ensureDirectories()
 
-        // 1. First launch: the import sheet over an empty scratch library.
-        let first = AppModel(paths: Paths(root: fm.temporaryDirectory.appendingPathComponent("qmc-verify-empty-\(UUID().uuidString)")),
-                             engineURL: nil, tokens: MemoryTokenStore(), startTimers: false)
-        first.player.outputGain = 0
-        first.presentImportIfFirstLaunch()
-        check(first.importSheet != nil, "first launch with an empty library and a 0.3 backup shows the import sheet")
-        show(first)
-        await shot("import")
-        first.shutdown()
-        try? fm.removeItem(at: first.paths.root)
-
-        // 2. The working library: import the backup into the scratch root through the model (import sheet path).
+        // 1. The working library: generated into the scratch root (`seedLibrary`).
         app = AppModel(paths: paths, engineURL: stubURL(), tokens: MemoryTokenStore(token: "hf_test"), startTimers: true)
         app.player.outputGain = 0
         show(app)
         if reuse, ((try? app.store.counts().takes) ?? 0) > 0 {
-            print("reusing the imported scratch library")
+            print("reusing the seeded scratch library")
         } else {
-            app.presentImportIfFirstLaunch()
-            await app.startImport()
+            try! seedLibrary(store: app.store, paths: paths)
             let c = try! app.store.counts()
-            print("imported: projects=\(c.projects) requests=\(c.requests) takes=\(c.takes)")
-            check(c.takes > 0, "import copied tracks into the scratch library (\(c.takes))")
+            print("seeded: projects=\(c.projects) requests=\(c.requests) takes=\(c.takes)")
+            check(c.takes > 0, "the scratch library holds takes (\(c.takes))")
         }
         for b in [8] {
             fakeConverted(paths.modelsDir, part: "shared", variant: nil, bits: b)

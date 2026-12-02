@@ -145,23 +145,6 @@ fi
 chflags hidden "$MOUNTPOINT/.background" 2>/dev/null || true
 chflags hidden "$MOUNTPOINT/.VolumeIcon.icns" 2>/dev/null || true
 
-# Caption the icon "Quantum Music Composer", without ".app".
-#
-# Set on the MOUNTED copy, before Finder is told to arrange the window: applied
-# to the staging directory instead, the flag did not survive `hdiutil create`
-# and the finished image still read the ".app" name. `-a E` is the extension-hidden
-# bit; it lives in the item's own metadata, so `dist/` and the
-# installed application are untouched either way.
-#
-# Best effort by nature, and the limit is worth stating so a future reader does
-# not chase it: a user who has turned on "Show all filename extensions"
-# (`NSGlobalDomain AppleShowAllExtensions`, off by default) sees the ".app" name
-# regardless. That preference deliberately overrides the per-item flag, and no
-# disk image can opt out of it — verified on a machine with it enabled, where
-# the flag is set and Finder shows the extension anyway.
-SetFile -a E "$MOUNTPOINT/$APP_NAME" 2>/dev/null || \
-  echo "warning: could not hide the .app extension; the icon will read '$APP_NAME'"
-
 # `bounds` is the window's frame, and the background fills its *content* area —
 # the two differ by the title bar. Setting {200,140,900,580} gave a 700-wide
 # frame whose content was 700x400 minus the chrome, so Finder tiled the picture

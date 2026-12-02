@@ -30,60 +30,6 @@ private struct Card<Content: View>: View {
     }
 }
 
-// MARK: - Import sheet
-
-struct ImportSheet: View {
-    @Bindable var app: AppModel
-
-    var body: some View {
-        if let s = app.importSheet {
-            SheetScrim(width: 600, dismiss: nil) {
-                VStack(alignment: .leading, spacing: Theme.s3) {
-                    Text("Bring your music from Quantum Music Composer 0.3")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Projects and tracks are copied from the backup of the 0.3 library into the new one. The backup is only read, never changed.")
-                        .font(Theme.fontSM()).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Card {
-                        row("Projects", s.scan.map { String($0.projects) } ?? "–")
-                        row("Tracks (audio, prompts, lyrics, seeds, favourites)",
-                            s.scan.map { "\($0.tracks) · \(Fmt.bytes($0.bytes))" } ?? "–")
-                        row("From", s.source.path)
-                        row("Model weights", "not copied: models are downloaded from the model picker")
-                    }
-                    if s.running {
-                        VStack(alignment: .leading, spacing: Theme.s1) {
-                            ProgressBar(fraction: s.total > 0 ? Double(s.done) / Double(s.total) : 0)
-                            Text("Importing \(s.done) of \(s.total) tracks…").font(Theme.fontXS()).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    if let e = s.error { Text(e).font(Theme.fontXS()).foregroundStyle(Theme.down) }
-                    HStack(spacing: Theme.s2) {
-                        Spacer(minLength: 0)
-                        Button { app.chooseImportFolder() } label: { Text("Choose another folder…").fixedSize() }
-                            .buttonStyle(QMCButtonStyle(label: "choose folder")).disabled(s.running)
-                        Button { app.declineImport() } label: { Text("Start with an empty library").fixedSize() }
-                            .buttonStyle(QMCButtonStyle(label: "empty library")).disabled(s.running)
-                        Button { Task { await app.startImport() } } label: { Text("Import \(s.scan?.tracks ?? 0) tracks") }
-                            .buttonStyle(QMCButtonStyle(kind: .primary, label: "import"))
-                            .disabled(s.running || (s.scan?.tracks ?? 0) == 0)
-                    }
-                }
-                .padding(Theme.s4)
-            }
-        }
-    }
-
-    private func row(_ k: String, _ v: String) -> some View {
-        HStack(alignment: .top, spacing: Theme.s3) {
-            Text(k).font(Theme.fontSM()).frame(maxWidth: 190, alignment: .leading)
-            Spacer(minLength: 0)
-            Text(v).font(Theme.mono).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
 struct ProgressBar: View {
     var fraction: Double
     var body: some View {
@@ -169,7 +115,7 @@ struct InstallSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(have && c.id != "heartmula-codec" && !s.isInterim ? "Shared parts" : c.label).font(Theme.fontSM()).foregroundStyle(have ? Theme.muted : Theme.text)
                         if !have && !c.caption.isEmpty {
-                            Text(c.caption + (c.approximate ? " · size approximate" : ""))
+                            Text(c.caption)
                                 .font(Theme.fontXS()).foregroundStyle(Theme.faint)
                         }
                     }
@@ -178,7 +124,7 @@ struct InstallSheet: View {
                         Tag(text: alreadyInstalled(s), style: .live)
                     } else {
                         Text(Fmt.gb(s.downloadBytes(of: c))).font(Theme.mono).frame(width: 90, alignment: .trailing)
-                        Text((s.sizesMeasured ? "" : "~") + Fmt.gb(s.keptBytes(of: c, bits: s.bits))).font(Theme.mono)
+                        Text(Fmt.gb(s.keptBytes(of: c, bits: s.bits))).font(Theme.mono)
                             .frame(width: 130, alignment: .trailing)
                     }
                 }
@@ -212,7 +158,7 @@ struct InstallSheet: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text((s.sizesMeasured ? "" : "~") + Fmt.gb(s.keptBytes(bits: b)) + " on disk")
+                            Text(Fmt.gb(s.keptBytes(bits: b)) + " on disk")
                             if let m = s.variantInfo.memoryGB[b] {
                                 Text((s.variantInfo.memoryMeasured ? "" : "~") + "\(Int(m.rounded())) GB while generating")
                             }
@@ -228,7 +174,7 @@ struct InstallSheet: View {
                 .buttonStyle(.qmcPlain)
             }
             Text("This Mac has \(Int((Double(s.ramBytes) / 1_073_741_824).rounded())) GB of memory."
-                 + (s.sizesMeasured ? " Sizes and memory were measured." : " Sizes marked ~ are estimates until measured."))
+                 + " Sizes and memory were measured.")
                 .font(Theme.fontXS()).foregroundStyle(Theme.muted)
         }
     }
@@ -236,11 +182,10 @@ struct InstallSheet: View {
     private func disk(_ s: InstallSheetState) -> some View {
         Card {
             diskRow(s.isInterim ? "Download (published weights, used as they are)" : "Download (official weights, deleted after conversion)", s.downloadRowText)
-            let tilde = s.sizesMeasured ? "" : "~"
-            diskRow(s.isInterim ? "Weights, kept" : "Converted model, kept", tilde + Fmt.gb(s.keptBytes(bits: s.bits)))
+            diskRow(s.isInterim ? "Weights, kept" : "Converted model, kept", Fmt.gb(s.keptBytes(bits: s.bits)))
             Rectangle().fill(Theme.line).frame(height: 1)
-            diskRow("Needed during installation", tilde + Fmt.gb(s.neededBytes(bits: s.bits)))
-            diskRow("Used once installed", tilde + Fmt.gb(s.keptBytes(bits: s.bits)))
+            diskRow("Needed during installation", Fmt.gb(s.neededBytes(bits: s.bits)))
+            diskRow("Used once installed", Fmt.gb(s.keptBytes(bits: s.bits)))
         }
     }
 
@@ -461,9 +406,6 @@ public struct SettingsView: View {
                 row("Models folder", sub: "\(app.settings.modelsURL(in: app.paths).path) · \(Fmt.gb(ModelFiles.directorySize(app.settings.modelsURL(in: app.paths)))) used · \(Fmt.gb(app.freeBytes)) free") {
                     Button { app.chooseModelsFolder() } label: { Text("Choose…") }.buttonStyle(QMCButtonStyle(label: "choose models"))
                 }
-                row("Import from Quantum Music Composer 0.3…", sub: importSub) {
-                    Button { app.chooseImportFolder() } label: { Text("Import…") }.buttonStyle(QMCButtonStyle(label: "import"))
-                }
             }
             group("Generation") {
                 row("Default format for new tracks", sub: "Each model's settings can still change it per request") {
@@ -513,14 +455,6 @@ public struct SettingsView: View {
         .foregroundStyle(Theme.text)
         .preferredColorScheme(.dark)
         .coordinateSpace(name: "qmc-root")
-    }
-
-    private var importSub: String {
-        if let i = app.settings.lastImport {
-            let d = Date(timeIntervalSince1970: i.date).formatted(.dateTime.day().month(.abbreviated).year())
-            return "Last import: \(i.takes) tracks from the backup, \(d)"
-        }
-        return "No import yet"
     }
 
     private var idleStepper: some View {

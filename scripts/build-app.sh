@@ -9,7 +9,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG="$ROOT/src/app"
 APP="$ROOT/dist/Quantum Music Composer.app"
-VERSION="${QMC_VERSION:-0.8.0}"
+VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+[ -n "$VERSION" ] || { echo "VERSION is empty"; exit 1; }
 ENGINE_PKG="$ROOT/src/engine"
 
 echo "==> building QMC (release)"
@@ -42,6 +43,7 @@ cp "$METALLIB" "$APP/Contents/Helpers/mlx.metallib"
 cp "$MM" "$APP/Contents/Helpers/mm-synth"
 cp -R "$METALLIB_BUNDLE" "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle"
 cp "$ROOT/assets/icons/icon.icns" "$APP/Contents/Resources/icon.icns"
+cp "$ROOT/THIRD-PARTY-NOTICES.md" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.md"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

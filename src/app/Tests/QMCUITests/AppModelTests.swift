@@ -90,11 +90,6 @@ final class AppModelTests: XCTestCase {
         m.generate()
         XCTAssertEqual(m.installSheet?.family, .minimax3)
         XCTAssertEqual(m.installSheet?.isInterim, true, "MiniMax has an installer now (no precision, no conversion): Install is not pressed here, it would download")
-        // a family without an installer still says so
-        m.installSheet = nil
-        m.openInstall(.yue2, "3b")
-        m.install()
-        XCTAssertTrue(m.installSheet?.message?.contains("Only the ACE-Step, Stable Audio 3, HeartMuLa and MiniMax models") == true, "other families have no installer yet")
     }
 
     func testGenerateMessagesForOtherFields() throws {
@@ -370,42 +365,10 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(store.token)
     }
 
-    func testImportSheetOnFirstLaunchAndImportRun() async throws {
-        // A minimal 0.3 layout.
-        let src = try UISupport.tempRoot()
-        let tracks = src.appendingPathComponent("tracks")
-        let dir = tracks.appendingPathComponent("t1")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try JSONSerialization.data(withJSONObject: [["id": "P", "title": "Old project", "created_at": 1000.0]]).write(to: tracks.appendingPathComponent("projects.json"))
-        let req: [String: Any] = ["prompt": "old song", "lyrics": "", "instrumental": true, "seed": 3, "params": ["steps": 8, "model": "turbo"]]
-        let track: [String: Any] = ["id": "t1", "engine": "acestep-1.5", "status": "done", "created_at": 2000.0, "request": req,
-                                    "audio": "a.wav", "meta": [String: Any](), "project_id": "P"]
-        try JSONSerialization.data(withJSONObject: track).write(to: dir.appendingPathComponent("track.json"))
-        try UISupport.writeWAV(dir.appendingPathComponent("a.wav"))
-
-        let root = try UISupport.tempRoot()
-        let m = UISupport.model(root: root)
-        m.presentImportIfFirstLaunch(source: src)
-        XCTAssertNotNil(m.importSheet)
-        XCTAssertEqual(m.importSheet?.scan?.tracks, 1)
-        await m.startImport()
-        XCTAssertNil(m.importSheet)
-        XCTAssertEqual(m.projects.map(\.project.title), ["Old project"])
-        XCTAssertEqual(m.selectedProject?.takeCount, 1)
-        XCTAssertEqual(m.settings.lastImport?.takes, 1)
-        // Not offered again.
-        m.presentImportIfFirstLaunch(source: src)
-        XCTAssertNil(m.importSheet)
-
-        // Declining is remembered, and an empty library gets a first project.
-        let root2 = try UISupport.tempRoot()
-        let m2 = UISupport.model(root: root2)
-        m2.presentImportIfFirstLaunch(source: src)
-        m2.declineImport()
-        XCTAssertNil(m2.importSheet)
-        XCTAssertEqual(m2.projects.count, 1)
-        m2.presentImportIfFirstLaunch(source: src)
-        XCTAssertNil(m2.importSheet)
+    func testEmptyLibraryGetsAFirstProject() throws {
+        let m = UISupport.model(root: try UISupport.tempRoot())
+        m.ensureProject()
+        XCTAssertEqual(m.projects.count, 1)
     }
 
     func testEscapeClosesPopoversAndSheets() throws {
@@ -474,16 +437,15 @@ final class AppModelTests: XCTestCase {
         var models = InstalledModels()
         models.shared = [8]; models.dits = ["sft": [8]]
         var s = InstallSheetState(family: .acestep, variant: "turbo", freeBytes: 100_000_000_000, ramBytes: 96 << 30,
-                                  installed: [], models: models)
+                                  models: models)
         XCTAssertEqual(s.sharedInstalledWith, ["XL SFT"])
         XCTAssertEqual(s.missing.map(\.id), ["acestep-turbo"], "a second model installs only what it adds")
         XCTAssertEqual(s.memoryGB(bits: 8), 11.99)
         XCTAssertEqual(s.memoryGB(bits: 6), 11.98)
         s.models.dits = [:]
         XCTAssertTrue(s.sharedInstalledWith.isEmpty, "shared parts alone are not 'installed with SFT'")
-        XCTAssertEqual(InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), ModelFootprints.miniMaxPeakGB, "MiniMax: the measured peak of the real run (P8)")
-        XCTAssertNil(InstallSheetState(family: .yue2, variant: "3b", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), "no figure for a family that is not built")
-        XCTAssertEqual(InstallSheetState(family: .heartmula, variant: "happy-new-year", freeBytes: 0, ramBytes: 0, installed: []).memoryGB(bits: 8), 13.68, "HeartMuLa: the measured 120 s peak (P7c: fp32 codec)")
+        XCTAssertEqual(InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 0, ramBytes: 0).memoryGB(bits: 8), ModelFootprints.miniMaxPeakGB, "MiniMax: the measured peak of the real run (P8)")
+        XCTAssertEqual(InstallSheetState(family: .heartmula, variant: "happy-new-year", freeBytes: 0, ramBytes: 0).memoryGB(bits: 8), 13.68, "HeartMuLa: the measured 120 s peak (P7c: fp32 codec)")
     }
 
     func testCoreInitialisersTheUIUses() throws {
@@ -519,7 +481,7 @@ final class AppModelTests: XCTestCase {
     }
 
     func testInstallIsRefusedOnAMacThatCannotKeepHeadroom() throws {
-        var s = InstallSheetState(family: .acestep, variant: "turbo", freeBytes: 500_000_000_000, ramBytes: 16 << 30, installed: [])
+        var s = InstallSheetState(family: .acestep, variant: "turbo", freeBytes: 500_000_000_000, ramBytes: 16 << 30)
         XCTAssertEqual(s.doesNotFitSentence, "needs ~12 GB plus 8 GB kept free; this Mac has 16 GB")
         s.ramBytes = 96 << 30
         XCTAssertNil(s.doesNotFitSentence)
@@ -532,7 +494,6 @@ final class AppModelTests: XCTestCase {
         let (m, _) = try makeModel()
         m.openInstall(.acestep, "turbo")
         let s = m.installSheet!
-        XCTAssertTrue(s.sizesMeasured)
         XCTAssertEqual(s.downloadBytes, ModelSources.aceStepTurbo.totalBytes + ModelSources.aceStepRoot.totalBytes + ModelSources.aceStepPlanner.totalBytes)
         XCTAssertEqual(s.keptBytes(bits: 8), 4_705_040_149 + 7_095_593_121)
         XCTAssertEqual(s.keptBytes(bits: 6), 3_686_610_497 + 6_008_937_753)

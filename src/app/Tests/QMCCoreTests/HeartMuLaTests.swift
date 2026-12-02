@@ -83,7 +83,6 @@ final class HeartMuLaTests: XCTestCase {
         for r in [ModelSources.heartMuLaLM, ModelSources.heartMuLaCodec, ModelSources.heartMuLaGen] { XCTAssertEqual(r.revision.count, 40) }
         // download sizes are the files' sizes, nothing estimated
         let parts = Catalogue.components.filter { $0.id.hasPrefix("heartmula-") }
-        XCTAssertTrue(parts.allSatisfy { !$0.approximate })
         XCTAssertEqual(parts.reduce(Int64(0)) { $0 + $1.downloadBytes },
                        ModelSources.heartMuLaLM.totalBytes + ModelSources.heartMuLaGen.totalBytes + ModelSources.heartMuLaCodec.totalBytes)
         XCTAssertEqual(Catalogue.component("heartmula-codec")?.isShared, true)
@@ -344,11 +343,5 @@ final class HeartMuLaTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: codec.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.ditDir(models, variant: "happy-new-year", bits: 6).path))
         XCTAssertTrue(InstalledModels.scan(models: models).sharedSA3 == [8], "Stable Audio 3's shared part stays")
-    }
-
-    func testImportedLegacyHeartMuLaGuidanceKeepsTheEnginesKey() {
-        let p = LegacyImporter.mapParams(["cfg_scale": .double(3), "topk": .int(50), "temperature": .double(1), "model": .string("3B")], family: .heartmula)
-        XCTAssertEqual(p, ["cfgScale": .double(3), "topK": .int(50), "temperature": .double(1)])
-        XCTAssertEqual(LegacyImporter.mapParams(["cfg_scale": .double(4)], family: .acestep), ["guidance": .double(4)])
     }
 }

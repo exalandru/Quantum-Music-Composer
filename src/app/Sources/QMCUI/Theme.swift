@@ -195,7 +195,6 @@ enum Theme {
         case .stableaudio3: return Color(hex: 0xa78bfa)
         case .minimax3: return Color(hex: 0xf472b6)
         case .heartmula: return Color(hex: 0xfbbf24)
-        case .yue2: return Color(hex: 0x4ade80)
         }
     }
 

@@ -14,18 +14,10 @@ public enum ModelNames {
         case .stableaudio3: return "Stable Audio 3 \(v.label)"
         case .heartmula: return "HeartMuLa \(v.label)"
         case .minimax3: return "MiniMax Music 3"
-        case .yue2: return "YuE2 \(v.label)"
         }
     }
 
-    /// A take of a dropped 0.3 model keeps its 0.3 label (`acestep-1.5|base` → "ACE-Step 1.5 · base").
-    public static func name(of r: ComposeRequest) -> String {
-        if r.variant == nil, let l = r.legacyModel, !l.isEmpty {
-            let parts = l.split(separator: "|").map(String.init)
-            return parts.count == 2 ? "\(Catalogue.info(r.family).label) · \(parts[1])" : l
-        }
-        return name(family: r.family, variant: r.variant)
-    }
+    public static func name(of r: ComposeRequest) -> String { name(family: r.family, variant: r.variant) }
 
     public static func familyHeading(_ f: Family) -> String { Catalogue.info(f).label }
 
@@ -38,7 +30,6 @@ public enum ModelNames {
         case .heartmula: return "Songs from tags and lyrics · no tempo, key or language control"
         case .minimax3: return "Complete songs up to \(Int(v.maxDuration / 60)) min · structured description"
             + (v.speedNote.map { " · " + $0 } ?? "")
-        case .yue2: return "Full songs from lyrics and a style · not built yet"
         }
     }
 
@@ -51,7 +42,6 @@ public enum ModelNames {
         case .stableaudio3: return "SA3 \(v.label)"
         case .heartmula: return "HeartMuLa \(v.label)"
         case .minimax3: return "MiniMax 3"
-        case .yue2: return "YuE2 \(v.label)"
         }
     }
 
@@ -207,16 +197,8 @@ public final class LockedBox<T>: @unchecked Sendable {
     public func set(_ v: T) { lock.lock(); value = v; lock.unlock() }
 }
 
-/// Where the model's weights are: a folder named after each catalogue component inside the models folder.
-/// (The installer is a later brief; this is the layout it will write.)
+/// Disk sizes of the models folder.
 public enum ModelFiles {
-    public static func installed(in models: URL) -> Set<String> {
-        let fm = FileManager.default
-        return Set(Catalogue.components.map(\.id).filter { id in
-            var isDir: ObjCBool = false
-            return fm.fileExists(atPath: models.appendingPathComponent(id).path, isDirectory: &isDir) && isDir.boolValue
-        })
-    }
     public static func directorySize(_ url: URL) -> Int64 {
         guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey]) else { return 0 }
         var n: Int64 = 0

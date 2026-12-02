@@ -43,16 +43,6 @@ public enum ModelState: Equatable {
     case loaded, onDisk, notDownloaded(bytes: Int64)
 }
 
-public struct ImportSheetState {
-    public var source: URL
-    public var scan: ImportScan?
-    public var running = false
-    public var done = 0
-    public var total = 0
-    public var error: String?
-    public var report: ImportReport?
-}
-
 /// The install sheet: sizes (measured for ACE-Step: `ModelSources`, `ModelFootprints`), the precision choice and, once Install
 /// is pressed, the progress of the three steps (state C).
 public struct InstallSheetState {
@@ -61,7 +51,6 @@ public struct InstallSheetState {
     public var bits = 8
     public var freeBytes: Int64
     public var ramBytes: UInt64
-    public var installed: Set<String>
     /// What the models folder holds (read from the `qmc-model.json` manifests).
     public var models = InstalledModels()
     public var message: String?
@@ -70,7 +59,7 @@ public struct InstallSheetState {
     /// Set while installing (also when the sheet is closed and the status bar shows it).
     public var progress: InstallProgress?
     public var error: String?
-    /// Supplies the installer's plan for `(models, variant, bits)` — the families the installer converts. `nil` keeps the local computation.
+    /// Supplies the installer's plan for `(models, variant, bits)`. `nil` keeps the local computation from the catalogue sizes.
     public var planProvider: ((InstalledModels, String, Int) -> InstallPlan?)?
     /// Licence-gated family: what "Check access" found out, the token being typed (never persisted by the sheet itself: Check access /
     /// Install put it into the Keychain), and whether the token field is outlined because Install found it missing.
@@ -78,20 +67,18 @@ public struct InstallSheetState {
     public var tokenField = ""
     public var tokenOutlined = false
 
-    public init(family: Family, variant: String, freeBytes: Int64, ramBytes: UInt64, installed: Set<String>, models: InstalledModels = InstalledModels()) {
+    public init(family: Family, variant: String, freeBytes: Int64, ramBytes: UInt64, models: InstalledModels = InstalledModels()) {
         self.family = family; self.variant = variant; self.freeBytes = freeBytes; self.ramBytes = ramBytes
-        self.installed = installed; self.models = models
+        self.models = models
     }
 
-    /// The installer's plan for the chosen variant and bits (ACE-Step and Stable Audio 3; other families keep the local computation).
-    public var plan: InstallPlan? { managed ? planProvider?(models, variant, bits) : nil }
-    private func plan(bits b: Int) -> InstallPlan? { managed ? planProvider?(models, variant, b) : nil }
+    /// The installer's plan for the chosen variant and bits.
+    public var plan: InstallPlan? { planProvider?(models, variant, bits) }
+    private func plan(bits b: Int) -> InstallPlan? { planProvider?(models, variant, b) }
 
     public var info: FamilyInfo { Catalogue.info(family) }
     public var variantInfo: Variant { Catalogue.variant(family, variant) ?? info.defaultVariant }
     public var isAceStep: Bool { family == .acestep }
-    /// The families whose weights the installer downloads and converts (sizes measured, install state from the manifests).
-    public var managed: Bool { ModelLayout.convertedFamilies.contains(family) }
     /// MiniMax Music 3 (interim runtime): published at one precision, installed as downloaded: no precision choice, no conversion.
     public var isInterim: Bool { info.interimNote != nil }
     /// The family's licence gate, when the install needs files from the network: files found in the local Hugging Face cache need
@@ -103,9 +90,8 @@ public struct InstallSheetState {
     }
     public var components: [ModelComponent] { variantInfo.components.compactMap(Catalogue.component) }
 
-    /// ACE-Step: a part is there when its converted directory at the chosen precision is valid; other families: the folder rule.
+    /// A part is there when its converted directory at the chosen precision is valid (read from the manifests).
     public func have(_ c: ModelComponent) -> Bool {
-        guard managed else { return installed.contains(c.id) }
         if c.isShared { return models.shared(family).contains(bits) }
         return models.dits[variant]?.contains(bits) ?? false
     }
@@ -114,7 +100,6 @@ public struct InstallSheetState {
     /// Bytes to download for one component row: ACE-Step's shared parts are converted from the variant's own repo (its condition
     /// side), so a missing shared part also needs that repo (counted on the variant's row).
     public func downloadBytes(of c: ModelComponent) -> Int64 {
-        guard managed else { return c.downloadBytes }
         if family != .acestep { return have(c) ? 0 : c.downloadBytes }
         let needShared = !(models.shared.contains(bits))
         if c.isShared { return needShared ? c.downloadBytes : 0 }
@@ -122,22 +107,19 @@ public struct InstallSheetState {
         return (needDit || needShared) ? c.downloadBytes : 0
     }
     public var downloadBytes: Int64 {
-        if managed, let p = plan { return p.fetchBytes }
+        if let p = plan { return p.fetchBytes }
         return components.reduce(0) { $0 + downloadBytes(of: $1) }
     }
 
-    /// Bytes kept on disk once installed: measured converted sizes for ACE-Step, `bits / 32` of the download otherwise.
+    /// Bytes kept on disk once installed: the measured converted sizes (`ModelFootprints`).
     public func keptBytes(of c: ModelComponent, bits b: Int) -> Int64 {
         // Nothing is converted for MiniMax: what is kept is what is downloaded.
         if isInterim { return c.downloadBytes }
-        guard managed, let f = ModelFootprints.footprint(variant: variant, bits: b) else {
-            return Int64(Double(c.downloadBytes) * Double(b) / 32.0)
-        }
+        guard let f = ModelFootprints.footprint(variant: variant, bits: b) else { return 0 }
         return c.isShared ? f.sharedBytes : f.ditBytes
     }
     public func keptBytes(bits b: Int) -> Int64 {
-        if managed, let p = plan(bits: b) { return p.convertedBytes }
-        guard managed else { return Int64(Double(downloadBytes) * Double(b) / 32.0) }
+        if let p = plan(bits: b) { return p.convertedBytes }
         let needShared = !models.shared(family).contains(b)
         let needDit = !(models.dits[variant]?.contains(b) ?? false)
         guard let f = ModelFootprints.footprint(variant: variant, bits: b) else { return 0 }
@@ -145,33 +127,30 @@ public struct InstallSheetState {
     }
     /// Download size at precision `b` (the shared parts may exist at one precision and not at the other).
     public func downloadBytes(bits b: Int) -> Int64 {
-        if managed, let p = plan(bits: b) { return p.fetchBytes }
+        if let p = plan(bits: b) { return p.fetchBytes }
         var c = self; c.bits = b; return c.downloadBytes
     }
     public func neededBytes(bits b: Int) -> Int64 {
-        if managed, let p = plan(bits: b) { return p.neededBytes }
+        if let p = plan(bits: b) { return p.neededBytes }
         return downloadBytes(bits: b) + keptBytes(bits: b)
     }
     /// The header tag: "installing", "nothing to download", or "<X GB> to download" (ACE-Step: from the plan).
     public var headerTagText: String {
         if isInstalling { return "installing" }
-        if managed, let p = plan {
+        if let p = plan {
             return p.fetchBytes == 0 ? "nothing to download" : "\(Fmt.gb(p.fetchBytes)) to download"
         }
         return downloadBytes == 0 ? "installed" : "\(Fmt.gb(downloadBytes)) to download"
     }
     /// The Download disk row: with local files, the local bytes are said out loud.
     public var downloadRowText: String {
-        if managed, let p = plan, p.localBytes > 0 {
+        if let p = plan, p.localBytes > 0 {
             return "\(Fmt.gb(p.fetchBytes)) (\(Fmt.gb(p.localBytes)) found on this Mac, not downloaded)"
         }
         return Fmt.gb(downloadBytes)
     }
-    /// The sizes of ACE-Step rows are measured; the "~" stays only on estimates.
-    public var sizesMeasured: Bool { managed }
-
     public var recommendation: ModelFootprints.Recommendation? {
-        managed ? ModelFootprints.recommendation(variant: variant, ramBytes: ramBytes) : nil
+        ModelFootprints.recommendation(variant: variant, ramBytes: ramBytes)
     }
     public var recommendedBits: Int {
         if isInterim { return ModelLayout.miniMaxBits }
@@ -192,9 +171,6 @@ public struct InstallSheetState {
     public func memoryGB(bits b: Int) -> Double? { variantInfo.memoryGB[b] }
     /// "SFT" for the Turbo sheet when the SFT model is complete on disk: who the shared parts were installed with.
     public var sharedInstalledWith: [String] {
-        guard managed else {
-            return info.variants.filter { $0.id != variant && $0.components.allSatisfy { installed.contains($0) } }.map(\.label)
-        }
         return info.variants.filter { $0.id != variant && (models.dits[$0.id]?.contains(bits) ?? false) }.map(\.label)
     }
     public var diskShort: Bool { freeBytes < neededBytes(bits: bits) }
@@ -275,8 +251,9 @@ public final class AppModel {
     public private(set) var loadedModel: String?
     /// Kernel lifetime peak of the engine's `phys_footprint` reported by the last `done` (falls back to MLX's peak).
     public private(set) var peakFootprintGB: Double?
-    public private(set) var installedComponents: Set<String> = []
     public private(set) var installedModels = InstalledModels()
+    /// Catalogue components that are on disk, from the manifests.
+    public var installedComponents: Set<String> { installedModels.componentIDs }
     /// The family of the request the engine is working on (from its events), `nil` when idle.
     private var runningFamily: Family?
     /// The installation in progress (the sheet may be closed; the status bar shows it).
@@ -292,7 +269,6 @@ public final class AppModel {
     // Chrome
     public var popup: Popup = .none
     public var installSheet: InstallSheetState?
-    public var importSheet: ImportSheetState?
     public var toast: String?
     public var pendingDeleteProject: ProjectSummary?
     public var pendingDeleteRequest: RequestEntry?
@@ -349,16 +325,11 @@ public final class AppModel {
         let box = modelsBox
         queue = try! Queue(store: store, runner: runner, weights: { r in
             let models = box.get
-            if ModelLayout.convertedFamilies.contains(r.family), let v = r.variant {
-                if let w = InstalledModels.scan(models: models).weights(models: models, variant: v) { return w }
-                if !req { return [:] }
-                let missing = Catalogue.missingComponents(family: r.family, variant: r.variant, installed: [])
-                throw QMCUIError.modelMissing(ModelNames.name(of: r), missing.last?.label ?? "model")
-            }
+            guard let v = r.variant else { return [:] }
+            if let w = InstalledModels.scan(models: models).weights(models: models, variant: v) { return w }
             if !req { return [:] }
-            let missing = Catalogue.missingComponents(family: r.family, variant: r.variant, installed: ModelFiles.installed(in: models))
-            if let m = missing.first { throw QMCUIError.modelMissing(ModelNames.name(of: r), m.label) }
-            return ["root": models.path]
+            let missing = Catalogue.missingComponents(family: r.family, variant: r.variant, installed: [])
+            throw QMCUIError.modelMissing(ModelNames.name(of: r), missing.last?.label ?? "model")
         })
         queue.onEvent = { [weak self] e in Task { @MainActor in self?.handle(e) } }
 
@@ -432,7 +403,6 @@ public final class AppModel {
         freeBytes = ModelFiles.freeBytes(at: settings.modelsURL(in: paths))
         let models = settings.modelsURL(in: paths)
         installedModels = InstalledModels.scan(models: models)
-        installedComponents = ModelFiles.installed(in: models).filter { !$0.hasPrefix("acestep-") && !$0.hasPrefix("stableaudio3-") && !$0.hasPrefix("heartmula-") && !$0.hasPrefix("minimax3-") }.union(installedModels.componentIDs)
         tokenIsSet = tokens.read() != nil
         if host == nil { engineLine = "No engine" }
         else if host!.isBusy { engineLine = "Engine busy" }
@@ -921,12 +891,11 @@ public final class AppModel {
         }
     }
 
-    /// Escape closes the open popover or sheet (a running import is not interrupted). Returns whether it did.
+    /// Escape closes the open popover or sheet. Returns whether it did.
     @discardableResult
     public func handleEscape() -> Bool {
         if popup != .none { popup = .none; return true }
         if installSheet != nil { installSheet = nil; return true }
-        if let s = importSheet, !s.running { declineImport(); return true }
         return false
     }
 
@@ -977,72 +946,6 @@ public final class AppModel {
     public func showsTakeActions(_ id: String) -> Bool { hoveredTakeID == id }
     public func showsProjectActions(_ id: String) -> Bool { hoveredProjectID == id && renamingProjectID != id }
 
-    // MARK: - Import
-
-    nonisolated public static let backupFolder = URL(fileURLWithPath: "$QUANTUM_DEV_DATA/QMC/backup/com.exalandru.qmc-0.3-2026-11-30")
-
-    /// First launch: empty library, no earlier import, and a 0.3 layout to bring in.
-    public func presentImportIfFirstLaunch(source: URL = AppModel.backupFolder) {
-        guard (try? store.counts().takes) == 0, settings.lastImport == nil,
-              (try? store.metaValue("import.declined")) != "1",
-              let scan = try? LegacyImporter.scan(source: source), scan.tracks > 0 else { return }
-        importSheet = ImportSheetState(source: source, scan: scan)
-    }
-
-    public func openImportSheet(source: URL) {
-        importSheet = ImportSheetState(source: source, scan: try? LegacyImporter.scan(source: source))
-    }
-
-    public func declineImport() {
-        try? store.setMeta("import.declined", "1")
-        importSheet = nil
-        ensureProject()
-        reloadFeed()
-    }
-
-    public func chooseImportFolder() {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = false
-        p.message = "Choose a Quantum Music Composer 0.3 folder"
-        if p.runModal() == .OK, let u = p.url { openImportSheet(source: u) }
-    }
-
-    /// Runs the QMCCore importer with progress; the library is reloaded when it ends.
-    public func startImport() async {
-        guard var s = importSheet, !s.running else { return }
-        s.running = true; s.done = 0; s.total = s.scan?.tracks ?? 0; s.error = nil
-        importSheet = s
-        let source = s.source
-        let store = self.store
-        let result: Result<ImportReport, Error> = await Task.detached(priority: .userInitiated) {
-            do {
-                let report = try LegacyImporter.run(source: source, into: store) { done, total in
-                    Task { @MainActor [weak self] in
-                        self?.importSheet?.done = done
-                        self?.importSheet?.total = total
-                    }
-                }
-                return .success(report)
-            } catch { return .failure(error) }
-        }.value
-        switch result {
-        case .success(let report):
-            settings.lastImport = report.record(source: source)
-            try? settings.save(to: paths.settingsURL)
-            importSheet = nil
-            reloadAll()
-            if selectedProjectID == nil || !projects.contains(where: { $0.id == selectedProjectID }) {
-                selectedProjectID = projects.first?.id
-            }
-            reloadFeed()
-            refreshStatus()
-            showToast("Imported \(report.takes) tracks")
-        case .failure(let e):
-            importSheet?.running = false
-            importSheet?.error = e.localizedDescription
-        }
-    }
-
     // MARK: - Install sheet and installer
 
     public func openInstall(_ f: Family, _ v: String, changingPrecision: Bool = false) {
@@ -1051,11 +954,11 @@ public final class AppModel {
         if let run = installRun, run.family == f, run.variant == v { installSheet = run; return }
         refreshStatus()
         var s = InstallSheetState(family: f, variant: v, freeBytes: freeBytes, ramBytes: ProcessInfo.processInfo.physicalMemory,
-                                  installed: installedComponents, models: installedModels)
+                                  models: installedModels)
         s.planProvider = { [weak self] models, v, b in self?.makeInstaller().plan(variant: v, bits: b, models: models) }
         s.changing = changingPrecision
         s.bits = s.recommendedBits
-        if changingPrecision, ModelLayout.convertedFamilies.contains(f), let cur = installedModels.bestBits(variant: v) {
+        if changingPrecision, let cur = installedModels.bestBits(variant: v) {
             // Offer the other precision first.
             s.bits = cur == s.recommendedBits ? (cur == 8 ? 6 : 8) : s.recommendedBits
         }
@@ -1084,11 +987,6 @@ public final class AppModel {
 
     public func install() {
         guard var s = installSheet, !s.isInstalling else { return }
-        guard s.managed else {
-            s.message = "Only the ACE-Step, Stable Audio 3, HeartMuLa and MiniMax models can be installed in this build."
-            installSheet = s
-            return
-        }
         if s.doesNotFitSentence != nil {
             s.message = "This model does not fit this Mac: " + (s.doesNotFitSentence ?? "")
             installSheet = s
@@ -1251,7 +1149,6 @@ public final class AppModel {
     /// Row menu → Remove…: asks first (`pendingRemoveModel`), `confirmRemoveModel` deletes.
     public func removeModel(_ f: Family, _ v: String) {
         popup = .none
-        guard ModelLayout.convertedFamilies.contains(f) else { showToast("Only the ACE-Step, Stable Audio 3, HeartMuLa and MiniMax models can be removed in this build"); return }
         pendingRemoveModel = (f, v)
     }
 

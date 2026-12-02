@@ -97,7 +97,7 @@ final class EnhanceRulesTests: XCTestCase {
         XCTAssertEqual([heart.tempoField, heart.keyField], [false, false], "HeartMuLa has no tempo or key field")
         XCTAssertTrue(try XCTUnwrap(EnhanceContext.forFamily("stableaudio3", instrumental: false, hasLyrics: true, language: "en")).instrumental,
                       "Stable Audio does not sing, whatever the page says")
-        XCTAssertNil(EnhanceContext.forFamily("yue2", instrumental: false, hasLyrics: true, language: "en"))
+        XCTAssertNil(EnhanceContext.forFamily("nope", instrumental: false, hasLyrics: true, language: "en"))
     }
 
     func testAGoodCaptionPassesAndTheRulesRefuseWhatTheyShould() {

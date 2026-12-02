@@ -52,8 +52,6 @@ public final class Store: @unchecked Sendable {
                 created REAL NOT NULL,
                 status TEXT NOT NULL,
                 error TEXT,
-                legacy_model TEXT,
-                model_defaulted INTEGER NOT NULL DEFAULT 0,
                 queue_seq INTEGER
             );
             CREATE INDEX requests_project ON requests(project_id, created);
@@ -164,18 +162,15 @@ public final class Store: @unchecked Sendable {
         try db.transaction {
             try db.run("""
                 INSERT INTO requests(id, project_id, family, variant, prompt, lyrics, instrumental, bpm, key,
-                  time_signature, duration, language, params, format, created, status, error, legacy_model,
-                  model_defaulted, queue_seq) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                  time_signature, duration, language, params, format, created, status, error,
+                  queue_seq) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, [.text(r.id), .text(r.projectID), .text(r.family.rawValue), .opt(r.variant), .text(r.prompt),
                       .text(r.lyrics), .bool(r.instrumental), .opt(r.bpm), .text(r.key), .opt(r.timeSignature),
                       .opt(r.duration), .text(r.language), .text(Self.encode(r.params)), .text(r.format.rawValue),
-                      .double(r.createdAt), .text(r.status.rawValue), .opt(r.error), .opt(r.legacyModel),
-                      .bool(r.modelDefaulted), .opt(queueSeq)])
+                      .double(r.createdAt), .text(r.status.rawValue), .opt(r.error), .opt(queueSeq)])
             for t in takes { try insertTake(t) }
         }
     }
-
-    func insert(takeOnly t: Take) throws { try insertTake(t) }
 
     private func insertTake(_ t: Take) throws {
         try db.run("""
@@ -195,8 +190,7 @@ public final class Store: @unchecked Sendable {
             timeSignature: r.int("time_signature").map(Int.init), duration: r.double("duration"),
             language: r.text("language") ?? "", params: decode(r.text("params")),
             format: AudioFormat(rawValue: r.text("format") ?? "") ?? .wav, createdAt: r.double("created")!,
-            status: JobStatus(rawValue: r.text("status")!) ?? .failed, error: r.text("error"),
-            legacyModel: r.text("legacy_model"), modelDefaulted: r.bool("model_defaulted"))
+            status: JobStatus(rawValue: r.text("status")!) ?? .failed, error: r.text("error"))
     }
 
     private static func take(_ r: SQLRow) -> Take {

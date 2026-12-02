@@ -48,8 +48,7 @@ struct GenerateRequest {
         guard let id = o["id"] as? String, !id.isEmpty else { throw bad("generate needs a string id") }
         guard let family = o["family"] as? String else { throw bad("generate needs a family") }
         guard families.contains(family) else {
-            let known = ["minimax3", "yue2"]
-            throw bad(known.contains(family) ? "family \(family) is not built yet" : "unknown family \(family)")
+            throw bad("unknown family \(family)")
         }
         guard let vname = o["variant"] as? String, let variant = ACEVariant(rawValue: vname) else {
             throw bad("variant must be turbo or sft for acestep")

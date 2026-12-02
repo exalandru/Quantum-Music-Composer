@@ -86,11 +86,11 @@ final class ServeProtocolTests: XCTestCase {
         XCTAssertNotNil(e.wait { eventName($0) == "error" && $0["id"] == nil && $0["code"] as? String == "invalid" })
 
         var bad = request("fam", weights: ["converted": "/x", "shared": "/y"])
-        bad["family"] = "yue2"  // P8: minimax3 is built now; yue2 is the family that still answers "not built yet"
+        bad["family"] = "nope"
         e.send(bad)
         let i = e.wait { $0["id"] as? String == "fam" && eventName($0) == "error" }
         XCTAssertEqual(i.map { e.snapshot()[$0]["code"] as? String }, "invalid")
-        XCTAssertTrue((i.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("not built yet") == true)
+        XCTAssertTrue((i.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("unknown family") == true)
 
         var unknownParam = request("par", weights: ["converted": "/x", "shared": "/y"])
         unknownParam["params"] = ["bogus": 1]

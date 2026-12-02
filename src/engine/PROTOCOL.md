@@ -35,7 +35,7 @@ A line that is not a JSON object with a `cmd` → `error` `invalid` without `id`
 | Field | Type | Req. | Notes |
 |---|---|---|---|
 | `id` | string | yes | echoed on every event |
-| `family` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` \| `yue2` | yes | families not built yet → `error` `invalid` |
+| `family` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` | yes | any other family → `error` `invalid` |
 | `variant` | `turbo` \| `sft` (acestep) | acestep | |
 | `weights` | object of absolute paths | yes | stableaudio3, converted (product path): `{"converted": <dit dir>, "shared": <shared dir>}` (`convert --family stableaudio3`; family, part and bits are checked); raw (parity tests): `{"snapshot": <stable-audio-3-medium snapshot, with t5gemma-b-b-ul2/>}`. acestep, converted (the product path): `{"converted": <dit dir>, "shared": <shared dir>}`, both written by `convert` (`qmc-model.json` inside; bits, variant and family are checked; every file the manifest lists must exist at its size with an intact header). acestep, raw official snapshots (parity tests): `{"root": <Ace-Step1.5 snapshot>, "dit": <variant snapshot>, "planner": <acestep-5Hz-lm-4B snapshot, only needed when the planner runs>}`. MiniMax interim `{"gguf": <dir>}`. Missing/truncated file → `error` `weights` naming it. The engine never downloads |
 | `prompt` | string | yes* | description / tags / style; ≤ 1000 chars (`*` may be empty for acestep when lyrics are given; both empty → `invalid`) |
@@ -78,7 +78,7 @@ Lyrics are never sent and never touched; the engine learns only whether there ar
 |---|---|---|---|
 | `id` | string | yes | echoed on every event |
 | `weights` | `{"rewriter": <dir>}` | yes | absolute path of the published directory (`config.json`, `tokenizer.json`, `tokenizer_config.json`, `*.safetensors`; if `qmc-model.json` is there, every file it lists must have its size). Missing / truncated → `error` `weights` naming the file. The engine never downloads |
-| `target` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` | yes | picks 0.3's profile (what the model wants its description to look like); `yue2` → `invalid` "not built yet" |
+| `target` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` | yes | picks the profile (what the model wants its description to look like); any other value → `invalid` "unknown family" |
 | `prompt` | string | yes | ≤ 1000 characters, not blank (`invalid` "Write a few words first…") |
 | `instrumental` | bool | no | the toggle |
 | `hasLyrics` | bool | no | whether there are lyrics (not the lyrics). The piece counts as instrumental when `instrumental`, when the family does not sing (Stable Audio) or when there are no lyrics (0.3 `context_for`) |
@@ -145,7 +145,7 @@ See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the bun
 8. `EngineHost`'s decoder (`EngineEventParser`) parses every event except `convert_progress` / `converted` (returns `nil`, the line is ignored): the app has no convert client yet.
 9. P6a: family `stableaudio3` (Medium): `ready.families` gains it; `generate` fields as in the table above (duration 1–380, `params.steps` only, 44.1 kHz output, bpm/key folded into the prompt); `convert` with `weights.snapshot`; `loading`/`loaded`/`convert_progress` `component` gained `decoder`. No event or field was removed or renamed. The app's `EngineEventParser` already accepts every event used (`loading`, `loaded`, `stage`, `progress`, `take`, `done`, `error`, `cancelled`); `convert_progress` / `converted` are still ignored there.
 10. P7a: family `heartmula` (HeartMuLa 3B happy-new-year + HeartCodec-oss-20260123). Additions only; nothing was removed or renamed.
-    - `ready.families` gains `heartmula`. `error` `invalid` "family heartmula is not built yet" is gone (`yue2` still answers it (`minimax3` is built since P8)).
+    - `ready.families` gains `heartmula`. `error` `invalid` "family heartmula is not built yet" is gone.
     - `generate`, `family: "heartmula"`. `weights`, converted (product): `{"converted": <lm dir>, "shared": <codec dir>}` (`convert --family heartmula`; family and part are checked (see item 11: the codec is not tied to the LM's `bits`); the lm directory also carries `config.json`, `tokenizer.json`, `gen_config.json`); raw (parity tests):
       `{"mula": <HeartMuLa-oss-3B-happy-new-year snapshot>, "codec": <HeartCodec-oss-20260123 snapshot>, "gen": <HeartMuLaGen snapshot>}`.
       `prompt` = the **tags** (≤ 1000 chars; comma- or newline-separated, normalised as QMC 0.3 `normalize_tags`: stripped, empty entries dropped; at least one tag, else `invalid`).

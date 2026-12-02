@@ -116,7 +116,6 @@ final class SA3UITests: XCTestCase {
         var s = try XCTUnwrap(m.installSheet)
         XCTAssertEqual(s.components.map(\.id), ["stableaudio3-medium", "stableaudio3-shared"])
         XCTAssertEqual(s.bits, 8)
-        XCTAssertTrue(s.sizesMeasured, "no ~ on measured rows")
         let f8 = try XCTUnwrap(ModelFootprints.footprint(variant: "medium", bits: 8))
         XCTAssertEqual(s.keptBytes(bits: 8), f8.ditBytes + f8.sharedBytes)
         XCTAssertEqual(s.keptBytes(of: s.components[0], bits: 8), f8.ditBytes)

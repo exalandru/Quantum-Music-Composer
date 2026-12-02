@@ -25,7 +25,7 @@ final class MiniMaxUITests: XCTestCase {
         XCTAssertEqual(m.modelState(.minimax3, "music-3"), .notDownloaded(bytes: ModelSources.miniMaxQ8.totalBytes))
         m.openInstall(.minimax3, "music-3")
         let s = try XCTUnwrap(m.installSheet)
-        XCTAssertTrue(s.isInterim); XCTAssertTrue(s.managed)
+        XCTAssertTrue(s.isInterim)
         XCTAssertEqual(s.bits, 8, "the only precision, whatever this Mac's memory says")
         XCTAssertEqual(s.recommendedBits, 8)
         // sheet F: two rows, planner 9.1 GB and the rest 3.7 GB, kept = downloaded
@@ -47,9 +47,9 @@ final class MiniMaxUITests: XCTestCase {
         m.refreshStatus()
         XCTAssertEqual(m.modelState(.minimax3, "music-3"), .onDisk)
         XCTAssertTrue(m.modelAvailable(.minimax3, "music-3"))
-        let small = InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 1 << 40, ramBytes: 16 << 30, installed: [])
+        let small = InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 1 << 40, ramBytes: 16 << 30)
         XCTAssertNotNil(small.doesNotFitSentence, "16 GB cannot hold the child's peak plus 8 GB free, and there is no smaller precision")
-        let big = InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 1 << 40, ramBytes: 96 << 30, installed: [])
+        let big = InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 1 << 40, ramBytes: 96 << 30)
         XCTAssertNil(big.doesNotFitSentence)
     }
 

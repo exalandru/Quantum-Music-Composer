@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the DMG window's background, from the app icon's own palette (the placeholder's: redraw it if the icon changes).
+"""Draw the DMG window's background, from the app icon's own palette (redraw it if the icon changes).
 
 The disk image shipped no window settings at all, so Finder opened it with its
 defaults: two icons parked top-left in whatever order the filesystem returned
@@ -10,7 +10,7 @@ draws it.
 
 The subject is the icon's own: scattered particles on the left resolving, band
 by band, into a clean signal on the right. Every colour below is read
-out of `scripts/render-placeholder-icon.py` rather than sampled by eye, so
+out of `scripts/render-app-icon.py` rather than sampled by eye, so
 the window and the icon sitting on it cannot drift apart.
 
 ## The output is committed, and that is the point
@@ -52,7 +52,7 @@ from PIL import Image, ImageDraw, ImageFont
 WIDTH, HEIGHT = 700, 400
 SUPERSAMPLE = 4
 
-# ── Palette, from scripts/render-placeholder-icon.py ───────────────────────────────────
+# ── Palette, from scripts/render-app-icon.py ───────────────────────────────────
 INK_TOP = (28, 39, 51)
 INK_MID = (17, 23, 31)
 INK_BOTTOM = (13, 17, 23)

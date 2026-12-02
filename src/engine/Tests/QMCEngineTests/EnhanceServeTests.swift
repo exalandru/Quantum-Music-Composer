@@ -63,7 +63,6 @@ final class EnhanceServeTests: XCTestCase {
             XCTAssertTrue((t?["message"] as? String ?? "").contains(fragment), "\(String(describing: t?["message"])) lacks \(fragment)", file: file, line: line)
         }
         expectInvalid(request("x", weights: w, target: "nope"), "unknown family")
-        expectInvalid(request("x", weights: w, target: "yue2"), "not built")
         expectInvalid(request("x", weights: w, prompt: "   "), "nothing to build on")
         expectInvalid(request("x", weights: w, prompt: String(repeating: "x", count: 1001)), "1000")
         expectInvalid(request("x", weights: ["rewriter": "relative/dir"]), "absolute")

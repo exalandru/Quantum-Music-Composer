@@ -92,7 +92,6 @@ final class HeartMuLaUITests: XCTestCase {
         var s = try XCTUnwrap(m.installSheet)
         XCTAssertEqual(s.components.map(\.id), ["heartmula-codec", "heartmula-3b-happy-new-year"])
         XCTAssertEqual(s.bits, 8)
-        XCTAssertTrue(s.sizesMeasured)
         XCTAssertNil(s.gate, "public repositories: no licence gate, no token")
         let f8 = try XCTUnwrap(ModelFootprints.footprint(variant: "happy-new-year", bits: 8))
         XCTAssertEqual(s.keptBytes(bits: 8), f8.ditBytes + f8.sharedBytes)

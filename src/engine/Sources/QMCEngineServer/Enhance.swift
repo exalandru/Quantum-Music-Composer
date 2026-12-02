@@ -20,7 +20,7 @@ struct EnhanceRequest {
         guard let id = o["id"] as? String, !id.isEmpty else { throw bad("enhance needs a string id") }
         guard let target = o["target"] as? String else { throw bad("enhance needs a target family") }
         guard EnhanceRules.families.contains(target) else {
-            throw bad(target == "yue2" ? "family yue2 is not built yet" : "unknown family \(target)")
+            throw bad("unknown family \(target)")
         }
         guard let w = o["weights"] as? [String: Any], let dir = w["rewriter"] as? String, dir.hasPrefix("/") else {
             throw bad("enhance needs weights.rewriter (an absolute path)")

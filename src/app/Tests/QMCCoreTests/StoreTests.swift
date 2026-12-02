@@ -39,8 +39,7 @@ final class StoreTests: XCTestCase {
                                instrumental: true, bpm: 96, key: "D minor", timeSignature: 4, duration: 123.5, language: "fr",
                                params: ["steps": .int(8), "planner": .bool(true), "plannerTemperature": .double(0.85),
                                         "nested": .object(["a": .array([.int(1), .null])])],
-                               format: .flac, createdAt: 42, status: .failed, error: "boom",
-                               legacyModel: "heartmula-3b|3B-RL", modelDefaulted: true)
+                               format: .flac, createdAt: 42, status: .failed, error: "boom")
         r.id = "req-1"
         var t = Take(id: "t-1", requestID: "req-1", index: 0, seed: UInt64.max - 5, status: .done, audioFile: "t-1.wav",
                      duration: 12.25, sampleRate: 48000, meta: ["lyrics": .string("la"), "bpm": .int(90)], favourite: true,

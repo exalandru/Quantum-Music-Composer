@@ -802,13 +802,13 @@ def stage_reference_f32():
 # ---------------------------------------------------------------------------------------------------------------
 
 PLANNER_REPO = "models--ACE-Step--acestep-5Hz-lm-4B"
-TRACK = "$QUANTUM_DEV_DATA/QMC/backup/com.exalandru.qmc-0.3-2026-11-30/tracks/20261009-194359-0e6f9f/track.json"
+TRACK = os.environ["QMC_GOLDEN_TRACK"]  # a track.json holding {"request": {"prompt", "lyrics"}}
 PLANNER_DURATION = 30
 LM_TEMPERATURE, LM_TOP_P, LM_CFG = 0.85, 0.9, 2.0
 
 
 def planner_inputs():
-    """Caption + French lyrics of a real QMC 0.3 track (read-only backup)."""
+    """Caption + French lyrics of the track.json named by QMC_GOLDEN_TRACK (read-only)."""
     d = json.load(open(TRACK))
     return d["request"]["prompt"], d["request"]["lyrics"]
 

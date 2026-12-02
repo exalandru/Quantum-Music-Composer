@@ -85,7 +85,6 @@ final class SA3GateTests: XCTestCase {
         let sum = parts.reduce(Int64(0)) { $0 + $1.downloadBytes }
         XCTAssertEqual(sum, ModelSources.stableAudio3Medium.totalBytes)
         XCTAssertEqual(sum, 10_439_562_006)
-        XCTAssertTrue(parts.allSatisfy { !$0.approximate })
         XCTAssertNil(Catalogue.info(.acestep).gate)
     }
 

@@ -127,22 +127,17 @@ public struct ComposeRequest: Equatable, Sendable, Identifiable {
     public var createdAt: Double
     public var status: JobStatus
     public var error: String?
-    /// For imported takes of a dropped model: its 0.3 label (`acestep-1.5|base`, `stable-audio-3|small-music`, …).
-    public var legacyModel: String?
-    /// Import only: the 0.3 track carried no model; this variant is the engine's 0.3 default, recorded as such.
-    public var modelDefaulted: Bool
 
     public init(id: String = UUID().uuidString.lowercased(), projectID: String, family: Family, variant: String?,
                 prompt: String, lyrics: String = "", instrumental: Bool = false, bpm: Int? = nil, key: String = "",
                 timeSignature: Int? = nil, duration: Double? = nil, language: String = "",
                 params: JSONObject = [:], format: AudioFormat = .wav, createdAt: Double = Date().timeIntervalSince1970,
-                status: JobStatus = .queued, error: String? = nil, legacyModel: String? = nil,
-                modelDefaulted: Bool = false) {
+                status: JobStatus = .queued, error: String? = nil) {
         self.id = id; self.projectID = projectID; self.family = family; self.variant = variant
         self.prompt = prompt; self.lyrics = lyrics; self.instrumental = instrumental; self.bpm = bpm; self.key = key
         self.timeSignature = timeSignature; self.duration = duration; self.language = language
         self.params = params; self.format = format; self.createdAt = createdAt; self.status = status
-        self.error = error; self.legacyModel = legacyModel; self.modelDefaulted = modelDefaulted
+        self.error = error
     }
 
     /// A song without sung words, by the 0.3 rule (`isInstrumental`, inventory #73): the Instrumental toggle, OR no

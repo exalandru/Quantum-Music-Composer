@@ -30,7 +30,7 @@ public struct Paths: Sendable, Equatable {
     public var settingsURL: URL { root.appendingPathComponent("settings.json") }
     public var engineLogURL: URL { logsDir.appendingPathComponent("engine.log") }
 
-    /// `audio/<take-id>.<ext>` (`wav` for new takes; imported 0.3 takes keep their own extension, e.g. `flac`).
+    /// `audio/<take-id>.<ext>` (`wav` for new takes; a take keeps the format it was made in, e.g. `flac`).
     public func audioURL(takeID: String, ext: String = "wav") -> URL {
         audioDir.appendingPathComponent("\(takeID).\(ext)")
     }

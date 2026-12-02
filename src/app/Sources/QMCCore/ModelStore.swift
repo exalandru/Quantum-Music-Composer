@@ -11,8 +11,6 @@ public enum ModelLayout {
     /// download and the converted copy share one volume).
     public static let stagingName = ".install"
 
-    /// Families whose weights the app converts through the engine, and their variants.
-    public static let convertedFamilies: [Family] = [.acestep, .stableaudio3, .heartmula, .minimax3]
     /// MiniMax's weights are stored at the one precision they are published at; the sheet has no choice.
     public static let miniMaxBits = 8
     public static func variants(of family: Family) -> [String] {
@@ -24,7 +22,7 @@ public enum ModelLayout {
         }
     }
     public static func family(ofVariant variant: String) -> Family {
-        convertedFamilies.first { variants(of: $0).contains(variant) } ?? .acestep
+        Family.allCases.first { variants(of: $0).contains(variant) } ?? .acestep
     }
 
     public static func familyDir(_ models: URL, _ family: Family = .acestep) -> URL {
@@ -137,7 +135,7 @@ public struct InstalledModels: Equatable, Sendable {
                                               bits: ModelLayout.manifestBits(.heartmula, bits: b), family: .heartmula) {
                 r.sharedHeart.insert(b); r.sharedHeartBytes[b] = m.totalBytes
             }
-            for f in ModelLayout.convertedFamilies {
+            for f in Family.allCases {
                 for v in ModelLayout.variants(of: f) {
                     // The Stable Audio 3 and HeartMuLa manifests carry no variant (one model per family).
                     if let m = ConvertedManifest.read(dir: ModelLayout.ditDir(models, variant: v, bits: b), part: ModelLayout.ditPart(f),
