@@ -624,7 +624,7 @@ public final class AppModel {
             setEnhanceNote("Write a few words first: there is nothing to build on", error: true); return
         }
         guard rewriterInstalled else {
-            setEnhanceNote("The prompt enhancer is not installed. Install it in Settings, under Prompt enhancer (about 2.3 GB).", error: true); return
+            setEnhanceNote("The prompt enhancer is not installed. Install it in Settings, under Prompt enhancer (about 5.2 GB).", error: true); return
         }
         guard let host else { setEnhanceNote("No engine is attached: the bundled qmc-engine is missing.", error: true); return }
         let family = draft.family

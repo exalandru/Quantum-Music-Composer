@@ -112,7 +112,7 @@ public struct ComposeRequest: Equatable, Sendable, Identifiable {
     public var id: String
     public var projectID: String
     public var family: Family
-    /// Catalogue variant (`turbo`, `sft`, …); `nil` for a legacy take of a dropped model.
+    /// Catalogue variant (`turbo`, `sft`, …); `nil` for a stored request that carries none (older rows of a library; the column stays nullable).
     public var variant: String?
     public var prompt: String
     public var lyrics: String

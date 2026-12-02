@@ -53,7 +53,7 @@ It brings four music models under one composer, so you pick the one that suits t
 | ACE-Step XL, the second one | 24 GB | 20.0 GB | +3.7 / +4.7 GB |
 | HeartMuLa 3B | 24 GB | 22.4 GB | 10.4 / 11.2 GB |
 | MiniMax Music 3 | 24 GB | 12.8 GB | 12.8 GB (8 bits only) |
-| Enhance (description rewriter) | | 2.3 GB | 2.3 GB |
+| Enhance (description rewriter) | | 5.2 GB | 5.2 GB |
 
 The two ACE-Step XL models share their planner, text encoder and VAE, downloaded once.
 
@@ -109,7 +109,7 @@ Each model keeps its own licence; QMC shows it on the install sheet. Check it be
 | [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3), Q8 weights from [Serveurperso](https://huggingface.co/Serveurperso/MiniMax-Music3-GGUF) | MiniMax | MiniMax-Music3 Community |
 | [Stable Audio 3 Medium](https://huggingface.co/stabilityai/stable-audio-3-medium) | Stability AI | Stability AI Community, plus the [Gemma Terms of Use](https://ai.google.dev/gemma/terms) for its text encoder |
 | [HeartMuLa 3B](https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year) and HeartCodec | HeartMuLa | Apache-2.0 |
-| Enhance: [Qwen3-4B Instruct 2507](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit) | Qwen / MLX Community | Apache-2.0 |
+| Enhance: [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it), 4 bit weights from [MLX Community](https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit) | Google DeepMind | Apache-2.0 ([Gemma 4 licence](https://ai.google.dev/gemma/docs/gemma_4_license)) |
 
 QMC itself is Apache-2.0 (see [LICENSE](LICENSE)). The full notices ship in the app (`Quantum Music Composer.app/Contents/Resources/THIRD-PARTY-NOTICES.md`) and sit at the repository root as [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

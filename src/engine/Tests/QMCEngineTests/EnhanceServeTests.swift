@@ -16,7 +16,7 @@ final class EnhanceServeTests: XCTestCase {
     override func tearDown() { try? FileManager.default.removeItem(at: scratch) }
 
     static var rewriterDir: URL {
-        URL(fileURLWithPath: TestSupport.env["QMC_REWRITER_DIR"] ?? "$QUANTUM_DEV_DATA/QMC/p9-parity/qwen3-4b", isDirectory: true)
+        URL(fileURLWithPath: TestSupport.env["QMC_REWRITER_DIR"] ?? "$QUANTUM_DEV_DATA/QMC/p9-parity/gemma-4-e4b", isDirectory: true)
     }
 
     func weightsOrSkip() throws -> [String: String] {

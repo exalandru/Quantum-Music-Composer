@@ -417,7 +417,7 @@ public struct SettingsView: View {
                 }
             }
             group("Prompt enhancer") {
-                row("Qwen3-4B Instruct · 4 bits", sub: enhancerSub) {
+                row("Gemma 4 E4B · 4 bits", sub: enhancerSub) {
                     if app.rewriterInstall != nil {
                         Button { app.cancelEnhancerInstall() } label: { Text("Cancel") }.buttonStyle(QMCButtonStyle(label: "cancel enhancer install"))
                     } else if app.rewriterInstalled {

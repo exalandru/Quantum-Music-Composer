@@ -677,11 +677,11 @@ private final class TransferJob: NSObject, URLSessionDataDelegate, @unchecked Se
 
 // MARK: - The Enhance rewriter
 
-/// The Enhance rewriter (Qwen3-4B-Instruct-2507, 4 bits) goes through the same machinery as the music models (pinned revision, resume,
+/// The Enhance rewriter (Gemma 4 E4B, 4 bits) goes through the same machinery as the music models (pinned revision, resume,
 /// local hub cache, size and checksum checks, staging, cancel that deletes what it wrote); it is not converted, so its "convert" step is
 /// placing the files as published, like MiniMax's. Settings → Prompt enhancer is where it is installed and removed.
 extension ModelInstaller {
-    public static let rewriterVariant = "qwen3-4b"
+    public static let rewriterVariant = "gemma-4-e4b"
 
     /// What installing the rewriter would do now, or `nil` when it is installed.
     public func rewriterPlan(models: InstalledModels? = nil) -> InstallPlan? {
@@ -708,7 +708,7 @@ extension ModelInstaller {
         ModelLayout.stagingDir(config.models).appendingPathComponent(config.sources.rewriter.hubDirectoryName, isDirectory: true).appendingPathComponent(f.path)
     }
 
-    /// Installs the rewriter into `<models>/rewriter/qwen3-4b/`. Throws `InstallError`; on `cancelled` and on a placement failure everything
+    /// Installs the rewriter into `<models>/rewriter/gemma-4-e4b/`. Throws `InstallError`; on `cancelled` and on a placement failure everything
     /// this installation wrote is removed (a network failure keeps the partial downloads, they resume next time).
     @discardableResult
     public func installRewriter(progress: @escaping @Sendable (InstallProgress) -> Void) async throws -> InstallPlan? {

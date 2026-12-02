@@ -5,15 +5,15 @@ import MLXLLM
 import MLXLMCommon
 import Tokenizers
 
-/// The Enhance rewriter: Qwen3-4B-Instruct-2507 at 4 bits, as `mlx-community` publishes it (no conversion), run through mlx-swift-lm.
-/// Adapted from Quantum Image Studio's `PromptRewriterSession`; the prompts, the sampling and the rules are QMC 0.3's.
+/// The Enhance rewriter: Gemma 4 E4B (instruction tuned) at 4 bits, as `mlx-community` publishes it (no conversion), run through mlx-swift-lm
+/// with thinking off. Adapted from Quantum Image Studio's `PromptRewriterSession`; the prompts, the sampling and the rules are QMC 0.3's.
 public final class PromptRewriter: @unchecked Sendable {
     /// QMC 0.3's sampling (`enhance/catalogue.py`).
     public static let maxNewTokens = 450
     public static let temperature: Float = 0.6
     public static let topP: Float = 0.9
     /// mlx-lm's `generate` prefills in chunks of 2048 tokens; mlx-swift-lm's default is 512. The rewriter's prompts are a few hundred
-    /// tokens, but the chunking changes the order of the arithmetic, so it is set to the reference's.
+    /// tokens, so one chunk either way, but the setting keeps the arithmetic the reference's if a prompt ever grows past 512.
     public static let prefillStepSize = 2048
 
     public let directory: URL
@@ -80,7 +80,8 @@ public final class PromptRewriter: @unchecked Sendable {
         }()
         MLXRandom.seed(seed)
         let r: (prompt: [Int], ids: [Int], text: String) = try await container.perform { context in
-            let input = try await context.processor.prepare(input: UserInput(chat: chat))
+            // Gemma 4's chat template takes the system turn natively and thinks only when `enable_thinking` is true.
+            let input = try await context.processor.prepare(input: UserInput(chat: chat, additionalContext: ["enable_thinking": false]))
             let prompt = input.text.tokens.asArray(Int.self)
             if shouldCancel() { throw QMCError.cancelled }
             var ids: [Int] = []
@@ -103,7 +104,7 @@ public final class PromptRewriter: @unchecked Sendable {
     /// within one or two units in the last place (0.125 between 16 and 32) are a tie that any change of kernel order can decide either way.
     public func margins(promptIds: [Int], ids: [Int]) async throws -> [Float] {
         try await container.perform { context in
-            guard let model = context.model as? Qwen3Model else { throw QMCError.config("the rewriter is not a Qwen3 model") }
+            guard let model = context.model as? Gemma4Model else { throw QMCError.config("the rewriter is not a Gemma 4 model") }
             let seq = MLXArray((promptIds + ids).map { Int32($0) }).expandedDimensions(axis: 0)
             let logits = model(seq, cache: nil)[0, (promptIds.count - 1) ..< (promptIds.count + ids.count - 1)].asType(.float32)
             let best = logits.max(axis: -1)
@@ -111,6 +112,19 @@ public final class PromptRewriter: @unchecked Sendable {
             let d = best - chosen
             eval(d)
             return d.asArray(Float.self)
+        }
+    }
+
+    /// For parity: the full-forward logit of token `a` minus that of token `b` at generated position `at` of `promptIds + ids` (what the cached
+    /// decode step of either stack was choosing between where their free-running paths first differ).
+    public func logitGap(promptIds: [Int], ids: [Int], at: Int, _ a: Int, _ b: Int) async throws -> Float {
+        try await container.perform { context in
+            guard let model = context.model as? Gemma4Model else { throw QMCError.config("the rewriter is not a Gemma 4 model") }
+            let seq = MLXArray((promptIds + ids).map { Int32($0) }).expandedDimensions(axis: 0)
+            let l = model(seq, cache: nil)[0, promptIds.count - 1 + at].asType(.float32)
+            let d = l[a] - l[b]
+            eval(d)
+            return d.item(Float.self)
         }
     }
 
@@ -139,8 +153,8 @@ public final class PromptRewriter: @unchecked Sendable {
 public enum RewriterResidency {
     public static let headroomGB = 8.0
     public static let largestMusicPeakGB = 14.0
-    /// The rewriter's footprint while it works (weights 2.3 GB + KV cache + MLX scratch), measured (P9, M3 Ultra): see PROTOCOL.md.
-    public static var rewriterPeakGB = 3.4
+    /// The rewriter's footprint while it works (weights 5.2 GB + KV cache + MLX scratch), measured (P11, M3 Ultra, `phys_footprint` peak 5.53 GB): see PROTOCOL.md.
+    public static var rewriterPeakGB = 5.6
 
     public static func coResident(ramBytes: UInt64 = ProcessInfo.processInfo.physicalMemory, rewriterPeakGB: Double = RewriterResidency.rewriterPeakGB) -> Bool {
         let ram = Double(ramBytes) / 1_073_741_824

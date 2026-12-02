@@ -70,7 +70,7 @@ the download. The licences are named as the app shows them (`Catalogue.swift`) a
 | Stable Audio 3 Medium | stabilityai/stable-audio-3-medium (d4d3579395a8ac0df4ab13b5b1d7138ce7290f81) | Stability AI Community License, https://huggingface.co/stabilityai/stable-audio-3-medium/blob/main/LICENSE.md. Its T5Gemma text encoder is also under the Gemma Terms of Use, https://ai.google.dev/gemma/terms |
 | HeartMuLa 3B (happy-new-year) with HeartCodec | HeartMuLa/HeartMuLa-oss-3B-happy-new-year (41d4faafc5bde6990bf8505daa70840fb3c4a3e7), HeartMuLa/HeartCodec-oss-20260123 (58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f), HeartMuLa/HeartMuLaGen (6f76e891c10ef8ae50fa6f2fb48fab783f3ce1d7) | Apache-2.0, https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year |
 | MiniMax Music 3 (Q8 GGUF) | Serveurperso/MiniMax-Music3-GGUF (d4f7a6402a4ca10c8b3ca2f648c8a46c103558bc), a GGUF conversion of MiniMaxAI/MiniMax-Music3 | MiniMax-Music3 Community License, https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE |
-| Qwen3-4B-Instruct-2507 (4 bit), the prompt enhancer | mlx-community/Qwen3-4B-Instruct-2507-4bit (50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b), converted from Qwen/Qwen3-4B-Instruct-2507 | Apache-2.0, https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/main/LICENSE |
+| Gemma 4 E4B (4 bit), the prompt enhancer | mlx-community/gemma-4-e4b-it-4bit (475b9088d29754a3379866cf5aeb6b41acd313c2), converted from google/gemma-4-E4B-it | Apache-2.0 as the model card of google/gemma-4-E4B-it states it, https://huggingface.co/google/gemma-4-E4B-it ; licence page https://ai.google.dev/gemma/docs/gemma_4_license |
 
 The Stable Audio 3 repository carries this notice: "Gemma is provided under and subject to the Gemma Terms of Use
 found at ai.google.dev/gemma/terms". Use of the MiniMax Music 3 and Stable Audio 3 models is subject to the
@@ -404,7 +404,7 @@ The header `vendor/minimp3/minimp3.h` carries this dedication:
 
 ### Apache License 2.0
 
-Applies to: swift-transformers, swift-huggingface, swift-jinja, swift-crypto, swift-asn1, swift-collections, swift-numerics, metal-cpp, and the Qwen3-4B-Instruct-2507 and HeartMuLa model weights. The text below is the licence file of swift-huggingface; the other packages ship the same text.
+Applies to: swift-transformers, swift-huggingface, swift-jinja, swift-crypto, swift-asn1, swift-collections, swift-numerics, metal-cpp, and the Gemma 4 E4B and HeartMuLa model weights. The text below is the licence file of swift-huggingface; the other packages ship the same text.
 swift-collections and swift-numerics append the Runtime Library Exception, reproduced after it.
 
                                      Apache License

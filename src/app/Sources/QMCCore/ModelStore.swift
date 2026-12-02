@@ -46,12 +46,12 @@ public enum ModelLayout {
     /// The `part` of the manifest (and of the `convert` command) for the shared and the model directory of a family.
     public static func sharedPart(_ family: Family) -> String { family == .heartmula ? "codec" : "shared" }
     public static func ditPart(_ family: Family) -> String { family == .heartmula ? "lm" : family == .minimax3 ? "gguf" : "dit" }
-    /// The Enhance rewriter (not a music family: no precision choice, no conversion): `<models>/rewriter/qwen3-4b/`, the files as published and the
+    /// The Enhance rewriter (not a music family: no precision choice, no conversion): `<models>/rewriter/gemma-4-e4b/`, the files as published and the
     /// installer's manifest (`family: "rewriter"`, `part: "model"`, `bits: 4`).
     public static let rewriterFamily = "rewriter"
     public static let rewriterBits = 4
     public static func rewriterDir(_ models: URL) -> URL {
-        models.appendingPathComponent(rewriterFamily, isDirectory: true).appendingPathComponent("qwen3-4b", isDirectory: true)
+        models.appendingPathComponent(rewriterFamily, isDirectory: true).appendingPathComponent("gemma-4-e4b", isDirectory: true)
     }
     public static func stagingDir(_ models: URL) -> URL { models.appendingPathComponent(stagingName, isDirectory: true) }
 }

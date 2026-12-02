@@ -38,17 +38,17 @@ final class EnhanceTests: XCTestCase {
 
     // MARK: the pin
 
-    func testThePinIsZeroPointThrees() {
+    func testThePin() {
         let r = ModelSources.rewriter
-        XCTAssertEqual(r.id, "mlx-community/Qwen3-4B-Instruct-2507-4bit")
-        XCTAssertEqual(r.revision, "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b", "QMC 0.3 qmc/enhance/catalogue.py REVISION (commit c25d628)")
+        XCTAssertEqual(r.id, "mlx-community/gemma-4-e4b-it-4bit")
+        XCTAssertEqual(r.revision, "475b9088d29754a3379866cf5aeb6b41acd313c2", "the Hub revision the sizes and hashes were taken at")
         XCTAssertEqual(r.revision.count, 40)
         XCTAssertEqual(r.files.map(\.path), r.files.map(\.path).sorted())
         XCTAssertFalse(r.files.contains { $0.path == "README.md" || $0.path == ".gitattributes" })
-        XCTAssertEqual(r.files.first { $0.path == "model.safetensors" }?.bytes, 2_263_022_417)
+        XCTAssertEqual(r.files.first { $0.path == "model.safetensors" }?.bytes, 5_146_800_534)
         XCTAssertEqual(r.files.filter { $0.sha256 != nil }.map(\.path), ["model.safetensors", "tokenizer.json"], "the LFS files carry their oids")
-        XCTAssertEqual(r.totalBytes, 2_278_969_697, "sum of the files the engine reads (the Hub tree API at the pinned revision)")
-        XCTAssertTrue(r.totalBytes > 2_270_000_000 && r.totalBytes < 2_290_000_000, "0.3's EXPECTED_BYTES is 2.279 GB")
+        XCTAssertEqual(r.totalBytes, 5_179_239_349, "sum of the files the engine reads (the Hub tree API at the pinned revision)")
+        XCTAssertTrue(r.totalBytes > 5_170_000_000 && r.totalBytes < 5_190_000_000, "5.2 GB")
         XCTAssertFalse(r.usesSnapshotLayout)
     }
 
@@ -69,7 +69,7 @@ final class EnhanceTests: XCTestCase {
         XCTAssertEqual(phases, [.preparing, .downloading, .converting, .finishing, .done])
         XCTAssertEqual(inst.bytesDownloaded, Self.repo.totalBytes)
         let dir = ModelLayout.rewriterDir(models)
-        XCTAssertEqual(dir.path, models.path + "/rewriter/qwen3-4b")
+        XCTAssertEqual(dir.path, models.path + "/rewriter/gemma-4-e4b")
         for f in Self.repo.files {
             XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(f.path)), ModelInstallerTests.content(Self.repo.id, f.path, Int(f.bytes)), f.path)
         }
@@ -79,7 +79,7 @@ final class EnhanceTests: XCTestCase {
         XCTAssertEqual(InstalledModels.scan(models: models).rewriterBytes, Self.repo.totalBytes)
         XCTAssertNil(inst.rewriterPlan(), "installed: nothing to do")
         XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.stagingDir(models).path), "the staging folder goes")
-        XCTAssertNil(InstalledModels.scan(models: models).weights(models: models, variant: "qwen3-4b"), "not a music variant")
+        XCTAssertNil(InstalledModels.scan(models: models).weights(models: models, variant: "gemma-4-e4b"), "not a music variant")
         // a music-family reader does not take it for one of its own
         XCTAssertNil(ConvertedManifest.read(dir: dir, part: "model", variant: nil, bits: 4, family: .acestep))
     }
@@ -168,11 +168,11 @@ final class EnhanceTests: XCTestCase {
     // MARK: the command and its answer
 
     func testTheCommandOnTheWire() throws {
-        let c = EnhanceCommand(id: "e1", weights: ["rewriter": "/m/rewriter/qwen3-4b"], target: .heartmula, prompt: "synthwave", instrumental: false, hasLyrics: true, language: "en")
+        let c = EnhanceCommand(id: "e1", weights: ["rewriter": "/m/rewriter/gemma-4-e4b"], target: .heartmula, prompt: "synthwave", instrumental: false, hasLyrics: true, language: "en")
         let j = c.json()
         XCTAssertEqual(j["cmd"] as? String, "enhance")
         XCTAssertEqual(j["target"] as? String, "heartmula")
-        XCTAssertEqual((j["weights"] as? [String: String]), ["rewriter": "/m/rewriter/qwen3-4b"])
+        XCTAssertEqual((j["weights"] as? [String: String]), ["rewriter": "/m/rewriter/gemma-4-e4b"])
         XCTAssertEqual(j["hasLyrics"] as? Bool, true)
         XCTAssertEqual(j["language"] as? String, "en")
         XCTAssertNil(j["greedy"]); XCTAssertNil(j["seed"], "the test mode is never sent by the app")
