@@ -43,19 +43,20 @@ It brings four music models under one composer, so you pick the one that suits t
 - **Memory**: QMC measures this Mac, recommends a precision per model and warns before a model would not fit. The table
   gives the smallest Mac memory each model needs (its peak memory while generating, plus 8 GB kept free for the rest of
   the Mac).
-- **Disk**: room for the models you install plus their download while they install (the install sheet shows the exact
-  numbers), and for your tracks.
+- **Disk**: room for the models you install (what you download is what is stored: nothing is converted on your Mac) and
+  for your tracks. The Models sheet shows the exact numbers for the precision you pick.
 
-| Model | Mac memory | Download | On disk (6 bits / 8 bits) |
-|---|---|---|---|
-| Stable Audio 3 Medium | 16 GB | 10.4 GB | 2.6 / 2.9 GB |
-| ACE-Step XL Turbo or SFT, the first one | 24 GB | 29.9 GB | 9.7 / 11.8 GB |
-| ACE-Step XL, the second one | 24 GB | 20.0 GB | +3.7 / +4.7 GB |
-| HeartMuLa 3B | 24 GB | 22.4 GB | 10.4 / 11.2 GB |
-| MiniMax Music 3 | 24 GB | 12.8 GB | 12.8 GB (8 bits only) |
-| Enhance (description rewriter) | | 5.2 GB | 5.2 GB |
+| Model | Mac memory | Download = on disk (8 bits) |
+|---|---|---|
+| Stable Audio 3 Medium | 16 GB | 2.9 GB |
+| ACE-Step XL Turbo or SFT, the first one | 24 GB | 11.9 GB |
+| ACE-Step XL, the second one | 24 GB | +4.7 GB |
+| HeartMuLa 3B (with its tokenizer) | 24 GB | 11.2 GB |
+| MiniMax Music 3 | 24 GB | 12.8 GB (8 bits only) |
+| Enhance (description rewriter, Gemma 4 E4B) | | 8.9 GB |
 
-The two ACE-Step XL models share their planner, text encoder and VAE, downloaded once.
+The two ACE-Step XL models share their planner, text encoder and VAE, stored once. The 6 and 4 bit precisions of the
+ACE-Step, Stable Audio and HeartMuLa models are smaller; the Models sheet lists them.
 
 ## Install
 
@@ -74,7 +75,8 @@ how big it is and what it is for. Pick a precision (QMC marks the one it recomme
 and keep working: progress stays in the status bar. Press **Remove** to give the space back. Generate on a model that is
 not installed opens the same sheet, on that model, and says what is missing.
 
-**Stable Audio 3** asks you to accept its licence in the sheet before the first download. QMC needs no account or token.
+The files are downloaded ready to run: QMC does not convert anything on your Mac, and it needs no account or token.
+**Stable Audio 3** and **MiniMax Music 3** ask you to accept their licence in the sheet before the first download.
 
 ## Where your files are
 
@@ -84,22 +86,23 @@ Everything is under `~/Library/Application Support/com.exalandru.qmc/`:
 |---|---|
 | Your tracks | `audio/` |
 | Projects, prompts and the settings of every track | `library.sqlite` |
-| Models | `models/`, or the folder you choose in Settings |
 | Preferences | `settings.json` |
 
-**Settings → Show in Finder** opens it. To remove QMC completely, delete the app and that folder.
+**Settings → Show in Finder** opens it. The models are not in that folder: they are in the shared Quantum Suite model
+store (the Models sheet shows where, and removes them). To remove QMC completely, delete the app and that folder, and
+remove its models from the Models sheet first if no other Quantum app uses them.
 
 ## Models and licences
 
-Each model keeps its own licence; QMC shows it on the install sheet. Check it before commercial use.
+Each model keeps its own licence; QMC shows it in the Models sheet. Check it before commercial use.
 
 | Model | Maker | Licence |
 |---|---|---|
 | [ACE-Step 1.5 XL](https://github.com/ace-step/ACE-Step-1.5) (Turbo, SFT, planner) | ACE-Step | MIT |
-| [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3), Q8 weights from [Serveurperso](https://huggingface.co/Serveurperso/MiniMax-Music3-GGUF) | MiniMax | MiniMax-Music3 Community |
+| [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3), Q8 GGUF files from [Serveurperso](https://huggingface.co/Serveurperso/MiniMax-Music3-GGUF), fetched from there at install | MiniMax | MiniMax-Music3 Community |
 | [Stable Audio 3 Medium](https://huggingface.co/stabilityai/stable-audio-3-medium) | Stability AI | Stability AI Community, plus the [Gemma Terms of Use](https://ai.google.dev/gemma/terms) for its text encoder |
-| [HeartMuLa 3B](https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year) and HeartCodec | HeartMuLa | Apache-2.0 |
-| Enhance: [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it), 4 bit weights from [MLX Community](https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit) | Google DeepMind | Apache-2.0 ([Gemma 4 licence](https://ai.google.dev/gemma/docs/gemma_4_license)) |
+| [HeartMuLa 3B](https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year) and HeartCodec; its tokenizer is fetched from [HeartMuLaGen](https://huggingface.co/HeartMuLa/HeartMuLaGen) at install | HeartMuLa | Apache-2.0 |
+| Enhance: [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it), 8 bit MLX weights from the Quantum Suite model store | Google DeepMind | Apache-2.0 ([Gemma 4 licence](https://ai.google.dev/gemma/docs/gemma_4_license)) |
 
 QMC itself is Apache-2.0 (see [LICENSE](LICENSE)). The full notices ship in the app (`Quantum Music Composer.app/Contents/Resources/THIRD-PARTY-NOTICES.md`) and sit at the repository root as [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
@@ -115,5 +118,6 @@ make test      # app and engine test suites
 make help      # every target
 ```
 
-The app lives in `src/app` and the engine that runs every model in `src/engine`. The screenshots above are from 1.0.0; the
+The app lives in `src/app` and the engine that runs every model in `src/engine`. The real-weight engine tests read the
+models QMC installed into a model store: set `QP_STORE_ROOT` (see `src/engine/PROTOCOL.md`). The screenshots above are from 1.0.0; the
 Models sheet replaced the install sheet (new captures are a follow-up).

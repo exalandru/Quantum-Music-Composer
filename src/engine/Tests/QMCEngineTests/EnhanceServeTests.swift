@@ -4,7 +4,7 @@ import XCTest
 @testable import QMCEngine
 
 /// The real `qmc-engine --serve` executable, command `enhance` (PROTOCOL.md § enhance). The validation tests need no weights; the
-/// others need the rewriter's published weights (`QMC_REWRITER_DIR`, default the P9 parity copy).
+/// others need the rewriter's published q8 weights from the store (`QP_STORE_ROOT`).
 final class EnhanceServeTests: XCTestCase {
     var scratch: URL!
 
@@ -15,17 +15,8 @@ final class EnhanceServeTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: scratch) }
 
-    static var rewriterDir: URL {
-        URL(fileURLWithPath: TestSupport.env["QMC_REWRITER_DIR"] ?? "$QUANTUM_DEV_DATA/QMC/p9-parity/gemma-4-e4b", isDirectory: true)
-    }
-
-    func weightsOrSkip() throws -> [String: Any] {
-        guard FileManager.default.fileExists(atPath: Self.rewriterDir.appendingPathComponent("config.json").path) else {
-            throw XCTSkip("rewriter weights not at \(Self.rewriterDir.path) (QMC_REWRITER_DIR)")
-        }
-        // the parity copy is the 4-bit mlx-community snapshot (group 64); the store's gemma-4-e4b-it is 8-bit, same layout
-        return try JobFixtures.gemma(flat: Self.rewriterDir, bits: 4)
-    }
+    /// The store's `gemma-4-e4b-it` at q8 (`StoreWeights`, `QP_STORE_ROOT`); skips when it is not installed there.
+    func weightsOrSkip() throws -> [String: Any] { try StoreWeights.gemma() }
 
     func start() throws -> EngineProcess {
         let e = try EngineProcess()

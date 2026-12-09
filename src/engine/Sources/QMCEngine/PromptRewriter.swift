@@ -5,8 +5,8 @@ import MLXLLM
 import MLXLMCommon
 import Tokenizers
 
-/// The Enhance rewriter: Gemma 4 E4B (instruction tuned) at 4 bits, as `mlx-community` publishes it (no conversion), run through mlx-swift-lm
-/// with thinking off. Adapted from Quantum Image Studio's `PromptRewriterSession`; the prompts, the sampling and the rules are QMC 0.3's.
+/// The Enhance rewriter: Gemma 4 E4B (instruction tuned), the store's `gemma-4-e4b-it` at q8 (8 bits, group 64; the job's `bits` / `groupSize`
+/// say so, nothing here assumes a width), run through mlx-swift-lm with thinking off. Adapted from Quantum Image Studio's `PromptRewriterSession`; the prompts, the sampling and the rules are QMC 0.3's.
 public final class PromptRewriter: @unchecked Sendable {
     /// QMC 0.3's sampling (`enhance/catalogue.py`).
     public static let maxNewTokens = 450
@@ -16,7 +16,7 @@ public final class PromptRewriter: @unchecked Sendable {
     /// tokens, so one chunk either way, but the setting keeps the arithmetic the reference's if a prompt ever grows past 512.
     public static let prefillStepSize = 2048
 
-    /// Identity of what is loaded (the weights directory for the parity form, the job's files and facts for a store job).
+    /// Identity of what is loaded (the job's files and facts).
     public let key: String
     public let loadSeconds: Double
     private let container: ModelContainer
@@ -36,25 +36,6 @@ public final class PromptRewriter: @unchecked Sendable {
     public static func validate(_ files: ModelFiles) throws {
         for f in ["model/config.json", "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json"] { _ = try files.url(f) }
         _ = try files.requiredURLs(under: "model/", suffix: ".safetensors")
-    }
-
-    /// What a flat weights directory must hold (the parity form: a bare mlx-community snapshot).
-    public static func validate(_ dir: URL) throws {
-        let fm = FileManager.default
-        for f in ["config.json", "tokenizer.json", "tokenizer_config.json"] where !fm.fileExists(atPath: dir.appendingPathComponent(f).path) {
-            throw QMCError.weights("rewriter weights incomplete: \(dir.appendingPathComponent(f).path) is missing")
-        }
-        let shards = (try? fm.contentsOfDirectory(atPath: dir.path))?.filter { $0.hasSuffix(".safetensors") } ?? []
-        if shards.isEmpty { throw QMCError.weights("rewriter weights incomplete: no .safetensors file in \(dir.path)") }
-        try validateSafetensors(in: dir)
-    }
-
-    /// Parity / raw form: a flat snapshot directory.
-    public static func load(from dir: URL) async throws -> PromptRewriter {
-        try validate(dir)
-        let t0 = Date()
-        let container = try await LLMModelFactory.shared.loadContainer(from: dir, using: #huggingFaceTokenizerLoader())
-        return PromptRewriter(key: dir.standardizedFileURL.path, container: container, loadSeconds: Date().timeIntervalSince(t0), view: nil)
     }
 
     /// Store form. mlx-swift-lm's `loadContainer(from:)` only takes a folder and reads config, tokenizer and every `*.safetensors` from it, so
@@ -156,35 +137,6 @@ public final class PromptRewriter: @unchecked Sendable {
                          peakMemoryGB: Double(Memory.peakMemory) / 1e9)
     }
 
-    /// Teacher forcing, for parity: runs `promptIds + ids` through the model in one forward pass and returns, for every generated position,
-    /// how far the chosen token's logit is below the best logit (0 where the chosen token is the argmax). Logits are bf16, so two candidates
-    /// within one or two units in the last place (0.125 between 16 and 32) are a tie that any change of kernel order can decide either way.
-    public func margins(promptIds: [Int], ids: [Int]) async throws -> [Float] {
-        try await container.perform { context in
-            guard let model = context.model as? Gemma4Model else { throw QMCError.config("the rewriter is not a Gemma 4 model") }
-            let seq = MLXArray((promptIds + ids).map { Int32($0) }).expandedDimensions(axis: 0)
-            let logits = model(seq, cache: nil)[0, (promptIds.count - 1) ..< (promptIds.count + ids.count - 1)].asType(.float32)
-            let best = logits.max(axis: -1)
-            let chosen = takeAlong(logits, MLXArray(ids.map { Int32($0) }).reshaped(-1, 1), axis: -1).squeezed(axis: -1)
-            let d = best - chosen
-            eval(d)
-            return d.asArray(Float.self)
-        }
-    }
-
-    /// For parity: the full-forward logit of token `a` minus that of token `b` at generated position `at` of `promptIds + ids` (what the cached
-    /// decode step of either stack was choosing between where their free-running paths first differ).
-    public func logitGap(promptIds: [Int], ids: [Int], at: Int, _ a: Int, _ b: Int) async throws -> Float {
-        try await container.perform { context in
-            guard let model = context.model as? Gemma4Model else { throw QMCError.config("the rewriter is not a Gemma 4 model") }
-            let seq = MLXArray((promptIds + ids).map { Int32($0) }).expandedDimensions(axis: 0)
-            let l = model(seq, cache: nil)[0, promptIds.count - 1 + at].asType(.float32)
-            let d = l[a] - l[b]
-            eval(d)
-            return d.item(Float.self)
-        }
-    }
-
     /// The whole 0.3 procedure (up to three attempts, refusals named to the next one) for a description.
     public func enhance(
         _ text: String, _ ctx: EnhanceContext, greedy: Bool = false, seed: UInt64 = 0,
@@ -210,8 +162,10 @@ public final class PromptRewriter: @unchecked Sendable {
 public enum RewriterResidency {
     public static let headroomGB = 8.0
     public static let largestMusicPeakGB = 14.0
-    /// The rewriter's footprint while it works (weights 5.2 GB + KV cache + MLX scratch), measured (P11, M3 Ultra, `phys_footprint` peak 5.53 GB): see PROTOCOL.md.
-    public static var rewriterPeakGB = 5.6
+    /// The rewriter's footprint while it works (q8 weights 8.9 GB on disk, mapped, + KV cache + MLX scratch), measured on the store's
+    /// `gemma-4-e4b-it` q8 (A3, M3 Ultra, one `enhance` through `qmc-engine --serve`, load included): `done.peakFootprintGB` 9.26,
+    /// `done.peakMemoryGB` (MLX) 8.66. Rounded up. See PROTOCOL.md "Residency".
+    public static var rewriterPeakGB = 9.3
 
     public static func coResident(ramBytes: UInt64 = ProcessInfo.processInfo.physicalMemory, rewriterPeakGB: Double = RewriterResidency.rewriterPeakGB) -> Bool {
         let ram = Double(ramBytes) / 1_073_741_824

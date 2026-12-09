@@ -3,7 +3,7 @@ import XCTest
 
 @testable import QMCEngine
 
-/// The real `qmc-engine --serve` executable over pipes, on converted 8-bit weights (`TestSupport.converted`).
+/// The real `qmc-engine --serve` executable over pipes, on the store's q8 weights (`StoreWeights`, `QP_STORE_ROOT`).
 final class ServeProtocolTests: XCTestCase {
     var scratch: URL!
 
@@ -16,12 +16,8 @@ final class ServeProtocolTests: XCTestCase {
 
     // MARK: helpers
 
-    func weights(_ variant: String, bits: Int = 8) throws -> [String: Any] {
-        let dit = try TestSupport.converted(variant, bits: bits, part: .dit)
-        // the shared part is built from the turbo snapshot and serves both variants (the condition side is bit-identical)
-        let shared = try TestSupport.converted("turbo", bits: bits, part: .shared)
-        return try JobFixtures.ace(variant: variant, dit: dit, shared: shared, bits: bits)
-    }
+    /// The store's q8 model of the variant (`StoreWeights`, under `QP_STORE_ROOT`).
+    func weights(_ variant: String) throws -> [String: Any] { try StoreWeights.ace(variant: variant) }
 
     func request(_ id: String, variant: String = "turbo", weights w: [String: Any], planner: Bool = true, takes: Int = 1, steps: Int? = nil, duration: Double = 10, format: String = "wav", out: String? = nil) -> [String: Any] {
         var params: [String: Any] = ["planner": planner]

@@ -3,7 +3,7 @@ import XCTest
 
 @testable import QMCEngine
 
-/// The real `qmc-engine --serve` executable, family `stableaudio3`, on converted 8-bit weights.
+/// The real `qmc-engine --serve` executable, family `stableaudio3`, on the store's q8 weights (`StoreWeights`, `QP_STORE_ROOT`).
 final class SA3ServeTests: XCTestCase {
     var scratch: URL!
 
@@ -14,10 +14,7 @@ final class SA3ServeTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: scratch) }
 
-    func weights(bits: Int = 8) throws -> [String: Any] {
-        let (d, s) = try SA3QuantParityTests.fixture(bits: bits)
-        return try JobFixtures.sa3(dit: d, shared: s, bits: bits)
-    }
+    func weights() throws -> [String: Any] { try StoreWeights.sa3() }
 
     func request(_ id: String, weights w: [String: Any], takes: Int = 1, steps: Int? = nil, duration: Double = 5, format: String = "wav") -> [String: Any] {
         var params: [String: Any] = [:]
@@ -191,10 +188,10 @@ final class SA3ServeTests: XCTestCase {
         XCTAssertEqual(loads(e, id: "g4"), ["text_encoder", "dit", "decoder"])
 
         // another family releases the SA3 pipeline; coming back reloads it (needs the ACE-Step fixtures: skipped otherwise)
-        if let dit = try? TestSupport.converted("turbo", bits: 8, part: .dit), let shared = try? TestSupport.converted("turbo", bits: 8, part: .shared) {
+        if let aceWeights = try? StoreWeights.ace(variant: "turbo") {
             let before4 = e.snapshot().count
             e.send([
-                "cmd": "generate", "id": "ace", "family": "acestep", "variant": "turbo", "weights": try! JobFixtures.ace(variant: "turbo", dit: dit, shared: shared),
+                "cmd": "generate", "id": "ace", "family": "acestep", "variant": "turbo", "weights": aceWeights,
                 "prompt": "synthwave", "lyrics": "[Instrumental]", "duration": 10, "params": ["planner": false],
                 "takes": [["seed": 1, "out": scratch.appendingPathComponent("ace.wav").path]],
             ])

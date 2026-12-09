@@ -33,7 +33,8 @@ enum TestSupport {
     }
 
     static func bundle() throws -> URL {
-        try XCTUnwrap(snapshot("ACE-Step/Ace-Step1.5"), "bundle snapshot missing under \(hub.path)")
+        guard let s = snapshot("ACE-Step/Ace-Step1.5") else { throw XCTSkip("ACE-Step/Ace-Step1.5 not downloaded under \(hub.path)") }
+        return s
     }
 
     static func variant(_ name: String) throws -> URL {

@@ -60,9 +60,12 @@ All four components are linked into that executable (`nm` lists the yyjson symbo
 
 ## 3. Model weights
 
-The weights are not part of the app. The app downloads them from Hugging Face, at the pinned revisions listed, after
-you choose a model, and converts them on your Mac. Each model is used under its own licence, which you accept with
-the download. The licences are named as the app shows them (`Catalogue.swift`) and checked against the model cards.
+The weights are not part of the app. They are distributed through the Quantum Suite model store: the app downloads the
+files of the model you choose, at the pinned revisions of its manifest, from the Quantum Suite repositories on Hugging Face
+(`quantum-suite/*-Quantum-MLX`, MLX-converted by QMC's converter from the upstream models listed) and does not convert
+anything on your Mac. Two models are fetched from their upstream repositories instead, as published: the MiniMax Music 3
+GGUF files from Serveurperso/MiniMax-Music3-GGUF, and the HeartMuLa tokenizer (`tokenizer.json`) from
+HeartMuLa/HeartMuLaGen. Each model is used under its own licence, which you accept with the download where it asks for it. The licences are named as the app shows them (`Catalogue.swift`) and checked against the model cards.
 
 | Model | Repository (pinned revision) | Licence |
 |---|---|---|
@@ -70,7 +73,7 @@ the download. The licences are named as the app shows them (`Catalogue.swift`) a
 | Stable Audio 3 Medium | stabilityai/stable-audio-3-medium (d4d3579395a8ac0df4ab13b5b1d7138ce7290f81) | Stability AI Community License, https://huggingface.co/stabilityai/stable-audio-3-medium/blob/main/LICENSE.md. Its T5Gemma text encoder is also under the Gemma Terms of Use, https://ai.google.dev/gemma/terms |
 | HeartMuLa 3B (happy-new-year) with HeartCodec | HeartMuLa/HeartMuLa-oss-3B-happy-new-year (41d4faafc5bde6990bf8505daa70840fb3c4a3e7), HeartMuLa/HeartCodec-oss-20260123 (58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f), HeartMuLa/HeartMuLaGen (6f76e891c10ef8ae50fa6f2fb48fab783f3ce1d7) | Apache-2.0, https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year |
 | MiniMax Music 3 (Q8 GGUF) | Serveurperso/MiniMax-Music3-GGUF (d4f7a6402a4ca10c8b3ca2f648c8a46c103558bc), a GGUF conversion of MiniMaxAI/MiniMax-Music3 | MiniMax-Music3 Community License, https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE |
-| Gemma 4 E4B (4 bit), the prompt enhancer | mlx-community/gemma-4-e4b-it-4bit (475b9088d29754a3379866cf5aeb6b41acd313c2), converted from google/gemma-4-E4B-it | Apache-2.0 as the model card of google/gemma-4-E4B-it states it, https://huggingface.co/google/gemma-4-E4B-it ; licence page https://ai.google.dev/gemma/docs/gemma_4_license |
+| Gemma 4 E4B (8 bit), the prompt enhancer | quantum-suite/Gemma-4-E4B-it-Quantum-MLX (dd9d36781d8d28677168189463aa4a567019cbfd), converted from google/gemma-4-E4B-it (4ecc2ba63bcac23ba4a767fc87025b1450f84c9c) | Apache-2.0 as the model card of google/gemma-4-E4B-it states it, https://huggingface.co/google/gemma-4-E4B-it ; licence page https://ai.google.dev/gemma/docs/gemma_4_license |
 
 The Stable Audio 3 repository carries this notice: "Gemma is provided under and subject to the Gemma Terms of Use
 found at ai.google.dev/gemma/terms". Use of the MiniMax Music 3 and Stable Audio 3 models is subject to the

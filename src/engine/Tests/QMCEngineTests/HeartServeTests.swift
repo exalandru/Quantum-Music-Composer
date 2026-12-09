@@ -3,7 +3,7 @@ import XCTest
 
 @testable import QMCEngine
 
-/// The real `qmc-engine --serve` executable, family `heartmula`, on converted 8-bit weights.
+/// The real `qmc-engine --serve` executable, family `heartmula`, on the store's q8 weights (`StoreWeights`, `QP_STORE_ROOT`).
 final class HeartServeTests: XCTestCase {
     var scratch: URL!
 
@@ -14,10 +14,7 @@ final class HeartServeTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: scratch) }
 
-    func weights(bits: Int = 8) throws -> [String: Any] {
-        let (l, c) = try HeartSupport.fixture(bits: bits)
-        return try JobFixtures.heart(lm: l, codec: c, bits: bits)
-    }
+    func weights() throws -> [String: Any] { try StoreWeights.heart() }
 
     func request(_ id: String, weights w: [String: Any], takes: Int = 1, duration: Double = 5, format: String = "wav", params: [String: Any] = [:]) -> [String: Any] {
         [
@@ -196,20 +193,20 @@ final class HeartServeTests: XCTestCase {
 
         // family switch: SA3 and ACE release the HeartMuLa pipeline, HeartMuLa releases theirs (their fixtures are needed: skipped otherwise)
         var switched = 0
-        if let sd = try? SA3QuantParityTests.fixture(bits: 8) {
+        if let sa3Weights = try? StoreWeights.sa3() {
             let b = e.snapshot().count
             e.send([
-                "cmd": "generate", "id": "sa3", "family": "stableaudio3", "weights": try! JobFixtures.sa3(dit: sd.dit, shared: sd.shared),
+                "cmd": "generate", "id": "sa3", "family": "stableaudio3", "weights": sa3Weights,
                 "prompt": "synthwave", "duration": 3, "params": ["steps": 2], "takes": [["seed": 1, "out": scratch.appendingPathComponent("sa3.wav").path]],
             ])
             XCTAssertNotNil(e.wait(from: b, timeout: 300) { terminalEvents.contains(eventName($0)) && $0["id"] as? String == "sa3" }, e.stderrLog)
             XCTAssertEqual(terminals(e, id: "sa3").map(eventName), ["done"])
             switched += 1
         }
-        if let dit = try? TestSupport.converted("turbo", bits: 8, part: .dit), let shared = try? TestSupport.converted("turbo", bits: 8, part: .shared) {
+        if let aceWeights = try? StoreWeights.ace(variant: "turbo") {
             let b = e.snapshot().count
             e.send([
-                "cmd": "generate", "id": "ace", "family": "acestep", "variant": "turbo", "weights": try! JobFixtures.ace(variant: "turbo", dit: dit, shared: shared),
+                "cmd": "generate", "id": "ace", "family": "acestep", "variant": "turbo", "weights": aceWeights,
                 "prompt": "synthwave", "lyrics": "[Instrumental]", "duration": 10, "params": ["planner": false],
                 "takes": [["seed": 1, "out": scratch.appendingPathComponent("ace.wav").path]],
             ])

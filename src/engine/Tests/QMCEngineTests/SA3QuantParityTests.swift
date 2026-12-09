@@ -79,8 +79,8 @@ final class SA3QuantParityTests: XCTestCase {
 
     /// The shared part (T5Gemma encoder stored bf16, SAME-L decoder bf16): the unquantized stored modules vs the goldens.
     func testConvertedSharedPart() throws {
-        let (d, s) = try Self.fixture(bits: 8)
-        let layout = try Self.layout(dit: d, shared: s)
+        // the store's q8 `sa3-medium` (QP_STORE_ROOT): what QMC installs is what the converter wrote
+        let layout = try SA3WeightLayout.job(JobFixtures.jobWeights(StoreWeights.sa3()))
         let t5 = try SA3Support.golden("t5.safetensors"), t32 = try SA3Support.golden("t5_fp32.safetensors")
         let w = try Weights(files: layout.textFiles, drop: { !$0.hasPrefix(SA3TextEncoder.prefix) })
         let enc = try SA3TextEncoder(w, dtype: .bfloat16)

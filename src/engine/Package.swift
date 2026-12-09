@@ -16,6 +16,8 @@ let package = Package(
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.33.0"),
         .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.33.0"),
         .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.4.0"),
+        // Tests only: the real-weight suites resolve the store's files through QuantumStore (QP_STORE_ROOT); the engine itself never links it.
+        .package(path: "../../../QuantumKit"),
     ],
     targets: [
         .target(
@@ -53,6 +55,7 @@ let package = Package(
                 "QMCEngine",
                 "QMCEngineServer",
                 .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "QuantumStore", package: "QuantumKit"),
             ],
             exclude: ["Fixtures"],
             swiftSettings: [.swiftLanguageMode(.v5)]
