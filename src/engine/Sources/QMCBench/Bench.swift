@@ -76,7 +76,7 @@ struct Bench {
         let pipe = ACEPipeline(bundle: bundle, variantDirectory: vdir, variant: variant, precision: precision)
         if usePlanner {
             guard let pdir = snapshot("ACE-Step/acestep-5Hz-lm-4B", hub: hub) else { fatalError("planner weights not found under \(hub.path)") }
-            pipe.plannerDirectory = pdir
+            pipe.layout.setPlanner(directory: pdir)
             pipe.plannerPrecision = (arg("--planner-precision") ?? "bf16") == "fp32" ? .fp32 : .bf16
             pipe.plannerOptions.seed = UInt64(arg("--planner-seed") ?? "1234")!
         }

@@ -14,12 +14,12 @@ final class HeartServeTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: scratch) }
 
-    func weights(bits: Int = 8) throws -> [String: String] {
+    func weights(bits: Int = 8) throws -> [String: Any] {
         let (l, c) = try HeartSupport.fixture(bits: bits)
-        return ["converted": l.path, "shared": c.path]
+        return try JobFixtures.heart(lm: l, codec: c, bits: bits)
     }
 
-    func request(_ id: String, weights w: [String: String], takes: Int = 1, duration: Double = 5, format: String = "wav", params: [String: Any] = [:]) -> [String: Any] {
+    func request(_ id: String, weights w: [String: Any], takes: Int = 1, duration: Double = 5, format: String = "wav", params: [String: Any] = [:]) -> [String: Any] {
         [
             "cmd": "generate", "id": id, "family": "heartmula", "weights": w,
             "prompt": "piano,happy,wedding,synthesizer,romantic", "lyrics": "[Verse]\nThe sun creeps in across the floor\n[Chorus]\nEvery day the light returns",
@@ -67,7 +67,7 @@ final class HeartServeTests: XCTestCase {
     func testReadyAndValidation() throws {
         let e = try start()
         XCTAssertEqual(e.snapshot()[0]["families"] as? [String], ["acestep", "stableaudio3", "heartmula"])
-        let w = ["converted": "/x", "shared": "/y"]
+        let w = JobFixtures.placeholder("heartmula-3b", "heartmula-tokenizer")
         func expectInvalid(_ id: String, _ mutate: (inout [String: Any]) -> Void, contains: String) {
             var r = request(id, weights: w)
             mutate(&r)
@@ -97,7 +97,7 @@ final class HeartServeTests: XCTestCase {
         e.send(request("miss", weights: w))
         let k = e.wait(timeout: 20) { $0["id"] as? String == "miss" && eventName($0) == "error" }
         XCTAssertEqual(k.map { e.snapshot()[$0]["code"] as? String }, "weights")
-        XCTAssertTrue((k.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("/x") == true)
+        XCTAssertTrue((k.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("lm/qmc-model.json") == true)
         e.closeStdin()
         XCTAssertEqual(e.waitExit(timeout: 10), 0)
         XCTAssertEqual(e.badLines, [])
@@ -199,7 +199,7 @@ final class HeartServeTests: XCTestCase {
         if let sd = try? SA3QuantParityTests.fixture(bits: 8) {
             let b = e.snapshot().count
             e.send([
-                "cmd": "generate", "id": "sa3", "family": "stableaudio3", "weights": ["converted": sd.dit.path, "shared": sd.shared.path],
+                "cmd": "generate", "id": "sa3", "family": "stableaudio3", "weights": try! JobFixtures.sa3(dit: sd.dit, shared: sd.shared),
                 "prompt": "synthwave", "duration": 3, "params": ["steps": 2], "takes": [["seed": 1, "out": scratch.appendingPathComponent("sa3.wav").path]],
             ])
             XCTAssertNotNil(e.wait(from: b, timeout: 300) { terminalEvents.contains(eventName($0)) && $0["id"] as? String == "sa3" }, e.stderrLog)
@@ -209,7 +209,7 @@ final class HeartServeTests: XCTestCase {
         if let dit = try? TestSupport.converted("turbo", bits: 8, part: .dit), let shared = try? TestSupport.converted("turbo", bits: 8, part: .shared) {
             let b = e.snapshot().count
             e.send([
-                "cmd": "generate", "id": "ace", "family": "acestep", "variant": "turbo", "weights": ["converted": dit.path, "shared": shared.path],
+                "cmd": "generate", "id": "ace", "family": "acestep", "variant": "turbo", "weights": try! JobFixtures.ace(variant: "turbo", dit: dit, shared: shared),
                 "prompt": "synthwave", "lyrics": "[Instrumental]", "duration": 10, "params": ["planner": false],
                 "takes": [["seed": 1, "out": scratch.appendingPathComponent("ace.wav").path]],
             ])

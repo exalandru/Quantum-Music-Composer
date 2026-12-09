@@ -16,15 +16,21 @@ final class HeartQuantParityTests: XCTestCase {
         6: (6.0e-2, 2.6e-2, 3.5e-2, 4.2e-2),
     ]
 
+    /// The product layout of converted fixtures: the store job form built from their directories, then `HeartWeightLayout.job`.
+    static func layout(lm: URL, codec: URL) throws -> HeartWeightLayout {
+        let bits = try QMCModelManifest.read(from: lm).bits
+        return try HeartWeightLayout.job(JobFixtures.jobWeights(JobFixtures.heart(lm: lm, codec: codec, bits: bits)))
+    }
+
     func measure(bits: Int) async throws -> [String: Double] {
         let g = try HeartSupport.golden("lm.safetensors")
         let (lm, codec) = try HeartSupport.fixture(bits: bits)
-        let layout = try HeartWeightLayout.converted(lm: lm, codec: codec)
+        let layout = try Self.layout(lm: lm, codec: codec)
         XCTAssertEqual(layout.bits, bits)
         let model = try HeartMuLaModel(files: layout.lmFiles, weightDType: .bfloat16, compute: .bfloat16)
         // the prompt through the tokenizer the converted directory carries
         let meta = try XCTUnwrap(HeartSupport.json("lm_meta.json") as? [String: Any])
-        let prompt = try await HeartTokenizer(directory: layout.tokenizerDirectory).prompt(tags: meta["tags"] as! String, lyrics: meta["lyrics"] as! String)
+        let prompt = try HeartTokenizer(files: layout.tokenizer).prompt(tags: meta["tags"] as! String, lyrics: meta["lyrics"] as! String)
         let (trace, _) = try HeartSupport.teacherForce(model, prompt: prompt, golden: g, frames: 24)
         let r = [
             "guided": TestSupport.rel(stacked(trace.guided, axis: 0), g["guided"]!).relL2,
@@ -53,7 +59,7 @@ final class HeartQuantParityTests: XCTestCase {
     func testConvertedCodecEqualsRawCodec() throws {
         let g = try HeartSupport.golden("codec.safetensors")
         let (lm, codecDir) = try HeartSupport.fixture(bits: 8)
-        let layout = try HeartWeightLayout.converted(lm: lm, codec: codecDir)
+        let layout = try Self.layout(lm: lm, codec: codecDir)
         let codec = try HeartCodec(files: layout.codecFiles, weightDType: .float32)
         let raw = try HeartSupport.codecModel()
         for s in [1, 6] {
@@ -68,13 +74,13 @@ final class HeartQuantParityTests: XCTestCase {
 
     /// P7c. The converted codec is stored fp32 and must be *loaded* fp32 whatever the LM's bits: a layout rule that derived the codec dtype from
     /// the LM precision (the pre-0.6.1 `bits > 0 ? .bfloat16`) rounded every estimator weight to bf16 and passed every other test, because they
-    /// all asked for `.float32` explicitly. This one takes the dtype from the product path (`HeartWeightLayout.converted`) and asserts the
+    /// all asked for `.float32` explicitly. This one takes the dtype from the product path (`HeartWeightLayout.job`) and asserts the
     /// loaded weights and the decode: latents within the fp32 bound of P7a (2e-5) and at most 2 grid flips (bf16 storage: 3,000+ flips).
     func testConvertedCodecIsLoadedAtItsStoredFP32AndDecodesLikeTheRawSnapshot() throws {
         let g = try HeartSupport.golden("codec.safetensors")
         for bits in [8, 6] {
             let (lm, codecDir) = try HeartSupport.fixture(bits: bits)
-            let layout = try HeartWeightLayout.converted(lm: lm, codec: codecDir)
+            let layout = try Self.layout(lm: lm, codec: codecDir)
             XCTAssertEqual(layout.bits, bits)
             XCTAssertEqual(layout.codecWeightDType, .float32, "\(bits)-bit LM")
             let codec = try HeartCodec(files: layout.codecFiles, weightDType: layout.codecWeightDType)
@@ -94,12 +100,12 @@ final class HeartQuantParityTests: XCTestCase {
         }
     }
 
-    /// One codec pairs with any LM precision; a codec of the old format (stamped with an LM's bits) is refused with the reinstall message.
+    /// One codec pairs with any LM precision; a codec of the old format (stamped with an LM's bits) is refused.
     func testOneCodecPairsWithEveryLMAndAnOldCodecManifestIsRefused() throws {
         let (lm8, codec) = try HeartSupport.fixture(bits: 8)
         let (lm6, _) = try HeartSupport.fixture(bits: 6)
-        XCTAssertEqual(try HeartWeightLayout.converted(lm: lm6, codec: codec).bits, 6)
-        XCTAssertEqual(try HeartWeightLayout.converted(lm: lm8, codec: codec).bits, 8)
+        XCTAssertEqual(try Self.layout(lm: lm6, codec: codec).bits, 6)
+        XCTAssertEqual(try Self.layout(lm: lm8, codec: codec).bits, 8)
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("qmc-heart-oldcodec-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
@@ -107,9 +113,9 @@ final class HeartQuantParityTests: XCTestCase {
         m.bits = 8
         m.estimatorDType = nil
         try m.write(to: scratch)
-        XCTAssertThrowsError(try HeartWeightLayout.converted(lm: lm8, codec: scratch)) { e in
+        XCTAssertThrowsError(try Self.layout(lm: lm8, codec: scratch)) { e in
             guard case QMCError.weights(let msg) = e else { return XCTFail("\(e)") }
-            XCTAssertTrue(msg.contains("reinstall"), msg)
+            XCTAssertTrue(msg.contains("estimatorDType"), msg)
         }
     }
 }

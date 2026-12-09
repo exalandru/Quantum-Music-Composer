@@ -14,12 +14,12 @@ final class SA3ServeTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: scratch) }
 
-    func weights(bits: Int = 8) throws -> [String: String] {
+    func weights(bits: Int = 8) throws -> [String: Any] {
         let (d, s) = try SA3QuantParityTests.fixture(bits: bits)
-        return ["converted": d.path, "shared": s.path]
+        return try JobFixtures.sa3(dit: d, shared: s, bits: bits)
     }
 
-    func request(_ id: String, weights w: [String: String], takes: Int = 1, steps: Int? = nil, duration: Double = 5, format: String = "wav") -> [String: Any] {
+    func request(_ id: String, weights w: [String: Any], takes: Int = 1, steps: Int? = nil, duration: Double = 5, format: String = "wav") -> [String: Any] {
         var params: [String: Any] = [:]
         if let steps { params["steps"] = steps }
         return [
@@ -69,7 +69,7 @@ final class SA3ServeTests: XCTestCase {
     func testReadyAndValidation() throws {
         let e = try start()
         XCTAssertEqual(e.snapshot()[0]["families"] as? [String], ["acestep", "stableaudio3", "heartmula"])
-        let w = ["converted": "/x", "shared": "/y"]
+        let w = JobFixtures.placeholder("sa3-medium")
         func expectInvalid(_ id: String, _ mutate: (inout [String: Any]) -> Void, contains: String) {
             var r = request(id, weights: w)
             mutate(&r)
@@ -92,7 +92,7 @@ final class SA3ServeTests: XCTestCase {
         e.send(request("miss", weights: w))
         let k = e.wait(timeout: 20) { $0["id"] as? String == "miss" && eventName($0) == "error" }
         XCTAssertEqual(k.map { e.snapshot()[$0]["code"] as? String }, "weights")
-        XCTAssertTrue((k.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("/x") == true)
+        XCTAssertTrue((k.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("dit/qmc-model.json") == true)
         e.closeStdin()
         XCTAssertEqual(e.waitExit(timeout: 10), 0)
         XCTAssertEqual(e.badLines, [])
@@ -194,7 +194,7 @@ final class SA3ServeTests: XCTestCase {
         if let dit = try? TestSupport.converted("turbo", bits: 8, part: .dit), let shared = try? TestSupport.converted("turbo", bits: 8, part: .shared) {
             let before4 = e.snapshot().count
             e.send([
-                "cmd": "generate", "id": "ace", "family": "acestep", "variant": "turbo", "weights": ["converted": dit.path, "shared": shared.path],
+                "cmd": "generate", "id": "ace", "family": "acestep", "variant": "turbo", "weights": try! JobFixtures.ace(variant: "turbo", dit: dit, shared: shared),
                 "prompt": "synthwave", "lyrics": "[Instrumental]", "duration": 10, "params": ["planner": false],
                 "takes": [["seed": 1, "out": scratch.appendingPathComponent("ace.wav").path]],
             ])

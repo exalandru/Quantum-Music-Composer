@@ -67,65 +67,103 @@ public struct ACEResult {
 
 // MARK: - Weight layout
 
-/// Where every weight of one pipeline lives: the official snapshots (`raw`) or the directories `QMCConverter` wrote.
-public struct ACEWeightLayout {
-    /// `config.json` + the `decoder.*` shards (a raw variant snapshot or a converted `dit` part).
-    public var dit: URL
-    /// Shards holding `encoder.*`, `detokenizer.*`, `tokenizer.quantizer.*`, `null_condition_emb`.
-    public var conditionFiles: [URL]
-    /// Qwen3-Embedding-0.6B: weights + tokenizer files.
-    public var textEncoder: URL
-    public var vae: URL
-    public var silenceLatent: URL?
-    public var planner: URL?
-    /// 0 = the official bf16/fp32 weights, else the quantization bit width of the converted directories.
-    public var bits = 0
+/// Where every weight of one ACE-Step pipeline lives, as a `ModelFiles` keyed by the store manifest's logical paths:
+/// `dit/…`, `condition/…`, `text_encoder/…`, `vae/…`, `planner/…`, `silence_latent/silence_latent.safetensors`, `shared/qmc-model.json`.
+/// A store job carries them as file maps (`job(_:variant:)`); the raw parity forms build the same map from the official snapshots.
+public struct ACEWeightLayout: Equatable {
+    public static let silenceLogical = "silence_latent/silence_latent.safetensors"
+    public static let silenceTorchLogical = "silence_latent/silence_latent.pt"
 
+    public var files: ModelFiles
+    /// 0 = the official bf16/fp32 weights, else the quantization bit width of the job.
+    public var bits = 0
+    public var groupSize = QuantRules.groupSize
+    /// The silence latent is a torch `silence_latent.pt` (raw snapshots) rather than a safetensors file.
+    public var silenceIsTorch = false
+
+    public init(files: ModelFiles, bits: Int = 0, groupSize: Int = QuantRules.groupSize, silenceIsTorch: Bool = false) {
+        self.files = files
+        self.bits = bits
+        self.groupSize = groupSize
+        self.silenceIsTorch = silenceIsTorch
+    }
+
+    public var hasPlanner: Bool { files.has("planner/config.json") }
+
+    /// The official snapshots: the variant snapshot (`config.json`, shards, `silence_latent.pt`), the bundle's `Qwen3-Embedding-0.6B` and
+    /// `vae`, and optionally the planner snapshot.
     public static func raw(bundle: URL, variantDirectory: URL, planner: URL? = nil) -> ACEWeightLayout {
+        func dir(_ u: URL, _ prefix: String) -> ModelFiles { (try? ModelFiles(directory: u, prefix: prefix, recursive: false)) ?? ModelFiles([:]) }
+        let ditFiles = dir(variantDirectory, "dit/")
+        var map = ditFiles.map
+        // the condition modules live in the same shards as the DiT in the official variant snapshot
+        for (logical, url) in ditFiles.files(under: "dit/", suffix: ".safetensors") { map["condition/" + logical.dropFirst("dit/".count)] = url }
+        map.merge(dir(bundle.appendingPathComponent("Qwen3-Embedding-0.6B"), "text_encoder/").map) { $1 }
+        map.merge(dir(bundle.appendingPathComponent("vae"), "vae/").map) { $1 }
+        if let planner { map.merge(dir(planner, "planner/").map) { $1 } }
         let sil = variantDirectory.appendingPathComponent("silence_latent.pt")
-        return ACEWeightLayout(
-            dit: variantDirectory, conditionFiles: (try? safetensorsShards(in: variantDirectory)) ?? [],
-            textEncoder: bundle.appendingPathComponent("Qwen3-Embedding-0.6B"), vae: bundle.appendingPathComponent("vae"),
-            silenceLatent: FileManager.default.fileExists(atPath: sil.path) ? sil : nil, planner: planner)
+        var layout = ACEWeightLayout(files: ModelFiles(map))
+        if FileManager.default.fileExists(atPath: sil.path) { layout.setSilenceLatent(sil, torch: true) }
+        return layout
+    }
+
+    /// Points the silence latent at `url` (a safetensors file with one tensor, or a torch `.pt`).
+    public mutating func setSilenceLatent(_ url: URL, torch: Bool) {
+        var m = files.map
+        m.removeValue(forKey: Self.silenceLogical)
+        m.removeValue(forKey: Self.silenceTorchLogical)
+        m[torch ? Self.silenceTorchLogical : Self.silenceLogical] = url
+        files = ModelFiles(m)
+        silenceIsTorch = torch
+    }
+
+    /// Replaces the planner part with the snapshot directory `planner` (`nil` removes it).
+    public mutating func setPlanner(directory planner: URL?) {
+        var m = files.map.filter { !$0.key.hasPrefix("planner/") }
+        if let planner, let p = try? ModelFiles(directory: planner, prefix: "planner/", recursive: false) { m.merge(p.map) { $1 } }
+        files = ModelFiles(m)
     }
 
     /// Validates the official snapshots before anything is loaded (`QMCError.weights` names the file).
     public func validateRaw(needsPlanner: Bool) throws {
-        try validateSafetensors(in: dit)
-        try validateSafetensors(in: textEncoder)
-        try validateSafetensors(in: vae)
+        try files.validateSafetensors(under: "dit/")
+        try files.validateSafetensors(under: "text_encoder/")
+        try files.validateSafetensors(under: "vae/")
         if needsPlanner {
-            guard let p = planner else { throw QMCError.weights("planner weights not given (weights.planner)") }
-            try validateSafetensors(in: p)
+            guard hasPlanner else { throw QMCError.weights("planner weights not given (weights.planner)") }
+            try files.validateSafetensors(under: "planner/")
         }
     }
 
-    /// Opens the directories `QMCConverter` wrote. Every file the manifests list must exist and have a complete header.
-    public static func converted(dit: URL, shared: URL, variant: ACEVariant) throws -> ACEWeightLayout {
-        let md = try QMCModelManifest.read(from: dit)
-        let ms = try QMCModelManifest.read(from: shared)
+    /// The planner's files must be in the job when the request uses it.
+    public func requirePlanner() throws {
+        _ = try files.url("planner/config.json")
+        _ = try files.requiredURLs(under: "planner/", suffix: ".safetensors")
+    }
+
+    /// The store form: the job's one model (`acestep-15-xl-sft` | `acestep-15-xl-turbo`). Required files must be named by the job;
+    /// the `qmc-model.json` facts that matter (family, part, variant, bits) are read through the file map.
+    public static func job(_ weights: JobWeights, variant: ACEVariant) throws -> ACEWeightLayout {
+        guard weights.models.count == 1, let m = weights.models.first else {
+            throw QMCError.invalid("acestep needs exactly one model in weights.models (got \(weights.models.count))")
+        }
+        let md = try QMCModelManifest.read(file: try m.files.url("dit/qmc-model.json"))
+        let ms = try QMCModelManifest.read(file: try m.files.url("shared/qmc-model.json"))
         guard md.family == "acestep", md.part == "dit", ms.family == "acestep", ms.part == "shared" else {
-            throw QMCError.weights("converted directories are not an acestep dit + shared pair: \(dit.path), \(shared.path)")
+            throw QMCError.weights("\(m.modelId): dit/qmc-model.json and shared/qmc-model.json are not an acestep dit + shared pair")
         }
-        guard md.variant == variant.rawValue else {
-            throw QMCError.weights("\(dit.path) holds the \(md.variant ?? "?") DiT, not \(variant.rawValue)")
+        guard md.variant == variant.rawValue else { throw QMCError.weights("\(m.modelId) holds the \(md.variant ?? "?") DiT, not \(variant.rawValue)") }
+        guard md.bits == m.bits, ms.bits == m.bits else {
+            throw QMCError.weights("\(m.modelId): the job says \(m.bits)-bit, qmc-model.json says dit \(md.bits)-bit / shared \(ms.bits)-bit")
         }
-        guard md.bits == ms.bits else { throw QMCError.weights("dit is \(md.bits)-bit but shared is \(ms.bits)-bit") }
-        for (dir, m) in [(dit, md), (shared, ms)] {
-            for f in m.files {
-                let u = dir.appendingPathComponent(f.name)
-                _ = try SafetensorsHeader.read(u)
-                let size = (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? NSNumber)?.intValue ?? -1
-                if size != f.bytes { throw QMCError.weights("weights file has \(size) bytes, the manifest says \(f.bytes): \(u.path)") }
-            }
+        for logical in ["dit/config.json", "vae/config.json", "text_encoder/tokenizer.json", "text_encoder/tokenizer_config.json", silenceLogical] {
+            _ = try m.files.url(logical)
         }
-        let cond = shared.appendingPathComponent("condition")
-        let condFiles = ms.files.map(\.name).filter { $0.hasPrefix("condition/") }.sorted().map { shared.appendingPathComponent($0) }
-        guard !condFiles.isEmpty else { throw QMCError.weights("no condition weights in \(cond.path)") }
-        return ACEWeightLayout(
-            dit: dit, conditionFiles: condFiles, textEncoder: shared.appendingPathComponent("text_encoder"),
-            vae: shared.appendingPathComponent("vae"), silenceLatent: shared.appendingPathComponent("silence_latent.safetensors"),
-            planner: shared.appendingPathComponent("planner"), bits: md.bits)
+        _ = try m.files.requiredURLs(under: "dit/", suffix: ".safetensors")
+        _ = try m.files.requiredURLs(under: "condition/", suffix: ".safetensors")
+        _ = try m.files.requiredURLs(under: "text_encoder/", suffix: ".safetensors")
+        _ = try m.files.requiredURLs(under: "vae/", suffix: ".safetensors")
+        return ACEWeightLayout(files: m.files, bits: m.bits, groupSize: m.groupSize)
     }
 }
 
@@ -167,16 +205,8 @@ public final class ACEPipeline {
     var dit: ACEDiT?
     var vae: OobleckDecoder?
     var planner: Planner?
-    var plannerDir: URL?
+    var plannerFiles: ModelFiles?
     var silenceCache: MLXArray?
-
-    public var bundle: URL { layout.textEncoder.deletingLastPathComponent() }
-    public var variantDirectory: URL { layout.dit }
-    /// The `acestep-5Hz-lm-4B` snapshot (or converted `planner/`); required when a request uses the planner.
-    public var plannerDirectory: URL? {
-        get { layout.planner }
-        set { layout.planner = newValue }
-    }
 
     public init(layout: ACEWeightLayout, variant: ACEVariant, precision: DiTPrecision = .fp32) {
         self.layout = layout
@@ -196,9 +226,9 @@ public final class ACEPipeline {
     /// Points the pipeline at other weights. The DiT is dropped when its directory or variant changed (turbo <-> sft), the
     /// VAE when its directory changed; nothing else is resident between requests.
     public func reconfigure(layout new: ACEWeightLayout, variant newVariant: ACEVariant) {
-        if new.dit != layout.dit || newVariant != variant || new.bits != layout.bits { dit = nil }
-        if new.vae != layout.vae || new.bits != layout.bits { vae = nil }
-        if new.planner != layout.planner || new.bits != layout.bits { planner = nil }
+        if new.files.sub("dit/") != layout.files.sub("dit/") || newVariant != variant || new.bits != layout.bits || new.groupSize != layout.groupSize { dit = nil }
+        if new.files.sub("vae/") != layout.files.sub("vae/") { vae = nil }
+        if new.files.sub("planner/") != layout.files.sub("planner/") || new.bits != layout.bits || new.groupSize != layout.groupSize { planner = nil }
         layout = new
         variant = newVariant
         silenceCache = nil
@@ -214,7 +244,7 @@ public final class ACEPipeline {
     }
 
     public func tokenizer() async throws -> any Tokenizer {
-        try await AutoTokenizer.from(modelFolder: layout.textEncoder)
+        try TokenizerLoading.tokenizer(layout.files, prefix: "text_encoder/")
     }
 
     public func silenceLatent(frames: Int) throws -> MLXArray {
@@ -222,23 +252,11 @@ public final class ACEPipeline {
         if let c = silenceCache {
             s = c
         } else {
-            var loaded: MLXArray?
-            if let u = layout.silenceLatent, FileManager.default.fileExists(atPath: u.path) {
-                loaded = u.pathExtension == "pt" ? try TorchSilenceLatent.read(u) : try loadArrays(url: u).values.first
+            let u = try layout.files.url(layout.silenceIsTorch ? ACEWeightLayout.silenceTorchLogical : ACEWeightLayout.silenceLogical)
+            guard let loaded = layout.silenceIsTorch ? try TorchSilenceLatent.read(u) : try loadSafetensors(u).values.first else {
+                throw QMCError.weights("silence latent holds no tensor: \(u.path)")
             }
-            if loaded == nil {
-                // dev fallbacks: the goldens' export of the same tensor
-                let candidates = [
-                    URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_SILENCE_LATENT"] ?? "/nonexistent"),
-                    URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_GOLDENS"] ?? "$QUANTUM_DEV_DATA/QMC/goldens/acestep-xl")
-                        .appendingPathComponent("silence.safetensors"),
-                ]
-                guard let url = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
-                    throw QMCError.weights("silence latent not found next to the DiT weights")
-                }
-                loaded = try loadArrays(url: url).values.first
-            }
-            s = loaded!
+            s = loaded
             silenceCache = s
         }
         if frames <= s.dim(1) { return s[0..., 0 ..< frames, 0...] }
@@ -262,7 +280,8 @@ public final class ACEPipeline {
         // 0. planner: caption + lyrics -> CoT -> codes, then the weights are released
         var t0 = Self.now()
         if request.planner && (request.codes ?? []).isEmpty {
-            guard let dir = layout.planner else { throw QMCError.config("planner requested but no planner directory is set") }
+            guard layout.hasPlanner else { throw QMCError.config("planner requested but no planner weights are set") }
+            let pfiles = layout.files.sub("planner/")
             func given(_ s: String?) -> String? {
                 guard let v = s?.trimmingCharacters(in: .whitespaces), !v.isEmpty, v.lowercased() != "n/a" else { return nil }
                 return v
@@ -275,9 +294,9 @@ public final class ACEPipeline {
             user.timesignature = given(request.timeSignature)
             user.duration = request.duration > 0 ? Int(request.duration) : nil
             user.language = given(request.language)
-            if planner == nil || plannerDir != dir {
-                planner = Planner(directory: dir, precision: plannerPrecision)
-                plannerDir = dir
+            if planner == nil || plannerFiles != pfiles {
+                planner = Planner(files: pfiles, precision: plannerPrecision, bits: layout.bits, groupSize: layout.groupSize)
+                plannerFiles = pfiles
             }
             let planner = self.planner!
             hooks.loading("planner")
@@ -309,7 +328,7 @@ public final class ACEPipeline {
         try check(hooks)
         guard request.duration > 0 else { throw QMCError.invalid("duration is unknown: give one or enable the planner") }
         let frames = Int((request.duration * 25).rounded())
-        let cfg = try ACEConfig.load(layout.dit.appendingPathComponent("config.json"))
+        let cfg = try ACEConfig.load(try layout.files.url("dit/config.json"))
 
         // 1. text
         hooks.stage("encode", nil)
@@ -320,7 +339,7 @@ public final class ACEPipeline {
         let lyricIds = MLXArray(tok.encode(text: request.lyricPrompt).map(Int32.init)).reshaped([1, -1])
         var textHidden: MLXArray, lyricEmbeds: MLXArray
         do {
-            let te = try Qwen3TextEncoder(directory: layout.textEncoder)
+            let te = try Qwen3TextEncoder(files: layout.files.sub("text_encoder/"))
             textHidden = te.hiddenStates(textIds)
             lyricEmbeds = te.embedTokens(lyricIds)
             eval(textHidden, lyricEmbeds)
@@ -338,8 +357,9 @@ public final class ACEPipeline {
         var encoderStates: MLXArray, nullCondition: MLXArray
         do {
             let w = try Weights(
-                files: layout.conditionFiles,
-                drop: { !($0.hasPrefix("encoder.") || $0.hasPrefix("detokenizer.") || $0.hasPrefix("tokenizer.quantizer.") || $0 == "null_condition_emb") })
+                files: try layout.files.requiredURLs(under: "condition/", suffix: ".safetensors"),
+                drop: { !($0.hasPrefix("encoder.") || $0.hasPrefix("detokenizer.") || $0.hasPrefix("tokenizer.quantizer.") || $0 == "null_condition_emb") },
+                groupSize: layout.groupSize, expectBits: layout.bits > 0 ? layout.bits : nil, model: "condition")
             let ce = try ConditionEncoder(w, cfg: cfg)
             encoderStates = ce(textHidden: textHidden, lyricEmbeds: lyricEmbeds, refer: silence[0..., 0 ..< 750, 0...])
             nullCondition = ce.nullConditionEmbedding
@@ -373,7 +393,7 @@ public final class ACEPipeline {
         var t0 = Self.now()
         if dit == nil {
             hooks.loading("dit")
-            dit = try ACEDiT.load(directory: layout.dit, precision: precision)
+            dit = try ACEDiT.load(files: layout.files.sub("dit/"), precision: precision, bits: layout.bits, groupSize: layout.groupSize)
             tm.load = Self.now() - t0
             hooks.loaded("dit", tm.load)
         }
@@ -383,7 +403,7 @@ public final class ACEPipeline {
         if vae == nil {
             hooks.loading("vae")
             let tv = Self.now()
-            vae = try OobleckDecoder(directory: layout.vae)
+            vae = try OobleckDecoder(files: layout.files.sub("vae/"))
             hooks.loaded("vae", Self.now() - tv)
         }
         try check(hooks)

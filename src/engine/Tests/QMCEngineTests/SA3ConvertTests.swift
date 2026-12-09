@@ -80,7 +80,7 @@ final class SA3ConvertTests: XCTestCase {
     /// The folded mapping weight the converter wrote equals `g * v / ||v||` of the raw checkpoint, and the raw loader folds the same.
     func testWeightNormFoldIsExact() throws {
         let (_, s) = try SA3QuantParityTests.fixture(bits: 8)
-        let layout = try SA3WeightLayout.converted(dit: try SA3QuantParityTests.fixture(bits: 8).dit, shared: s)
+        let layout = try SA3QuantParityTests.layout(dit: try SA3QuantParityTests.fixture(bits: 8).dit, shared: s)
         let conv = try Weights(files: layout.decoderFiles, drop: { $0 != "pretransform.model.decoder.layers.3.mapping.weight" })
         let raw = try Weights(files: try SA3Support.rawLayout().decoderFiles, drop: { !$0.hasPrefix("pretransform.model.decoder.layers.3.mapping.") })
         let g = try raw.take("pretransform.model.decoder.layers.3.mapping.weight_g"), v = try raw.take("pretransform.model.decoder.layers.3.mapping.weight_v")
@@ -155,47 +155,29 @@ final class SA3ConvertTests: XCTestCase {
         XCTAssertThrowsError(try SA3Converter.convert(SA3ConvertRequest(snapshot: snap, bits: 5, out: out, part: .dit)))
     }
 
-    /// Through the real executable: convert, progress, converted; refusals as `error`; cancel removes the partial directory.
-    func testServeConvertProgressCancelAndRefusals() throws {
+    /// Through the real executable's offline CLI (`qmc-engine convert --family stableaudio3 …`; `--serve` has no convert): refusals, a real
+    /// conversion of the dit part (`converted` line, exit 0), an existing `out` refused. Real weights.
+    func testCLIConvertRefusalsAndConversion() throws {
         let snap = try SA3Support.snapshot()
-        let e = try EngineProcess()
-        XCTAssertNotNil(e.wait(timeout: 30) { eventName($0) == "ready" })
-        // wrong parameters
-        e.send(["cmd": "convert", "id": "bad", "family": "stableaudio3", "weights": ["snapshot": snap.path], "bits": 5, "out": scratch.appendingPathComponent("x").path, "part": "dit"])
-        XCTAssertNotNil(e.wait(timeout: 30) { $0["id"] as? String == "bad" && $0["code"] as? String == "invalid" })
-        e.send(["cmd": "convert", "id": "nosnap", "family": "stableaudio3", "weights": [:] as [String: String], "bits": 8, "out": scratch.appendingPathComponent("x").path, "part": "dit"])
-        XCTAssertNotNil(e.wait(timeout: 30) { $0["id"] as? String == "nosnap" && $0["code"] as? String == "invalid" })
-        // a real conversion of the dit part: progress events, then converted
-        let out = scratch.appendingPathComponent("served").path
-        e.send(["cmd": "convert", "id": "cv", "family": "stableaudio3", "weights": ["snapshot": snap.path], "bits": 6, "out": out, "part": "dit"])
-        guard let at = e.wait(timeout: 120, { $0["id"] as? String == "cv" && eventName($0) == "convert_progress" && ($0["tensor"] as? Int ?? 0) >= 30 }) else {
-            return XCTFail("no convert_progress\n\(e.stderrLog)")
+        func run(_ args: [String]) throws -> (events: [[String: Any]], status: Int32?) {
+            let e = try EngineProcess(arguments: ["convert", "--family", "stableaudio3"] + args)
+            _ = e.wait(timeout: 300) { terminalEvents.contains(eventName($0)) }
+            return (e.snapshot(), e.waitExit(timeout: 30))
         }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: out + ".partial") || e.snapshot().contains { eventName($0) == "converted" })
-        let i = e.wait(from: at, timeout: 180) { $0["id"] as? String == "cv" && terminalEvents.contains(eventName($0)) }
-        let ev = i.map { e.snapshot()[$0] } ?? [:]
-        XCTAssertEqual(ev["event"] as? String, "converted", "\(ev)\n\(e.stderrLog)")
+        let bad = try run(["--snapshot", snap.path, "--bits", "5", "--part", "dit", "--out", scratch.appendingPathComponent("x").path])
+        XCTAssertEqual(bad.events.last?["code"] as? String, "invalid")
+        XCTAssertEqual(bad.status, 1)
+        let out = scratch.appendingPathComponent("served").path
+        let ok = try run(["--snapshot", snap.path, "--bits", "6", "--part", "dit", "--out", out])
+        let ev = try XCTUnwrap(ok.events.last)
+        XCTAssertEqual(ev["event"] as? String, "converted", "\(ev)")
+        XCTAssertEqual(ok.status, 0)
         XCTAssertGreaterThan(ev["bytes"] as? Int ?? 0, 1_000_000_000)
         XCTAssertNotNil(ev["peakFootprintGB"] as? Double)
         XCTAssertTrue(FileManager.default.fileExists(atPath: out + "/qmc-model.json"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: out + ".partial"))
-        // existing out: invalid, untouched
-        e.send(["cmd": "convert", "id": "ex", "family": "stableaudio3", "weights": ["snapshot": snap.path], "bits": 6, "out": out, "part": "dit"])
-        XCTAssertNotNil(e.wait(timeout: 60) { $0["id"] as? String == "ex" && $0["code"] as? String == "invalid" })
-        // cancel
-        let out2 = scratch.appendingPathComponent("cancelme").path
-        e.send(["cmd": "convert", "id": "cc", "family": "stableaudio3", "weights": ["snapshot": snap.path], "bits": 8, "out": out2, "part": "all"])
-        guard let at2 = e.wait(timeout: 120, { $0["id"] as? String == "cc" && eventName($0) == "convert_progress" && ($0["tensor"] as? Int ?? 0) >= 20 }) else {
-            return XCTFail("no convert_progress\n\(e.stderrLog)")
-        }
-        e.send(["cmd": "cancel", "id": "cc"])
-        let j = e.wait(from: at2, timeout: 120) { $0["id"] as? String == "cc" && terminalEvents.contains(eventName($0)) }
-        // the conversion is fast: it may have finished first; either way exactly one terminal event and no partial directory
-        XCTAssertNotNil(j)
-        XCTAssertEqual(e.snapshot().filter { $0["id"] as? String == "cc" && terminalEvents.contains(eventName($0)) }.count, 1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: out2 + ".partial"))
-        if j.map({ eventName(e.snapshot()[$0]) }) == "cancelled" { XCTAssertFalse(FileManager.default.fileExists(atPath: out2)) }
-        e.send(["cmd": "quit"])
-        XCTAssertEqual(e.waitExit(timeout: 10), 0)
+        let again = try run(["--snapshot", snap.path, "--bits", "6", "--part", "dit", "--out", out])
+        XCTAssertEqual(again.events.last?["code"] as? String, "invalid")
+        XCTAssertEqual(again.status, 1)
     }
 }

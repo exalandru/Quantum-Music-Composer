@@ -23,23 +23,25 @@ public struct HeartRequest {
     }
 }
 
-/// Where the weights live: the three official snapshots (`raw`) or the `lm` / `codec` directories `HeartConverter` wrote.
-public struct HeartWeightLayout {
+/// Where the weights live: the three official snapshots (`raw`) or the file maps of a store job (`job`).
+public struct HeartWeightLayout: Equatable {
     public var lmFiles: [URL]
     public var lmConfig: URL
     public var codecFiles: [URL]
     public var codecConfig: URL
-    /// Directory with `tokenizer.json`.
-    public var tokenizerDirectory: URL
+    /// `tokenizer.json` of the Llama-3 tokenizer, keyed by that name.
+    public var tokenizer: ModelFiles
     /// Storage dtype of the unquantized LM weights (fp32 as shipped, bf16 converted).
     public var lmWeightDType: DType
     public var codecWeightDType: DType
     public var bits = 0
+    public var groupSize = QuantRules.groupSize
 
     public static func raw(mula: URL, codec: URL, gen: URL) -> HeartWeightLayout {
         HeartWeightLayout(
             lmFiles: [], lmConfig: mula.appendingPathComponent("config.json"), codecFiles: [], codecConfig: codec.appendingPathComponent("config.json"),
-            tokenizerDirectory: gen, lmWeightDType: .float32, codecWeightDType: .float32, bits: 0, mula: mula, codecDir: codec)
+            tokenizer: (try? ModelFiles(directory: gen, recursive: false)) ?? ModelFiles([:]), lmWeightDType: .float32, codecWeightDType: .float32,
+            bits: 0, mula: mula, codecDir: codec)
     }
 
     public var mula: URL?
@@ -51,44 +53,34 @@ public struct HeartWeightLayout {
         try HeartConfig.validateCodec(c.appendingPathComponent("config.json"))
         _ = try validateSafetensors(in: m)
         _ = try validateSafetensors(in: c)
-        guard FileManager.default.fileExists(atPath: tokenizerDirectory.appendingPathComponent("tokenizer.json").path) else {
-            throw QMCError.weights("tokenizer.json missing: \(tokenizerDirectory.path)")
-        }
+        _ = try tokenizer.url("tokenizer.json")
     }
 
     var resolvedLM: [URL] { lmFiles.isEmpty ? ((try? validateSafetensors(in: mula!)) ?? []) : lmFiles }
     var resolvedCodec: [URL] { codecFiles.isEmpty ? ((try? validateSafetensors(in: codecDir!)) ?? []) : codecFiles }
 
-    public static func converted(lm: URL, codec: URL) throws -> HeartWeightLayout {
-        let ml = try QMCModelManifest.read(from: lm), mc = try QMCModelManifest.read(from: codec)
+    /// The store form: `heartmula-3b` (`lm/…`, `codec/…`) and `heartmula-tokenizer` (`tokenizer.json`).
+    public static let modelId = "heartmula-3b"
+    public static let tokenizerModelId = "heartmula-tokenizer"
+
+    public static func job(_ weights: JobWeights) throws -> HeartWeightLayout {
+        let m = try weights.model(modelId)
+        let t = try weights.model(tokenizerModelId)
+        let ml = try QMCModelManifest.read(file: try m.files.url("lm/qmc-model.json"))
+        let mc = try QMCModelManifest.read(file: try m.files.url("codec/qmc-model.json"))
         guard ml.family == "heartmula", ml.part == "lm", mc.family == "heartmula", mc.part == "codec" else {
-            throw QMCError.weights("converted directories are not a heartmula lm + codec pair: \(lm.path), \(codec.path)")
+            throw QMCError.weights("\(m.modelId): lm/qmc-model.json and codec/qmc-model.json are not a heartmula lm + codec pair")
         }
-        // The codec is one part shared by every LM precision: it is unquantized (`bits` 0) and says how it is stored. A codec stamped with an LM's
-        // bits (the format before 0.6.1) is refused: nothing shipped with it, so there is no compatibility path.
+        // The codec is one part shared by every LM precision: it is unquantized (`bits` 0) and says how it is stored.
         guard mc.bits == 0, let stored = mc.estimatorDType, let codecDType = ["fp32": DType.float32, "bf16": .bfloat16][stored] else {
-            throw QMCError.weights("the codec at \(codec.path) was converted by an older version (bits \(mc.bits), no storage dtype): reinstall HeartMuLa")
+            throw QMCError.weights("codec/qmc-model.json has bits \(mc.bits) and no usable estimatorDType: the codec part is not a HeartCodec of this engine")
         }
-        for (dir, m) in [(lm, ml), (codec, mc)] {
-            for f in m.files {
-                let u = dir.appendingPathComponent(f.name)
-                _ = try SafetensorsHeader.read(u)
-                let size = (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? NSNumber)?.intValue ?? -1
-                if size != f.bytes { throw QMCError.weights("weights file has \(size) bytes, the manifest says \(f.bytes): \(u.path)") }
-            }
-        }
-        for f in ["config.json", "tokenizer.json", "gen_config.json"] where !FileManager.default.fileExists(atPath: lm.appendingPathComponent(f).path) {
-            throw QMCError.weights("\(f) missing: \(lm.path)")
-        }
-        guard FileManager.default.fileExists(atPath: codec.appendingPathComponent("config.json").path) else {
-            throw QMCError.weights("config.json missing: \(codec.path)")
-        }
-        let lf = ml.files.map(\.name).filter { $0.hasSuffix(".safetensors") }.sorted().map { lm.appendingPathComponent($0) }
-        let cf = mc.files.map(\.name).filter { $0.hasSuffix(".safetensors") }.sorted().map { codec.appendingPathComponent($0) }
-        guard !lf.isEmpty, !cf.isEmpty else { throw QMCError.weights("converted heartmula directories are incomplete: \(lm.path), \(codec.path)") }
+        guard ml.bits == m.bits else { throw QMCError.weights("\(m.modelId): the job says \(m.bits)-bit, lm/qmc-model.json says \(ml.bits)-bit") }
         return HeartWeightLayout(
-            lmFiles: lf, lmConfig: lm.appendingPathComponent("config.json"), codecFiles: cf, codecConfig: codec.appendingPathComponent("config.json"),
-            tokenizerDirectory: lm, lmWeightDType: .bfloat16, codecWeightDType: codecDType, bits: ml.bits)
+            lmFiles: try m.files.requiredURLs(under: "lm/", suffix: ".safetensors"), lmConfig: try m.files.url("lm/config.json"),
+            codecFiles: try m.files.requiredURLs(under: "codec/", suffix: ".safetensors"), codecConfig: try m.files.url("codec/config.json"),
+            tokenizer: ModelFiles(["tokenizer.json": try t.files.url("tokenizer.json")]), lmWeightDType: .bfloat16, codecWeightDType: codecDType,
+            bits: m.bits, groupSize: m.groupSize)
     }
 }
 
@@ -126,9 +118,9 @@ public final class HeartPipeline {
     static func now() -> Double { Date().timeIntervalSinceReferenceDate }
 
     public func reconfigure(layout new: HeartWeightLayout) {
-        if new.lmFiles != layout.lmFiles || new.mula != layout.mula || new.bits != layout.bits { lm = nil }
+        if new.lmFiles != layout.lmFiles || new.mula != layout.mula || new.bits != layout.bits || new.groupSize != layout.groupSize { lm = nil }
         if new.codecFiles != layout.codecFiles || new.codecDir != layout.codecDir { codec = nil }
-        if new.tokenizerDirectory != layout.tokenizerDirectory { tokenizer = nil }
+        if new.tokenizer != layout.tokenizer { tokenizer = nil }
         layout = new
         Memory.clearCache()
     }
@@ -147,7 +139,7 @@ public final class HeartPipeline {
         guard !request.tags.trimmingCharacters(in: .whitespaces).isEmpty else { throw QMCError.invalid("HeartMuLa needs tags") }
         try check(hooks)
         hooks.stage("encode", nil)
-        if tokenizer == nil { tokenizer = try await HeartTokenizer(directory: layout.tokenizerDirectory) }
+        if tokenizer == nil { tokenizer = try HeartTokenizer(files: layout.tokenizer) }
         return HeartPrepared(request: request, prompt: tokenizer!.prompt(tags: request.tags, lyrics: request.lyrics))
     }
 
@@ -156,7 +148,8 @@ public final class HeartPipeline {
         hooks.loading("lm")
         let t = Self.now()
         try HeartConfig.validateMula(layout.lmConfig)
-        let m = try HeartMuLaModel(files: layout.resolvedLM, weightDType: layout.lmWeightDType == .float32 ? .bfloat16 : layout.lmWeightDType, compute: lmPrecision)
+        let m = try HeartMuLaModel(files: layout.resolvedLM, weightDType: layout.lmWeightDType == .float32 ? .bfloat16 : layout.lmWeightDType, compute: lmPrecision,
+            groupSize: layout.groupSize, bits: layout.bits)
         hooks.loaded("lm", Self.now() - t)
         lm = m
         return m

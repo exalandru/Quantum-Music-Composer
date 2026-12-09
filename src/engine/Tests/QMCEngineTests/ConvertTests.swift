@@ -74,7 +74,7 @@ final class ConvertTests: XCTestCase {
         let g = try TestSupport.golden("silence.safetensors")["silence"]!
         XCTAssertEqual(a.shape, g.shape)
         XCTAssertEqual(TestSupport.rel(a, g).maxAbs, 0)
-        let conv = try loadArrays(url: try TestSupport.converted("turbo", bits: 8, part: .shared).appendingPathComponent("silence_latent.safetensors"))["silence_latent"]!
+        let conv = try loadSafetensors(try TestSupport.converted("turbo", bits: 8, part: .shared).appendingPathComponent("silence_latent.safetensors"))["silence_latent"]!
         XCTAssertEqual(TestSupport.rel(conv, g).maxAbs, 0)
     }
 
@@ -110,8 +110,8 @@ final class ConvertTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: req.out.path + ".partial"))
     }
 
-    /// Same refusals through the real executable: `error` with code `weights`.
-    func testServeConvertRefusesTruncatedShard() throws {
+    /// Same refusals through the real executable's offline CLI (`qmc-engine convert …`, not `--serve`): an `error` line with code `weights`, exit 1.
+    func testCLIConvertRefusesTruncatedShard() throws {
         let src = try TestSupport.variant("turbo")
         let fake = scratch.appendingPathComponent("snap2", isDirectory: true)
         try FileManager.default.createDirectory(at: fake, withIntermediateDirectories: true)
@@ -121,40 +121,15 @@ final class ConvertTests: XCTestCase {
         let fh = try FileHandle(forReadingFrom: src.appendingPathComponent("model-00004-of-00004.safetensors"))
         try fh.read(upToCount: 4096)!.write(to: fake.appendingPathComponent("model-00004-of-00004.safetensors"))
         try fh.close()
-        let e = try EngineProcess()
-        XCTAssertNotNil(e.wait(timeout: 30) { eventName($0) == "ready" })
         let out = scratch.appendingPathComponent("served").path
-        e.send(["cmd": "convert", "id": "cv", "family": "acestep", "variant": "turbo", "weights": ["dit": fake.path], "bits": 8, "out": out, "part": "dit"])
-        let i = e.wait(timeout: 60) { $0["id"] as? String == "cv" && terminalEvents.contains(eventName($0)) }
+        let e = try EngineProcess(arguments: ["convert", "--variant", "turbo", "--part", "dit", "--bits", "8", "--out", out, "--dit", fake.path, "--root", fake.path, "--planner", fake.path])
+        let i = e.wait(timeout: 60) { terminalEvents.contains(eventName($0)) }
         let ev = i.map { e.snapshot()[$0] } ?? [:]
         XCTAssertEqual(ev["event"] as? String, "error")
         XCTAssertEqual(ev["code"] as? String, "weights")
         XCTAssertTrue((ev["message"] as? String ?? "").contains("model-00004-of-00004.safetensors"), "\(ev)")
+        XCTAssertEqual(e.waitExit(timeout: 10), 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: out + ".partial"))
-        e.send(["cmd": "quit"])
-        XCTAssertEqual(e.waitExit(timeout: 10), 0)
-    }
-
-    /// Cancel between tensors removes `<out>.partial`; no `<out>` appears. Through the real executable.
-    func testServeConvertCancelRemovesPartial() throws {
-        let src = try TestSupport.variant("turbo")
-        let e = try EngineProcess()
-        XCTAssertNotNil(e.wait(timeout: 30) { eventName($0) == "ready" })
-        let out = scratch.appendingPathComponent("cancelme").path
-        e.send(["cmd": "convert", "id": "cv", "family": "acestep", "variant": "turbo", "weights": ["dit": src.path], "bits": 6, "out": out, "part": "dit"])
-        guard let at = e.wait(timeout: 120, { $0["id"] as? String == "cv" && eventName($0) == "convert_progress" && ($0["tensor"] as? Int ?? 0) >= 40 }) else {
-            return XCTFail("no convert_progress\n\(e.stderrLog)")
-        }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: out + ".partial"), "work happens in <out>.partial")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: out))
-        e.send(["cmd": "cancel", "id": "cv"])
-        let i = e.wait(from: at, timeout: 120) { $0["id"] as? String == "cv" && terminalEvents.contains(eventName($0)) }
-        XCTAssertEqual(i.map { eventName(e.snapshot()[$0]) }, "cancelled")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: out + ".partial"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: out))
-        XCTAssertEqual(e.snapshot().filter { $0["id"] as? String == "cv" && terminalEvents.contains(eventName($0)) }.count, 1)
-        e.send(["cmd": "quit"])
-        XCTAssertEqual(e.waitExit(timeout: 10), 0)
     }
 
     /// In-process: cancel after a few tensors throws `.cancelled` and leaves nothing; an existing `out` is refused.
@@ -173,14 +148,11 @@ final class ConvertTests: XCTestCase {
             guard case QMCError.invalid(let m) = e else { return XCTFail("\(e)") }
             XCTAssertTrue(m.contains("already exists"), m)
         }
-        // through the protocol too: invalid
-        let e = try EngineProcess()
-        XCTAssertNotNil(e.wait(timeout: 30) { eventName($0) == "ready" })
-        e.send(["cmd": "convert", "id": "ex", "family": "acestep", "variant": "turbo", "weights": ["dit": src.dit!.path], "bits": 8, "out": existing.path, "part": "dit"])
-        let i = e.wait(timeout: 60) { $0["id"] as? String == "ex" && terminalEvents.contains(eventName($0)) }
+        // through the CLI too: invalid, exit 1
+        let e = try EngineProcess(arguments: ["convert", "--variant", "turbo", "--part", "dit", "--bits", "8", "--out", existing.path, "--dit", src.dit!.path, "--root", src.dit!.path, "--planner", src.dit!.path])
+        let i = e.wait(timeout: 60) { terminalEvents.contains(eventName($0)) }
         XCTAssertEqual(i.flatMap { e.snapshot()[$0]["code"] as? String }, "invalid")
+        XCTAssertEqual(e.waitExit(timeout: 10), 1)
         XCTAssertTrue(FileManager.default.fileExists(atPath: existing.appendingPathComponent(QMCModelManifest.fileName).path), "the existing conversion is untouched")
-        e.send(["cmd": "quit"])
-        _ = e.waitExit(timeout: 10)
     }
 }

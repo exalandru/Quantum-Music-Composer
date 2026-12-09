@@ -5,7 +5,7 @@ import QMCEngine
 /// A validated `enhance` request (src/engine/PROTOCOL.md § enhance).
 struct EnhanceRequest {
     let id: String
-    let weights: URL
+    let weights: JobModel
     let target: String
     let prompt: String
     let instrumental: Bool
@@ -22,8 +22,9 @@ struct EnhanceRequest {
         guard EnhanceRules.families.contains(target) else {
             throw bad("unknown family \(target)")
         }
-        guard let w = o["weights"] as? [String: Any], let dir = w["rewriter"] as? String, dir.hasPrefix("/") else {
-            throw bad("enhance needs weights.rewriter (an absolute path)")
+        guard let w = o["weights"] as? [String: Any] else { throw bad("enhance needs weights") }
+        guard case .models(let jw) = try parseWeights(w), let model = jw.models.first(where: { $0.modelId == PromptRewriter.modelId }) else {
+            throw bad("enhance needs weights.models with an entry for \(PromptRewriter.modelId)")
         }
         guard let prompt = o["prompt"] as? String else { throw bad("enhance needs a prompt") }
         if prompt.enhLength > EnhanceRules.limit { throw bad("prompt is longer than \(EnhanceRules.limit) characters") }
@@ -38,7 +39,7 @@ struct EnhanceRequest {
             guard let n = v as? NSNumber, !isBool(v), n.doubleValue >= 0, n.doubleValue == n.doubleValue.rounded() else { throw bad("seed must be a non-negative integer") }
             seed = n.uint64Value
         }
-        return EnhanceRequest(id: id, weights: URL(fileURLWithPath: dir, isDirectory: true), target: target, prompt: prompt,
+        return EnhanceRequest(id: id, weights: model, target: target, prompt: prompt,
                               instrumental: try flag("instrumental"), hasLyrics: try flag("hasLyrics"),
                               language: (o["language"] as? String) ?? "unknown", greedy: try flag("greedy"), seed: seed)
     }
@@ -52,18 +53,20 @@ final class ResidentRewriter: @unchecked Sendable {
     var isResident: Bool { lock.withLock { rewriter != nil } }
 
     func unload() {
-        lock.withLock { rewriter = nil }
+        let old = lock.withLock { () -> PromptRewriter? in let r = rewriter; rewriter = nil; return r }
+        old?.close()  // the view directory goes with the model
         MLX.Memory.clearCache()
     }
 
-    /// The loaded rewriter for `dir`, loading it (and emitting `loading` / `loaded`) when it is not resident.
-    func get(_ dir: URL, hooks: (loading: () -> Void, loaded: (Double) -> Void)) async throws -> PromptRewriter {
+    /// The loaded rewriter for the job's model, loading it (and emitting `loading` / `loaded`) when it is not resident.
+    func get(_ model: JobModel, hooks: (loading: () -> Void, loaded: (Double) -> Void)) async throws -> PromptRewriter {
+        let key = "\(model.modelId)|\(model.bits)|\(model.groupSize)|\(model.files.signature)"
         let current = lock.withLock { rewriter }
-        if let current, current.directory.standardizedFileURL.path == dir.standardizedFileURL.path { return current }
+        if let current, current.key == key { return current }
         if current != nil { unload() }
-        try PromptRewriter.validate(dir)
+        try PromptRewriter.validate(model.files)
         hooks.loading()
-        let r = try await PromptRewriter.load(from: dir)
+        let r = try await PromptRewriter.load(files: model.files, bits: model.bits, groupSize: model.groupSize, key: key, viewName: model.modelId)
         hooks.loaded(r.loadSeconds)
         lock.withLock { rewriter = r }
         return r

@@ -245,9 +245,11 @@ public final class HeartMuLaModel {
     public let dtype: DType
 
     /// `weightDType`: how unquantized weights are held (fp32 in the official checkpoint, bf16 in converted directories).
-    public init(files: [URL], weightDType: DType, compute: DType) throws {
+    /// `bits` / `groupSize` are the job's (bits 0 = unchecked).
+    public init(files: [URL], weightDType: DType, compute: DType, groupSize: Int = QuantRules.groupSize, bits: Int = 0) throws {
         dtype = compute
-        let w = try Weights(files: files, castFloats: weightDType == .float32 ? nil : weightDType)
+        let w = try Weights(
+            files: files, castFloats: weightDType == .float32 ? nil : weightDType, groupSize: groupSize, expectBits: bits > 0 ? bits : nil, model: "lm")
         backbone = try HeartLlama(w, prefix: "backbone", flavor: .backbone, ropeLength: HeartFlavor.backbone.maxSeq, dtype: weightDType)
         decoder = try HeartLlama(w, prefix: "decoder", flavor: .decoder, ropeLength: HeartFlavor.decoder.maxSeq, dtype: weightDType)
         textEmb = try w.take("text_embeddings.weight", dtype: weightDType)

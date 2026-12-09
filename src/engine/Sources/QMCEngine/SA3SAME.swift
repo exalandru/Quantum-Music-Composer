@@ -62,8 +62,8 @@ public final class SAMEDecoder {
         eval(all)
     }
 
-    public static func load(files: [URL], weightDType: DType, precision: DiTPrecision) throws -> SAMEDecoder {
-        let w = try Weights(files: files, drop: { !($0.hasPrefix(prefix) || $0 == "pretransform.model.bottleneck.running_std") })
+    public static func load(files: [URL], weightDType: DType, precision: DiTPrecision, groupSize: Int = QuantRules.groupSize) throws -> SAMEDecoder {
+        let w = try Weights(files: files, drop: { !($0.hasPrefix(prefix) || $0 == "pretransform.model.bottleneck.running_std") }, groupSize: groupSize)
         return try SAMEDecoder(w, weightDType: weightDType, precision: precision)
     }
 

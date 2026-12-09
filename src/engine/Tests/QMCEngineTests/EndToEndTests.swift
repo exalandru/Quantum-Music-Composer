@@ -39,6 +39,8 @@ final class EndToEndTests: XCTestCase {
         let ref = try TestSupport.golden("reference-\(v).safetensors")
         let bundle = try TestSupport.bundle()
         let pipe = ACEPipeline(bundle: bundle, variantDirectory: try TestSupport.variant(v), variant: v == "turbo" ? .turbo : .sft, precision: .fp32)
+        // the engine no longer reads the goldens' silence latent by itself: a snapshot without `silence_latent.pt` gets it here
+        if !pipe.layout.files.has(ACEWeightLayout.silenceTorchLogical) { pipe.layout.setSilenceLatent(TestSupport.goldens.appendingPathComponent("silence.safetensors"), torch: false) }
         let r = try await pipe.generate(try Self.request())
         eval(r.latents, r.audio)
         TestSupport.check("[\(v)] pipeline latents (tokenizer, encoders, DiT, sampler, seeded noise; fp32) vs golden solve", r.latents, sg["final"]!, tolRel: 1e-3)

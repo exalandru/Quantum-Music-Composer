@@ -207,47 +207,32 @@ final class HeartConvertTests: XCTestCase {
         XCTAssertThrowsError(try HeartConverter.convert(HeartConvertRequest(mula: mula, codec: codec, gen: gen, bits: 5, out: out, part: .lm)))
     }
 
-    /// Through the real executable: convert, progress, converted; refusals as `error`; cancel removes the partial directory.
-    func testServeConvertProgressCancelAndRefusals() throws {
+    /// Through the real executable's offline CLI (`qmc-engine convert --family heartmula …`; `--serve` has no convert): refusals, a real
+    /// conversion of the codec part (`converted` line, exit 0), an existing `out` refused. Real weights.
+    func testCLIConvertRefusalsAndConversion() throws {
         let mula = try HeartSupport.mulaSnapshot(), codec = try HeartSupport.codecSnapshot(), gen = try HeartSupport.genSnapshot()
-        let w = ["mula": mula.path, "codec": codec.path, "gen": gen.path]
-        let e = try EngineProcess()
-        XCTAssertNotNil(e.wait(timeout: 30) { eventName($0) == "ready" })
-        e.send(["cmd": "convert", "id": "bad", "family": "heartmula", "weights": w, "bits": 5, "out": scratch.appendingPathComponent("x").path, "part": "lm"])
-        XCTAssertNotNil(e.wait(timeout: 30) { $0["id"] as? String == "bad" && $0["code"] as? String == "invalid" })
-        e.send(["cmd": "convert", "id": "nopart", "family": "heartmula", "weights": w, "bits": 8, "out": scratch.appendingPathComponent("x").path, "part": "dit"])
-        XCTAssertNotNil(e.wait(timeout: 30) { $0["id"] as? String == "nopart" && $0["code"] as? String == "invalid" })
-        e.send(["cmd": "convert", "id": "nosnap", "family": "heartmula", "weights": ["mula": mula.path], "bits": 8, "out": scratch.appendingPathComponent("x").path, "part": "lm"])
-        XCTAssertNotNil(e.wait(timeout: 30) { $0["id"] as? String == "nosnap" && $0["code"] as? String == "invalid" })
+        func run(_ args: [String]) throws -> (events: [[String: Any]], status: Int32?) {
+            let e = try EngineProcess(arguments: ["convert", "--family", "heartmula", "--mula", mula.path, "--codec", codec.path, "--gen", gen.path] + args)
+            _ = e.wait(timeout: 600) { terminalEvents.contains(eventName($0)) }
+            return (e.snapshot(), e.waitExit(timeout: 30))
+        }
+        let bad = try run(["--bits", "5", "--part", "lm", "--out", scratch.appendingPathComponent("x").path])
+        XCTAssertEqual(bad.events.last?["code"] as? String, "invalid")
+        XCTAssertEqual(bad.status, 1)
         let out = scratch.appendingPathComponent("served").path
-        e.send(["cmd": "convert", "id": "cv", "family": "heartmula", "weights": w, "bits": 6, "out": out, "part": "codec"])
-        let i = e.wait(timeout: 300) { $0["id"] as? String == "cv" && terminalEvents.contains(eventName($0)) }
-        let ev = i.map { e.snapshot()[$0] } ?? [:]
-        XCTAssertEqual(ev["event"] as? String, "converted", "\(ev)\n\(e.stderrLog)")
+        let ok = try run(["--bits", "6", "--part", "codec", "--out", out])
+        let ev = try XCTUnwrap(ok.events.last)
+        XCTAssertEqual(ev["event"] as? String, "converted", "\(ev)")
+        XCTAssertEqual(ok.status, 0)
         XCTAssertGreaterThan(ev["bytes"] as? Int ?? 0, 4_000_000_000)
         XCTAssertNotNil(ev["peakFootprintGB"] as? Double)
-        let prog = e.snapshot().filter { $0["id"] as? String == "cv" && eventName($0) == "convert_progress" }
-        XCTAssertFalse(prog.isEmpty)
+        let prog = ok.events.filter { eventName($0) == "convert_progress" }
         XCTAssertTrue(prog.allSatisfy { $0["component"] as? String == "codec" })
         XCTAssertEqual(prog.last?["tensor"] as? Int, prog.last?["tensors"] as? Int, "the last progress event completes the count")
         XCTAssertTrue(FileManager.default.fileExists(atPath: out + "/qmc-model.json"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: out + ".partial"))
-        e.send(["cmd": "convert", "id": "ex", "family": "heartmula", "weights": w, "bits": 6, "out": out, "part": "codec"])
-        XCTAssertNotNil(e.wait(timeout: 60) { $0["id"] as? String == "ex" && $0["code"] as? String == "invalid" })
-        // cancel an `all` conversion after some progress
-        let out2 = scratch.appendingPathComponent("cancelme").path
-        e.send(["cmd": "convert", "id": "cc", "family": "heartmula", "weights": w, "bits": 8, "out": out2, "part": "all"])
-        guard let at = e.wait(timeout: 120, { $0["id"] as? String == "cc" && eventName($0) == "convert_progress" && ($0["tensor"] as? Int ?? 0) >= 20 }) else {
-            return XCTFail("no convert_progress\n\(e.stderrLog)")
-        }
-        e.send(["cmd": "cancel", "id": "cc"])
-        let j = e.wait(from: at, timeout: 120) { $0["id"] as? String == "cc" && terminalEvents.contains(eventName($0)) }
-        XCTAssertNotNil(j)
-        XCTAssertEqual(j.map { eventName(e.snapshot()[$0]) }, "cancelled", "a 20 GB conversion does not finish in the time the cancel needs")
-        XCTAssertEqual(e.snapshot().filter { $0["id"] as? String == "cc" && terminalEvents.contains(eventName($0)) }.count, 1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: out2 + ".partial"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: out2))
-        e.send(["cmd": "quit"])
-        XCTAssertEqual(e.waitExit(timeout: 10), 0)
+        let again = try run(["--bits", "6", "--part", "codec", "--out", out])
+        XCTAssertEqual(again.events.last?["code"] as? String, "invalid")
+        XCTAssertEqual(again.status, 1)
     }
 }

@@ -186,8 +186,10 @@ public struct QMCModelManifest: Codable, Equatable {
         try enc.encode(self).write(to: dir.appendingPathComponent(Self.fileName))
     }
 
-    public static func read(from dir: URL) throws -> QMCModelManifest {
-        let url = dir.appendingPathComponent(fileName)
+    public static func read(from dir: URL) throws -> QMCModelManifest { try read(file: dir.appendingPathComponent(fileName)) }
+
+    /// Reads one `qmc-model.json` at exactly `url` (the job's path for it; no sidecar is assumed next to it).
+    public static func read(file url: URL) throws -> QMCModelManifest {
         guard FileManager.default.fileExists(atPath: url.path) else { throw QMCError.weights("\(fileName) missing: \(url.path)") }
         guard let m = try? JSONDecoder().decode(QMCModelManifest.self, from: Data(contentsOf: url)) else {
             throw QMCError.weights("\(fileName) unreadable: \(url.path)")
@@ -201,6 +203,9 @@ public struct QMCModelManifest: Codable, Equatable {
 
 /// Which tensors become affine-quantized Linear weights. One place, stated in PORT-NOTES.md.
 public enum QuantRules {
+    /// The group size `qmc-engine convert` quantizes with (the published manifests carry it as `quantization.groupSize`; loading uses the job's).
+    public static let groupSize = 64
+
     /// DiT (`decoder.*`): every 2-D `.weight` whose input dimension is a multiple of the group size, except the timestep
     /// embedders (`decoder.time_embed*`, the one path the reference keeps in fp32). Conv kernels (3-D), norms, tables stay.
     public static func dit(_ name: String, _ shape: [Int]) -> Bool {
@@ -219,6 +224,6 @@ public enum QuantRules {
     }
 
     public static func isLinearWeight(_ name: String, _ shape: [Int]) -> Bool {
-        name.hasSuffix(".weight") && shape.count == 2 && shape[1] % Lin.quantGroupSize == 0
+        name.hasSuffix(".weight") && shape.count == 2 && shape[1] % QuantRules.groupSize == 0
     }
 }

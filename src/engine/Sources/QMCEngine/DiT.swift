@@ -150,10 +150,15 @@ public final class ACEDiT {
 
     /// Loads the `decoder.*` tensors of a checkpoint directory (shards read lazily, cast to bf16, evaluated).
     public static func load(directory: URL, precision: DiTPrecision = .fp32) throws -> ACEDiT {
-        let cfg = try ACEConfig.load(directory.appendingPathComponent("config.json"))
+        try load(files: try ModelFiles(directory: directory, recursive: false), precision: precision)
+    }
+
+    /// `files`: the dit part keyed relative to it (`config.json`, `model-0000N.safetensors`). `bits` / `groupSize` are the job's (bits 0 = unchecked).
+    public static func load(files: ModelFiles, precision: DiTPrecision = .fp32, bits: Int = 0, groupSize: Int = QuantRules.groupSize) throws -> ACEDiT {
+        let cfg = try ACEConfig.load(try files.url("config.json"))
         let w = try Weights(
-            files: try safetensorsShards(in: directory), keepPrefix: "decoder.", castFloats: .bfloat16,
-            keepNative: { $0.hasPrefix("decoder.time_embed") })
+            files: try files.requiredURLs(under: "", suffix: ".safetensors"), keepPrefix: "decoder.", castFloats: .bfloat16,
+            keepNative: { $0.hasPrefix("decoder.time_embed") }, groupSize: groupSize, expectBits: bits > 0 ? bits : nil, model: "dit")
         let dit = try ACEDiT(weights: w, cfg: cfg, precision: precision)
         eval(dit.allArrays())
         return dit

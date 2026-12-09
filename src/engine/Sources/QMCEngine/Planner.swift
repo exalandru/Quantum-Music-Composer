@@ -113,17 +113,24 @@ public final class PlannerModel {
     public let vocabSize: Int
     let embed: MLXArray
 
-    /// `directory`: the checkpoint snapshot (config.json + safetensors shards). `.bf16` keeps the shipped dtype (shipping path),
-    /// `.fp32` converts the weights (reference-precision parity runs).
-    public init(directory: URL, precision: DiTPrecision = .bf16) throws {
+    /// A checkpoint snapshot directory (raw parity forms and the tests).
+    public convenience init(directory: URL, precision: DiTPrecision = .bf16) throws {
+        try self.init(files: try ModelFiles(directory: directory, recursive: false), precision: precision)
+    }
+
+    /// `files`: the planner part, keyed relative to it (`config.json`, `model-0000N.safetensors`). `.bf16` keeps the shipped dtype
+    /// (shipping path), `.fp32` converts the weights (reference-precision parity runs). `bits` / `groupSize` are the job's (0 = unchecked).
+    public init(files: ModelFiles, precision: DiTPrecision = .bf16, bits: Int = 0, groupSize: Int = QuantRules.groupSize) throws {
         self.precision = precision
-        let cfg = try JSONDecoder().decode(Qwen3Configuration.self, from: Data(contentsOf: directory.appendingPathComponent("config.json")))
-        let w = try Weights(files: try safetensorsShards(in: directory), castFloats: precision.dtype)
+        let cfg = try JSONDecoder().decode(Qwen3Configuration.self, from: Data(contentsOf: try files.url("config.json")))
+        let w = try Weights(
+            files: try files.requiredURLs(under: "", suffix: ".safetensors"), castFloats: precision.dtype, groupSize: groupSize,
+            expectBits: bits > 0 ? bits : nil, model: "planner")
         let m = Qwen3Model(cfg)
-        // A converted planner (`qmc-model.json` conversion) carries `.scales`/`.biases` next to the quantized projections.
+        // A converted planner carries `.scales`/`.biases` next to the quantized projections.
         if let q = w.tensors["model.layers.0.self_attn.q_proj.scales"], let packed = w.tensors["model.layers.0.self_attn.q_proj.weight"] {
-            let bits = packed.dim(-1) * 32 / (q.dim(-1) * Lin.quantGroupSize)
-            quantize(model: m) { path, _ in w.tensors[path + ".scales"] != nil ? (Lin.quantGroupSize, bits, QuantizationMode.affine) : nil }
+            let bits = packed.dim(-1) * 32 / (q.dim(-1) * groupSize)
+            quantize(model: m) { path, _ in w.tensors[path + ".scales"] != nil ? (groupSize, bits, QuantizationMode.affine) : nil }
         }
         let params = ModuleParameters.unflattened(m.sanitize(weights: w.tensors))
         try m.update(parameters: params, verify: [.noUnusedKeys, .shapeMismatch])
@@ -162,15 +169,24 @@ public final class PlannerModel {
 // MARK: - The planner
 
 public final class Planner {
-    public let directory: URL
+    /// The planner part, keyed relative to it.
+    public let files: ModelFiles
     public let precision: DiTPrecision
+    public let bits: Int
+    public let groupSize: Int
     private var net: PlannerModel?
     private var vocabCache: PlannerVocab?
     private var tokenizerCache: (any Tokenizers.Tokenizer)?
 
-    public init(directory: URL, precision: DiTPrecision = .bf16) {
-        self.directory = directory
+    public convenience init(directory: URL, precision: DiTPrecision = .bf16) {
+        self.init(files: (try? ModelFiles(directory: directory, recursive: false)) ?? ModelFiles([:]), precision: precision)
+    }
+
+    public init(files: ModelFiles, precision: DiTPrecision = .bf16, bits: Int = 0, groupSize: Int = QuantRules.groupSize) {
+        self.files = files
         self.precision = precision
+        self.bits = bits
+        self.groupSize = groupSize
     }
 
     /// Drops the weights (the DiT and the planner never coexist in memory).
@@ -181,14 +197,14 @@ public final class Planner {
 
     public func tokenizer() async throws -> any Tokenizers.Tokenizer {
         if let t = tokenizerCache { return t }
-        let t = try await AutoTokenizer.from(modelFolder: directory)
+        let t = try TokenizerLoading.tokenizer(files)
         tokenizerCache = t
         return t
     }
 
     public func vocab(maxDuration: Int = 600) async throws -> PlannerVocab {
         if let v = vocabCache { v.setMaxDuration(maxDuration); return v }
-        let cfg = try JSONSerialization.jsonObject(with: Data(contentsOf: directory.appendingPathComponent("config.json"))) as? [String: Any]
+        let cfg = try JSONSerialization.jsonObject(with: Data(contentsOf: try files.url("config.json"))) as? [String: Any]
         let v = try PlannerVocab(tokenizer: try await tokenizer(), vocabSize: cfg?["vocab_size"] as? Int ?? 217204, maxDuration: maxDuration)
         vocabCache = v
         return v
@@ -196,7 +212,7 @@ public final class Planner {
 
     public func model() throws -> PlannerModel {
         if let n = net { return n }
-        let n = try PlannerModel(directory: directory, precision: precision)
+        let n = try PlannerModel(files: files, precision: precision, bits: bits, groupSize: groupSize)
         net = n
         return n
     }

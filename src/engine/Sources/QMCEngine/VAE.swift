@@ -76,7 +76,12 @@ public final class OobleckDecoder {
     }
 
     /// `directory` is the bundle's `vae/` folder (`diffusion_pytorch_model.safetensors` + `config.json`).
-    public init(directory: URL) throws {
+    public convenience init(directory: URL) throws {
+        try self.init(files: try ModelFiles(directory: directory, recursive: false))
+    }
+
+    /// `files`: the vae part keyed relative to it (`config.json`, `diffusion_pytorch_model-0000N.safetensors`).
+    public init(files: ModelFiles) throws {
         struct Cfg: Decodable {
             let decoder_channels: Int
             let decoder_input_channels: Int
@@ -84,9 +89,9 @@ public final class OobleckDecoder {
             let channel_multiples: [Int]
             let audio_channels: Int
         }
-        let cfg = try JSONDecoder().decode(Cfg.self, from: Data(contentsOf: directory.appendingPathComponent("config.json")))
+        let cfg = try JSONDecoder().decode(Cfg.self, from: Data(contentsOf: try files.url("config.json")))
         let w = try Weights(
-            files: try safetensorsShards(in: directory), drop: { $0.hasPrefix("encoder.") })
+            files: try files.requiredURLs(under: "", suffix: ".safetensors"), drop: { $0.hasPrefix("encoder.") })
         let ups = Array(cfg.downsampling_ratios.reversed())
         let cm = [1] + cfg.channel_multiples
         conv1 = try Self.conv(w, "decoder.conv1", padding: 3)

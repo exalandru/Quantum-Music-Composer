@@ -19,11 +19,12 @@ final class EnhanceServeTests: XCTestCase {
         URL(fileURLWithPath: TestSupport.env["QMC_REWRITER_DIR"] ?? "$QUANTUM_DEV_DATA/QMC/p9-parity/gemma-4-e4b", isDirectory: true)
     }
 
-    func weightsOrSkip() throws -> [String: String] {
+    func weightsOrSkip() throws -> [String: Any] {
         guard FileManager.default.fileExists(atPath: Self.rewriterDir.appendingPathComponent("config.json").path) else {
             throw XCTSkip("rewriter weights not at \(Self.rewriterDir.path) (QMC_REWRITER_DIR)")
         }
-        return ["rewriter": Self.rewriterDir.path]
+        // the parity copy is the 4-bit mlx-community snapshot (group 64); the store's gemma-4-e4b-it is 8-bit, same layout
+        return try JobFixtures.gemma(flat: Self.rewriterDir, bits: 4)
     }
 
     func start() throws -> EngineProcess {
@@ -32,7 +33,7 @@ final class EnhanceServeTests: XCTestCase {
         return e
     }
 
-    func request(_ id: String, weights w: [String: String], prompt: String = "synthwave night drive", target: String = "acestep", extra: [String: Any] = [:]) -> [String: Any] {
+    func request(_ id: String, weights w: [String: Any], prompt: String = "synthwave night drive", target: String = "acestep", extra: [String: Any] = [:]) -> [String: Any] {
         var o: [String: Any] = ["cmd": "enhance", "id": id, "weights": w, "target": target, "prompt": prompt, "instrumental": true, "hasLyrics": false, "language": "en", "greedy": true, "seed": 1]
         for (k, v) in extra { o[k] = v }
         return o
@@ -51,7 +52,7 @@ final class EnhanceServeTests: XCTestCase {
 
     func testValidation() throws {
         let e = try start()
-        let w = ["rewriter": scratch.path]
+        let w = JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: ["model/config.json": "/nonexistent/config.json"])])
         var n = 0
         func expectInvalid(_ o: [String: Any], _ fragment: String, file: StaticString = #filePath, line: UInt = #line) {
             n += 1
@@ -65,8 +66,11 @@ final class EnhanceServeTests: XCTestCase {
         expectInvalid(request("x", weights: w, target: "nope"), "unknown family")
         expectInvalid(request("x", weights: w, prompt: "   "), "nothing to build on")
         expectInvalid(request("x", weights: w, prompt: String(repeating: "x", count: 1001)), "1000")
-        expectInvalid(request("x", weights: ["rewriter": "relative/dir"]), "absolute")
-        expectInvalid(request("x", weights: [:]), "weights.rewriter")
+        expectInvalid(request("x", weights: JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: ["model/config.json": "relative/config.json"])])), "absolute")
+        expectInvalid(request("x", weights: [:]), "weights.models")
+        expectInvalid(request("x", weights: ["rewriter": scratch.path]), "weights.models")
+        expectInvalid(request("x", weights: ["converted": "/x", "shared": "/y"]), "no longer accepted")
+        expectInvalid(request("x", weights: JobFixtures.models([JobFixtures.entry("other-model", bits: 8, files: ["model/config.json": "/nonexistent/config.json"])])), "gemma-4-e4b-it")
         expectInvalid(request("x", weights: w, extra: ["seed": -1]), "seed")
         expectInvalid(request("x", weights: w, extra: ["greedy": 1]), "greedy")
         var noTarget = request("x", weights: w); noTarget["target"] = nil
@@ -75,14 +79,19 @@ final class EnhanceServeTests: XCTestCase {
 
     func testMissingWeightsAreNamed() throws {
         let e = try start()
-        e.send(request("m1", weights: ["rewriter": scratch.path]))
+        func job(_ files: [String: String]) -> [String: Any] { JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: files)]) }
+        e.send(request("m1", weights: job(["tokenizer/tokenizer.json": scratch.appendingPathComponent("t.json").path])))
         let t = try XCTUnwrap(terminal(e, id: "m1", timeout: 20))
         XCTAssertEqual(t["code"] as? String, "weights")
-        XCTAssertTrue((t["message"] as? String ?? "").contains("config.json"), "\(t)")
+        XCTAssertTrue((t["message"] as? String ?? "").contains("model/config.json"), "the logical path is named: \(t)")
         XCTAssertFalse(names(e, id: "m1").contains("loading"))
         // config and tokenizer there, no shard
-        for f in ["config.json", "tokenizer.json", "tokenizer_config.json"] { try Data("{}".utf8).write(to: scratch.appendingPathComponent(f)) }
-        e.send(request("m2", weights: ["rewriter": scratch.path]))
+        var files: [String: String] = [:]
+        for (logical, f) in [("model/config.json", "config.json"), ("tokenizer/tokenizer.json", "tokenizer.json"), ("tokenizer/tokenizer_config.json", "tokenizer_config.json")] {
+            try Data("{}".utf8).write(to: scratch.appendingPathComponent(f))
+            files[logical] = scratch.appendingPathComponent(f).path
+        }
+        e.send(request("m2", weights: job(files)))
         let t2 = try XCTUnwrap(terminal(e, id: "m2", timeout: 20))
         XCTAssertEqual(t2["code"] as? String, "weights")
         XCTAssertTrue((t2["message"] as? String ?? "").contains("safetensors"), "\(t2)")
@@ -91,7 +100,7 @@ final class EnhanceServeTests: XCTestCase {
     func testADescriptionAtTheLimitIsAnsweredWithoutReadingTheWeights() throws {
         let e = try start()
         let full = String(repeating: "synthwave ", count: 90)
-        e.send(request("f1", weights: ["rewriter": scratch.appendingPathComponent("not-there").path], prompt: full))
+        e.send(request("f1", weights: JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: ["model/config.json": scratch.appendingPathComponent("not-there").path])]), prompt: full))
         let t = try XCTUnwrap(terminal(e, id: "f1", timeout: 20))
         XCTAssertEqual(eventName(t), "done")
         XCTAssertEqual(t["changed"] as? Bool, false)

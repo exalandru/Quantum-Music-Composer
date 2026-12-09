@@ -88,7 +88,9 @@ public final class SA3TextEncoder {
 /// The tokenizer of the prompt conditioner: `max_length` 256, truncated, padded with id 0, no special tokens (as the reference).
 public struct SA3Tokenizer {
     let tok: any Tokenizer
-    public init(directory: URL) async throws { tok = try await AutoTokenizer.from(modelFolder: directory) }
+    /// `files`: `tokenizer.json` and `tokenizer_config.json`, keyed by those names.
+    public init(files: ModelFiles) throws { tok = try TokenizerLoading.tokenizer(files) }
+    public init(directory: URL) throws { try self.init(files: try ModelFiles(directory: directory, recursive: false)) }
 
     /// `(ids, mask)`, both `[256]`.
     public func encode(_ prompt: String) -> (ids: [Int32], mask: [Int32]) {

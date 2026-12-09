@@ -13,7 +13,7 @@ enum SA3Support {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw XCTSkip("golden \(name) missing in \(goldens.path); run tools/goldens/sa3_medium_capture.py")
         }
-        return try loadArrays(url: url)
+        return try loadSafetensors(url)
     }
 
     static func snapshot() throws -> URL {
@@ -61,7 +61,7 @@ final class SA3ParityTests: XCTestCase {
         let url = SA3Support.goldens.appendingPathComponent("tokenizer.json")
         guard let data = try? Data(contentsOf: url) else { throw XCTSkip("tokenizer golden missing") }
         let cases = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
-        let tok = try await SA3Tokenizer(directory: try SA3Support.rawLayout().tokenizerDirectory)
+        let tok = try SA3Tokenizer(files: SA3Support.rawLayout().tokenizer)
         for c in cases {
             let p = c["prompt"] as! String
             let (ids, mask) = tok.encode(p)

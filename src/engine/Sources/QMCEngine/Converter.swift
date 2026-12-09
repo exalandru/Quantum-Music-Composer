@@ -203,7 +203,7 @@ public enum QMCConverter {
             try fm.createDirectory(at: partDir, withIntermediateDirectories: true)
             var manifest = QMCModelManifest(
                 family: "acestep", variant: part == .dit ? r.variant.rawValue : nil, part: part.rawValue, bits: r.bits,
-                group: Lin.quantGroupSize, sourceRevision: revisions, files: [], tensors: [], createdBy: "qmc-engine convert")
+                group: QuantRules.groupSize, sourceRevision: revisions, files: [], tensors: [], createdBy: "qmc-engine convert")
             for c in comps {
                 let dir = c.subdir.isEmpty ? partDir : partDir.appendingPathComponent(c.subdir)
                 try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -243,7 +243,7 @@ public enum QMCConverter {
                         if isFloat {
                             if c.dtype == .bf16ExceptTimeEmbed, !e.name.hasPrefix("decoder.time_embed"), a.dtype != .bfloat16 { a = a.asType(.bfloat16) }
                             if c.quantize(e.name, e.shape) {
-                                let (wq, sc, bi) = quantized(a.asType(.bfloat16), groupSize: Lin.quantGroupSize, bits: r.bits)
+                                let (wq, sc, bi) = quantized(a.asType(.bfloat16), groupSize: QuantRules.groupSize, bits: r.bits)
                                 let base = String(e.name.dropLast(".weight".count))
                                 let sc16 = sc.asType(.bfloat16), bi16 = bi!.asType(.bfloat16)
                                 eval(wq, sc16, bi16)
@@ -285,7 +285,7 @@ public enum QMCConverter {
         }
         if r.part == .all {
             let top = QMCModelManifest(
-                family: "acestep", variant: r.variant.rawValue, part: "all", bits: r.bits, group: Lin.quantGroupSize,
+                family: "acestep", variant: r.variant.rawValue, part: "all", bits: r.bits, group: QuantRules.groupSize,
                 sourceRevision: revisions, files: [], tensors: [], createdBy: "qmc-engine convert")
             try top.write(to: partial)
         }

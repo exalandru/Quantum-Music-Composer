@@ -23,6 +23,12 @@ final class SA3QuantParityTests: XCTestCase {
         return (d, s)
     }
 
+    /// The product layout of a converted fixture: the store job form built from its directories, then `SA3WeightLayout.job`.
+    static func layout(dit d: URL, shared s: URL) throws -> SA3WeightLayout {
+        let bits = try QMCModelManifest.read(from: d).bits
+        return try SA3WeightLayout.job(JobFixtures.jobWeights(JobFixtures.sa3(dit: d, shared: s, bits: bits)))
+    }
+
     /// (velocity step 0, velocity step 3, solve) bounds per bit width, case a, fp32 compute on the converted DiT.
     static let ditBounds: [Int: (v0: Double, v3: Double, solve: Double)] = [8: (0.041, 0.045, 0.28), 6: (0.12, 0.099, 0.58)]
 
@@ -32,7 +38,7 @@ final class SA3QuantParityTests: XCTestCase {
         let info = try SA3Support.caseInfo("a")
         for bits in [8, 6] {
             let (d, s) = try Self.fixture(bits: bits)
-            let layout = try SA3WeightLayout.converted(dit: d, shared: s)
+            let layout = try Self.layout(dit: d, shared: s)
             XCTAssertEqual(layout.bits, bits)
             let dit = try SA3DiT.load(files: layout.ditFiles, weightDType: layout.weightDType, precision: .fp32)
             let cond = SA3Support.ditCondition(dit, g)
@@ -60,7 +66,7 @@ final class SA3QuantParityTests: XCTestCase {
         let g = try SA3Support.golden("a.safetensors")
         let info = try SA3Support.caseInfo("a")
         let (d, s) = try Self.fixture(bits: 8)
-        let layout = try SA3WeightLayout.converted(dit: d, shared: s)
+        let layout = try Self.layout(dit: d, shared: s)
         let converted = try SA3DiT.load(files: layout.ditFiles, weightDType: .bfloat16, precision: .fp32)
         let raw = try Weights(files: try SA3Support.rawLayout().ditFiles, drop: { !$0.hasPrefix("model.model.") })
         let atLoad = try SA3DiT(SA3QuantMeasureTests.quantize(raw, bits: 8, select: SA3QuantRules.dit), weightDType: .bfloat16, precision: .fp32)
@@ -74,7 +80,7 @@ final class SA3QuantParityTests: XCTestCase {
     /// The shared part (T5Gemma encoder stored bf16, SAME-L decoder bf16): the unquantized stored modules vs the goldens.
     func testConvertedSharedPart() throws {
         let (d, s) = try Self.fixture(bits: 8)
-        let layout = try SA3WeightLayout.converted(dit: d, shared: s)
+        let layout = try Self.layout(dit: d, shared: s)
         let t5 = try SA3Support.golden("t5.safetensors"), t32 = try SA3Support.golden("t5_fp32.safetensors")
         let w = try Weights(files: layout.textFiles, drop: { !$0.hasPrefix(SA3TextEncoder.prefix) })
         let enc = try SA3TextEncoder(w, dtype: .bfloat16)

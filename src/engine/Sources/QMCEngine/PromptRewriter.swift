@@ -16,15 +16,29 @@ public final class PromptRewriter: @unchecked Sendable {
     /// tokens, so one chunk either way, but the setting keeps the arithmetic the reference's if a prompt ever grows past 512.
     public static let prefillStepSize = 2048
 
-    public let directory: URL
+    /// Identity of what is loaded (the weights directory for the parity form, the job's files and facts for a store job).
+    public let key: String
     public let loadSeconds: Double
     private let container: ModelContainer
+    private let view: ViewDirectory?
 
-    private init(directory: URL, container: ModelContainer, loadSeconds: Double) {
-        self.directory = directory; self.container = container; self.loadSeconds = loadSeconds
+    private init(key: String, container: ModelContainer, loadSeconds: Double, view: ViewDirectory?) {
+        self.key = key; self.container = container; self.loadSeconds = loadSeconds; self.view = view
     }
 
-    /// What the weights directory must hold (the installer writes `qmc-model.json`; a bare snapshot works too).
+    /// Removes the view directory of a store job (unload / engine exit). The model stays usable until released.
+    public func close() { view?.remove() }
+
+    /// The logical paths the Gemma model needs (`gemma-4-e4b-it`: `model/…` weights and config, `tokenizer/…`).
+    public static let modelId = "gemma-4-e4b-it"
+
+    /// What the files of a store job must hold.
+    public static func validate(_ files: ModelFiles) throws {
+        for f in ["model/config.json", "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json"] { _ = try files.url(f) }
+        _ = try files.requiredURLs(under: "model/", suffix: ".safetensors")
+    }
+
+    /// What a flat weights directory must hold (the parity form: a bare mlx-community snapshot).
     public static func validate(_ dir: URL) throws {
         let fm = FileManager.default
         for f in ["config.json", "tokenizer.json", "tokenizer_config.json"] where !fm.fileExists(atPath: dir.appendingPathComponent(f).path) {
@@ -33,21 +47,64 @@ public final class PromptRewriter: @unchecked Sendable {
         let shards = (try? fm.contentsOfDirectory(atPath: dir.path))?.filter { $0.hasSuffix(".safetensors") } ?? []
         if shards.isEmpty { throw QMCError.weights("rewriter weights incomplete: no .safetensors file in \(dir.path)") }
         try validateSafetensors(in: dir)
-        if let m = try? Data(contentsOf: dir.appendingPathComponent("qmc-model.json")),
-           let o = try? JSONSerialization.jsonObject(with: m) as? [String: Any], let files = o["files"] as? [[String: Any]] {
-            for f in files {
-                guard let name = f["name"] as? String, let bytes = (f["bytes"] as? NSNumber)?.int64Value else { continue }
-                let size = (try? fm.attributesOfItem(atPath: dir.appendingPathComponent(name).path)[.size] as? NSNumber)?.int64Value
-                if size != bytes { throw QMCError.weights("rewriter weights incomplete: \(name) has \(size.map(String.init) ?? "no") bytes, \(bytes) expected") }
-            }
-        }
     }
 
+    /// Parity / raw form: a flat snapshot directory.
     public static func load(from dir: URL) async throws -> PromptRewriter {
         try validate(dir)
         let t0 = Date()
         let container = try await LLMModelFactory.shared.loadContainer(from: dir, using: #huggingFaceTokenizerLoader())
-        return PromptRewriter(directory: dir, container: container, loadSeconds: Date().timeIntervalSince(t0))
+        return PromptRewriter(key: dir.standardizedFileURL.path, container: container, loadSeconds: Date().timeIntervalSince(t0), view: nil)
+    }
+
+    /// Store form. mlx-swift-lm's `loadContainer(from:)` only takes a folder and reads config, tokenizer and every `*.safetensors` from it, so
+    /// the job's `model/*` and `tokenizer/*` files are linked, flattened, into one view directory (D9) that lives until `close()`.
+    /// The job's `bits` / `groupSize` are checked against the headers of the shards (one quantized Linear) before anything loads.
+    public static func load(files: ModelFiles, bits: Int, groupSize: Int, key: String, viewName: String, viewRoot: URL = ViewDirectory.defaultRoot) async throws -> PromptRewriter {
+        try validate(files)
+        let weights = try files.requiredURLs(under: "model/", suffix: ".safetensors")
+        try verifyQuantizationHeaders(weights, bits: bits, groupSize: groupSize)
+        let links = try viewLinks(files)
+        let view = try ViewDirectory(key: viewName, links: links, root: viewRoot)
+        do {
+            let t0 = Date()
+            let container = try await LLMModelFactory.shared.loadContainer(from: view.url, using: #huggingFaceTokenizerLoader())
+            return PromptRewriter(key: key, container: container, loadSeconds: Date().timeIntervalSince(t0), view: view)
+        } catch {
+            view.remove()
+            throw error
+        }
+    }
+
+    /// What the view directory holds: `model/*` and `tokenizer/*` flattened into one folder, each name linked to the job's file.
+    public static func viewLinks(_ files: ModelFiles) throws -> [String: URL] {
+        var links: [String: URL] = [:]
+        for prefix in ["model/", "tokenizer/"] {
+            for (logical, url) in files.files(under: prefix) {
+                let name = String(logical.dropFirst(prefix.count))
+                guard links[name] == nil else { throw QMCError.weights("\(logical) collides with another file of the rewriter view (\(name))") }
+                links[name] = url
+            }
+        }
+        return links
+    }
+
+    /// One `.scales` tensor and its `.weight` sibling, read from the safetensors headers only (no tensor is loaded).
+    public static func verifyQuantizationHeaders(_ files: [URL], bits: Int, groupSize: Int) throws {
+        guard bits > 0 else { return }
+        for f in files {
+            let h = try SafetensorsHeader.read(f)
+            let byName = Dictionary(uniqueKeysWithValues: h.entries.map { ($0.name, $0) })
+            // a projection of a transformer layer (the embedding table may be quantized differently)
+            let candidates = h.entries.map(\.name).filter { $0.hasSuffix(".scales") && $0.contains(".layers.") && byName[String($0.dropLast(7)) + ".weight"] != nil }.sorted()
+            guard let sc = candidates.first else { continue }
+            let scales = byName[sc]!, packed = byName[String(sc.dropLast(7)) + ".weight"]!
+            guard let sl = scales.shape.last, let pl = packed.shape.last, (pl * 32) % bits == 0, sl * groupSize == pl * 32 / bits else {
+                throw QMCError.weights("rewriter: the job says \(bits)-bit, group \(groupSize), but \(sc.dropLast(7)) has packed \(packed.shape) and scales \(scales.shape)")
+            }
+            return
+        }
+        throw QMCError.weights("rewriter: the job says \(bits)-bit, group \(groupSize), but the weights hold no quantized Linear")
     }
 
     public struct Generated: Sendable {

@@ -157,7 +157,7 @@ public enum HeartConverter {
             try fm.createDirectory(at: partDir, withIntermediateDirectories: true)
             var manifest = QMCModelManifest(
                 family: "heartmula", variant: nil, part: part.rawValue, bits: part == .codec && !r.rules.quantizeEstimator ? 0 : r.bits,
-                group: Lin.quantGroupSize, estimatorDType: part == .codec ? (r.rules.estimatorBF16 ? "bf16" : "fp32") : nil,
+                group: QuantRules.groupSize, estimatorDType: part == .codec ? (r.rules.estimatorBF16 ? "bf16" : "fp32") : nil,
                 sourceRevision: revisions, files: [], tensors: [], createdBy: "qmc-engine convert")
             for a in aux + extra { try Data(contentsOf: a.resolvingSymlinksInPath()).write(to: partDir.appendingPathComponent(a.lastPathComponent)) }
             var pending: [String: MLXArray] = [:]
@@ -186,7 +186,7 @@ public enum HeartConverter {
             /// One output tensor: quantized at `bits` when `quant`, else cast to `store`.
             func emit(_ name: String, _ a: MLXArray, quant: Bool, store: DType) throws {
                 if quant {
-                    let (wq, sc, bi) = quantized(a.asType(.bfloat16), groupSize: Lin.quantGroupSize, bits: r.bits)
+                    let (wq, sc, bi) = quantized(a.asType(.bfloat16), groupSize: QuantRules.groupSize, bits: r.bits)
                     let base = String(name.dropLast(".weight".count))
                     let sc16 = sc.asType(.bfloat16), bi16 = bi!.asType(.bfloat16)
                     eval(wq, sc16, bi16)
@@ -248,7 +248,7 @@ public enum HeartConverter {
         }
         if r.part == .all {
             let top = QMCModelManifest(
-                family: "heartmula", variant: nil, part: "all", bits: r.bits, group: Lin.quantGroupSize, sourceRevision: revisions, files: [], tensors: [],
+                family: "heartmula", variant: nil, part: "all", bits: r.bits, group: QuantRules.groupSize, sourceRevision: revisions, files: [], tensors: [],
                 createdBy: "qmc-engine convert")
             try top.write(to: partial)
         }

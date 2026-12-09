@@ -13,7 +13,7 @@ enum HeartSupport {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw XCTSkip("golden \(name) missing in \(goldens.path); run tools/goldens/heartmula_capture.py")
         }
-        return try loadArrays(url: url)
+        return try loadSafetensors(url)
     }
 
     static func json(_ name: String) throws -> Any {

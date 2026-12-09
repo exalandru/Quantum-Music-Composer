@@ -1,0 +1,30 @@
+{
+  "cmd": "enhance",
+  "hasLyrics": false,
+  "id": "fx-4",
+  "instrumental": true,
+  "language": "en",
+  "prompt": "synthwave night drive",
+  "target": "acestep",
+  "weights": {
+    "models": [
+      {
+        "bits": 8,
+        "files": {
+          "model/config.json": "/Volumes/QuantumStore/blobs/sha256/f3/f399b5c67982c091488d405913dd3955f797358cf05d9ea37adee80e32a48851",
+          "model/model-00001-of-00002.safetensors": "/Volumes/QuantumStore/blobs/sha256/eb/eb908821c5fc461a0d9403f169c589a5693b02f2fe138655ba20db81271d71f3",
+          "model/model-00002-of-00002.safetensors": "/Volumes/QuantumStore/blobs/sha256/4f/4fc2d99ce98232ade2734eaac36a6265b63899b5e6cff9f56c13442f6f5fcb30",
+          "model/model.safetensors.index.json": "/Volumes/QuantumStore/blobs/sha256/05/0577fb80365e83c26077dfd8280bbe1fe21c728a0eba5c003b3f80c884618b10",
+          "tokenizer/chat_template.jinja": "/Volumes/QuantumStore/blobs/sha256/87/875b211b57b90234aa52627712bade933cc3a2a677c79ea5fe73484161cf40e9",
+          "tokenizer/generation_config.json": "/Volumes/QuantumStore/blobs/sha256/b6/b6d47136faf11c3af95fd9072ef8423b05ed891f6f73db6d7724c15cd9a337bc",
+          "tokenizer/processor_config.json": "/Volumes/QuantumStore/blobs/sha256/41/417027613c28df91a5298acc99325ffc1c0f27af3ab7e65c3f1090630ca10290",
+          "tokenizer/tokenizer.json": "/Volumes/QuantumStore/blobs/sha256/b8/b87c178459f0ae819d647691287f9c812817e2156df5a74f7a547a23021570f1",
+          "tokenizer/tokenizer_config.json": "/Volumes/QuantumStore/blobs/sha256/47/47a6faaf45c44a835738a0ee380db277b2a4db36d56b190b20a369c3f5ad72b0"
+        },
+        "groupSize": 64,
+        "modelId": "gemma-4-e4b-it",
+        "variant": "q8"
+      }
+    ]
+  }
+}

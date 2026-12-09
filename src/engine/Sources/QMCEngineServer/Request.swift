@@ -7,6 +7,11 @@ func isBool(_ v: Any) -> Bool {
     return CFGetTypeID(n) == CFBooleanGetTypeID()
 }
 
+/// The job's `weights` (store form `{models: [...]}` or a raw parity form); the engine library does the parsing, this maps its `invalid` to the protocol's.
+func parseWeights(_ w: [String: Any]) throws -> WeightsSpec {
+    do { return try WeightsSpec.parse(w) } catch QMCError.invalid(let m) { throw ProtoError("invalid", m) }
+}
+
 /// A validated `generate` request (acestep).
 struct GenerateRequest {
     struct Take {
@@ -20,7 +25,7 @@ struct GenerateRequest {
 
     let id: String
     let variant: ACEVariant
-    let weights: [String: String]
+    let weights: WeightsSpec
     let prompt: String
     let lyrics: String
     let instrumental: Bool
@@ -54,11 +59,7 @@ struct GenerateRequest {
             throw bad("variant must be turbo or sft for acestep")
         }
         guard let w = o["weights"] as? [String: Any] else { throw bad("generate needs weights") }
-        var weights: [String: String] = [:]
-        for (k, v) in w {
-            guard let s = v as? String, s.hasPrefix("/") else { throw bad("weights.\(k) must be an absolute path") }
-            weights[k] = s
-        }
+        let weights = try parseWeights(w)
         let prompt = (o["prompt"] as? String) ?? ""
         let lyrics = (o["lyrics"] as? String) ?? ""
         if prompt.count > 1000 { throw bad("prompt is longer than 1000 characters") }
@@ -133,43 +134,12 @@ struct GenerateRequest {
     }
 }
 
-/// A validated `convert` request.
-struct ConvertCommand {
-    let id: String
-    let variant: ACEVariant
-    let sources: ConvertSources
-    let bits: Int
-    let out: URL
-    let part: ConvertPart
-
-    static func parse(_ o: [String: Any]) throws -> ConvertCommand {
-        func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
-        guard let id = o["id"] as? String, !id.isEmpty else { throw bad("convert needs a string id") }
-        guard let family = o["family"] as? String, family == "acestep" else {
-            throw bad("convert is built for family acestep only")
-        }
-        guard let vname = o["variant"] as? String, let variant = ACEVariant(rawValue: vname) else { throw bad("variant must be turbo or sft") }
-        guard let bits = (o["bits"] as? NSNumber)?.intValue, [8, 6, 4].contains(bits) else { throw bad("bits must be 8, 6 or 4") }
-        guard let out = o["out"] as? String, out.hasPrefix("/") else { throw bad("out must be an absolute path") }
-        guard let ps = o["part"] as? String, let part = ConvertPart(rawValue: ps) else { throw bad("part must be dit, shared or all") }
-        guard let w = o["weights"] as? [String: Any] else { throw bad("convert needs weights") }
-        func url(_ k: String) throws -> URL? {
-            guard let v = w[k] else { return nil }
-            guard let s = v as? String, s.hasPrefix("/") else { throw bad("weights.\(k) must be an absolute path") }
-            return URL(fileURLWithPath: s, isDirectory: true)
-        }
-        var src = ConvertSources(root: try url("root"), dit: try url("dit"), planner: try url("planner"))
-        if let rev = o["revision"] as? [String: String] { src.revisions = rev }
-        return ConvertCommand(id: id, variant: variant, sources: src, bits: bits, out: URL(fileURLWithPath: out), part: part)
-    }
-}
-
 /// A validated `generate` request for family `stableaudio3` (Stable Audio 3 Medium).
 struct SA3GenerateRequest {
     static let knownParams: Set<String> = ["steps"]
 
     let id: String
-    let weights: [String: String]
+    let weights: WeightsSpec
     /// The prompt as the model reads it: description + optional BPM / key words (QMC 0.3's `with_hints`).
     let prompt: String
     let duration: Double
@@ -181,11 +151,7 @@ struct SA3GenerateRequest {
         func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
         guard let id = o["id"] as? String, !id.isEmpty else { throw bad("generate needs a string id") }
         guard let w = o["weights"] as? [String: Any] else { throw bad("generate needs weights") }
-        var weights: [String: String] = [:]
-        for (k, v) in w {
-            guard let s = v as? String, s.hasPrefix("/") else { throw bad("weights.\(k) must be an absolute path") }
-            weights[k] = s
-        }
+        let weights = try parseWeights(w)
         let prompt = ((o["prompt"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if prompt.count > 1000 { throw bad("prompt is longer than 1000 characters") }
         if prompt.isEmpty { throw bad("prompt is empty") }
@@ -231,33 +197,12 @@ struct SA3GenerateRequest {
     }
 }
 
-/// A validated `convert` request for family `stableaudio3`.
-struct SA3ConvertCommand {
-    let id: String
-    let snapshot: URL
-    let bits: Int
-    let out: URL
-    let part: ConvertPart
-
-    static func parse(_ o: [String: Any]) throws -> SA3ConvertCommand {
-        func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
-        guard let id = o["id"] as? String, !id.isEmpty else { throw bad("convert needs a string id") }
-        guard let bits = (o["bits"] as? NSNumber)?.intValue, [8, 6, 4].contains(bits) else { throw bad("bits must be 8, 6 or 4") }
-        guard let out = o["out"] as? String, out.hasPrefix("/") else { throw bad("out must be an absolute path") }
-        guard let ps = o["part"] as? String, let part = ConvertPart(rawValue: ps) else { throw bad("part must be dit, shared or all") }
-        guard let w = o["weights"] as? [String: Any], let snap = w["snapshot"] as? String, snap.hasPrefix("/") else {
-            throw bad("convert stableaudio3 needs weights.snapshot (an absolute path)")
-        }
-        return SA3ConvertCommand(id: id, snapshot: URL(fileURLWithPath: snap, isDirectory: true), bits: bits, out: URL(fileURLWithPath: out), part: part)
-    }
-}
-
 /// A validated `generate` request for family `heartmula` (HeartMuLa 3B happy-new-year + HeartCodec).
 struct HeartGenerateRequest {
     static let knownParams: Set<String> = ["temperature", "topK", "cfgScale"]
 
     let id: String
-    let weights: [String: String]
+    let weights: WeightsSpec
     /// The tags as the model reads them (`Heart.normalizeTags`).
     let tags: String
     let lyrics: String
@@ -270,11 +215,7 @@ struct HeartGenerateRequest {
         func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
         guard let id = o["id"] as? String, !id.isEmpty else { throw bad("generate needs a string id") }
         guard let w = o["weights"] as? [String: Any] else { throw bad("generate needs weights") }
-        var weights: [String: String] = [:]
-        for (k, v) in w {
-            guard let s = v as? String, s.hasPrefix("/") else { throw bad("weights.\(k) must be an absolute path") }
-            weights[k] = s
-        }
+        let weights = try parseWeights(w)
         let prompt = (o["prompt"] as? String) ?? ""
         let lyrics = (o["lyrics"] as? String) ?? ""
         if prompt.count > 1000 { throw bad("prompt is longer than 1000 characters") }
@@ -325,27 +266,3 @@ struct HeartGenerateRequest {
     }
 }
 
-/// A validated `convert` request for family `heartmula`.
-struct HeartConvertCommand {
-    let id: String
-    let mula: URL
-    let codec: URL
-    let gen: URL
-    let bits: Int
-    let out: URL
-    let part: HeartPart
-
-    static func parse(_ o: [String: Any]) throws -> HeartConvertCommand {
-        func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
-        guard let id = o["id"] as? String, !id.isEmpty else { throw bad("convert needs a string id") }
-        guard let bits = (o["bits"] as? NSNumber)?.intValue, [8, 6, 4].contains(bits) else { throw bad("bits must be 8, 6 or 4") }
-        guard let out = o["out"] as? String, out.hasPrefix("/") else { throw bad("out must be an absolute path") }
-        guard let ps = o["part"] as? String, let part = HeartPart(rawValue: ps) else { throw bad("part must be lm, codec or all") }
-        guard let w = o["weights"] as? [String: Any] else { throw bad("convert needs weights") }
-        func url(_ k: String) throws -> URL {
-            guard let s = w[k] as? String, s.hasPrefix("/") else { throw bad("convert heartmula needs weights.\(k) (an absolute path)") }
-            return URL(fileURLWithPath: s, isDirectory: true)
-        }
-        return HeartConvertCommand(id: id, mula: try url("mula"), codec: try url("codec"), gen: try url("gen"), bits: bits, out: URL(fileURLWithPath: out), part: part)
-    }
-}

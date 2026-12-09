@@ -16,14 +16,14 @@ final class ServeProtocolTests: XCTestCase {
 
     // MARK: helpers
 
-    func weights(_ variant: String, bits: Int = 8) throws -> [String: String] {
+    func weights(_ variant: String, bits: Int = 8) throws -> [String: Any] {
         let dit = try TestSupport.converted(variant, bits: bits, part: .dit)
         // the shared part is built from the turbo snapshot and serves both variants (the condition side is bit-identical)
         let shared = try TestSupport.converted("turbo", bits: bits, part: .shared)
-        return ["converted": dit.path, "shared": shared.path]
+        return try JobFixtures.ace(variant: variant, dit: dit, shared: shared, bits: bits)
     }
 
-    func request(_ id: String, variant: String = "turbo", weights w: [String: String], planner: Bool = true, takes: Int = 1, steps: Int? = nil, duration: Double = 10, format: String = "wav", out: String? = nil) -> [String: Any] {
+    func request(_ id: String, variant: String = "turbo", weights w: [String: Any], planner: Bool = true, takes: Int = 1, steps: Int? = nil, duration: Double = 10, format: String = "wav", out: String? = nil) -> [String: Any] {
         var params: [String: Any] = ["planner": planner]
         if let steps { params["steps"] = steps }
         return [
@@ -85,29 +85,34 @@ final class ServeProtocolTests: XCTestCase {
         e.send(raw: "this is not json")
         XCTAssertNotNil(e.wait { eventName($0) == "error" && $0["id"] == nil && $0["code"] as? String == "invalid" })
 
-        var bad = request("fam", weights: ["converted": "/x", "shared": "/y"])
+        var bad = request("fam", weights: JobFixtures.placeholder("acestep-15-xl-turbo"))
         bad["family"] = "nope"
         e.send(bad)
         let i = e.wait { $0["id"] as? String == "fam" && eventName($0) == "error" }
         XCTAssertEqual(i.map { e.snapshot()[$0]["code"] as? String }, "invalid")
         XCTAssertTrue((i.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("unknown family") == true)
 
-        var unknownParam = request("par", weights: ["converted": "/x", "shared": "/y"])
+        var unknownParam = request("par", weights: JobFixtures.placeholder("acestep-15-xl-turbo"))
         unknownParam["params"] = ["bogus": 1]
         e.send(unknownParam)
         let j = e.wait { $0["id"] as? String == "par" && eventName($0) == "error" }
         XCTAssertEqual(j.map { e.snapshot()[$0]["code"] as? String }, "invalid")
 
-        var tooMany = request("many", weights: ["converted": "/x", "shared": "/y"], takes: 9)
+        var tooMany = request("many", weights: JobFixtures.placeholder("acestep-15-xl-turbo"), takes: 9)
         tooMany["takes"] = (0 ..< 9).map { ["seed": $0, "out": "/tmp/x\($0).wav"] as [String: Any] }
         e.send(tooMany)
         XCTAssertNotNil(e.wait { $0["id"] as? String == "many" && $0["code"] as? String == "invalid" })
 
         // missing weights name the path
-        e.send(request("miss", weights: ["converted": "/nonexistent/dit", "shared": "/nonexistent/shared"]))
+        e.send(request("miss", weights: JobFixtures.placeholder("acestep-15-xl-turbo")))
         let k = e.wait { $0["id"] as? String == "miss" && eventName($0) == "error" }
         XCTAssertEqual(k.map { e.snapshot()[$0]["code"] as? String }, "weights")
-        XCTAssertTrue((k.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("/nonexistent/dit") == true)
+        XCTAssertTrue((k.map { e.snapshot()[$0]["message"] as? String } ?? "")?.contains("dit/qmc-model.json") == true, "the error names the logical path")
+
+        // the retired {converted, shared} form is refused as invalid
+        e.send(request("old", weights: ["converted": "/x", "shared": "/y"]))
+        let o = e.wait { $0["id"] as? String == "old" && eventName($0) == "error" }
+        XCTAssertEqual(o.map { e.snapshot()[$0]["code"] as? String }, "invalid")
 
         e.send(["cmd": "unload"])
         XCTAssertNotNil(e.wait { eventName($0) == "unloaded" })

@@ -85,7 +85,7 @@ final class Server: @unchecked Sendable {
             return
         }
         switch cmd {
-        case "generate", "convert", "enhance":
+        case "generate", "enhance":
             let id = (o["id"] as? String) ?? ""
             guard begin(id) else {
                 Out.emit(["event": "error", "id": id, "code": "busy", "message": "another request is running", "completed": [Int]()])
@@ -94,8 +94,7 @@ final class Server: @unchecked Sendable {
             Task.detached { [self] in
                 switch cmd {
                 case "generate": finish(await runGenerate(o))
-                case "enhance": finish(await runEnhance(o))
-                default: finish(runConvert(o))
+                default: finish(await runEnhance(o))
                 }
             }
         case "cancel":
@@ -114,62 +113,6 @@ final class Server: @unchecked Sendable {
             if !busy { exit(0) }
         default:
             Out.emit(["event": "error", "id": (o["id"] as? String) ?? "", "code": "invalid", "message": "unknown cmd \(cmd)", "completed": [Int]()])
-        }
-    }
-
-    // MARK: convert
-
-    private func runConvert(_ o: [String: Any]) -> [String: Any] {
-        let id = (o["id"] as? String) ?? ""
-        rewriter.unload()  // convert unloads every resident model first (it is memory-heavy)
-        do {
-            if (o["family"] as? String) == "heartmula" {
-                let c = try HeartConvertCommand.parse(o)
-                pipeline.unload()
-                let r = try HeartConverter.convert(
-                    HeartConvertRequest(mula: c.mula, codec: c.codec, gen: c.gen, bits: c.bits, out: c.out, part: c.part),
-                    progress: { p in
-                        Out.emit(["event": "convert_progress", "id": id, "component": p.component, "tensor": p.tensor, "tensors": p.tensors, "bytesWritten": p.bytesWritten])
-                    },
-                    isCancelled: { self.shouldStop })
-                MLX.Memory.clearCache()
-                return [
-                    "event": "converted", "id": id, "out": r.out.path, "bytes": r.bytes, "seconds": r.seconds, "peakMemoryGB": r.peakMemoryGB,
-                    "peakFootprintGB": r.peakFootprintGB,
-                ]
-            }
-            if (o["family"] as? String) == "stableaudio3" {
-                let c = try SA3ConvertCommand.parse(o)
-                pipeline.unload()
-                let r = try SA3Converter.convert(
-                    SA3ConvertRequest(snapshot: c.snapshot, bits: c.bits, out: c.out, part: c.part),
-                    progress: { p in
-                        Out.emit(["event": "convert_progress", "id": id, "component": p.component, "tensor": p.tensor, "tensors": p.tensors, "bytesWritten": p.bytesWritten])
-                    },
-                    isCancelled: { self.shouldStop })
-                MLX.Memory.clearCache()
-                return [
-                    "event": "converted", "id": id, "out": r.out.path, "bytes": r.bytes, "seconds": r.seconds, "peakMemoryGB": r.peakMemoryGB,
-                    "peakFootprintGB": r.peakFootprintGB,
-                ]
-            }
-            let c = try ConvertCommand.parse(o)
-            pipeline.unload()
-            let req = ConvertRequest(variant: c.variant, sources: c.sources, bits: c.bits, out: c.out, part: c.part)
-            let r = try QMCConverter.convert(
-                req,
-                progress: { p in
-                    Out.emit(["event": "convert_progress", "id": id, "component": p.component, "tensor": p.tensor, "tensors": p.tensors, "bytesWritten": p.bytesWritten])
-                },
-                isCancelled: { self.shouldStop })
-            MLX.Memory.clearCache()
-            return [
-                "event": "converted", "id": id, "out": r.out.path, "bytes": r.bytes, "seconds": r.seconds, "peakMemoryGB": r.peakMemoryGB,
-                "peakFootprintGB": r.peakFootprintGB,
-            ]
-        } catch {
-            MLX.Memory.clearCache()
-            return terminal(error, id: id, completed: [])
         }
     }
 
@@ -394,21 +337,21 @@ final class ResidentPipeline: @unchecked Sendable {
 
     func configureHeart(for r: HeartGenerateRequest) throws -> HeartPipeline {
         lock.lock(); defer { lock.unlock() }
-        let w = r.weights
         let layout: HeartWeightLayout
-        if let c = w["converted"] {
-            guard let s = w["shared"] else { throw QMCError.weights("weights.shared is missing (the converted LM needs the converted codec directory)") }
-            layout = try HeartWeightLayout.converted(lm: URL(fileURLWithPath: c, isDirectory: true), codec: URL(fileURLWithPath: s, isDirectory: true))
-        } else if let m = w["mula"], let c = w["codec"], let g = w["gen"] {
+        switch r.weights {
+        case .models(let jw):
+            layout = try HeartWeightLayout.job(jw)
+        case .raw(let w):
+            guard let m = w["mula"], let c = w["codec"], let g = w["gen"] else {
+                throw QMCError.weights("weights needs {models: [...]} or {mula, codec, gen}")
+            }
             let l = HeartWeightLayout.raw(mula: URL(fileURLWithPath: m, isDirectory: true), codec: URL(fileURLWithPath: c, isDirectory: true), gen: URL(fileURLWithPath: g, isDirectory: true))
             try l.validateRaw()
             layout = l
-        } else {
-            throw QMCError.weights("weights needs {converted, shared} or {mula, codec, gen}")
         }
         if pipeline != nil { pipeline?.unload(); pipeline = nil; key = nil }
         if sa3 != nil { sa3?.unload(); sa3 = nil; sa3Key = nil }
-        let k = "\(layout.lmFiles.map(\.path).joined(separator: ","))|\(layout.mula?.path ?? "")|\(layout.codecFiles.map(\.path).joined(separator: ","))|\(layout.codecDir?.path ?? "")|\(layout.bits)"
+        let k = "\(layout.lmFiles.map(\.path).joined(separator: ","))|\(layout.mula?.path ?? "")|\(layout.codecFiles.map(\.path).joined(separator: ","))|\(layout.codecDir?.path ?? "")|\(layout.bits)|\(layout.groupSize)|\(layout.tokenizer.signature)"
         if let p = heart {
             if k != heartKey { p.reconfigure(layout: layout) }
         } else {
@@ -422,17 +365,15 @@ final class ResidentPipeline: @unchecked Sendable {
 
     func configureSA3(for r: SA3GenerateRequest) throws -> SA3Pipeline {
         lock.lock(); defer { lock.unlock() }
-        let w = r.weights
         let layout: SA3WeightLayout
-        if let c = w["converted"] {
-            guard let s = w["shared"] else { throw QMCError.weights("weights.shared is missing (the converted DiT needs the converted shared part)") }
-            layout = try SA3WeightLayout.converted(dit: URL(fileURLWithPath: c, isDirectory: true), shared: URL(fileURLWithPath: s, isDirectory: true))
-        } else if let snap = w["snapshot"] {
+        switch r.weights {
+        case .models(let jw):
+            layout = try SA3WeightLayout.job(jw)
+        case .raw(let w):
+            guard let snap = w["snapshot"] else { throw QMCError.weights("weights needs {models: [...]} or {snapshot}") }
             let l = SA3WeightLayout.raw(snapshot: URL(fileURLWithPath: snap, isDirectory: true))
             try l.validateRaw()
             layout = l
-        } else {
-            throw QMCError.weights("weights needs {converted, shared} or {snapshot}")
         }
         if pipeline != nil {
             pipeline?.unload()
@@ -440,7 +381,7 @@ final class ResidentPipeline: @unchecked Sendable {
             key = nil
         }
         if heart != nil { heart?.unload(); heart = nil; heartKey = nil }
-        let k = "\(layout.ditFiles.map(\.path).joined(separator: ","))|\(layout.decoderFiles.map(\.path).joined(separator: ","))|\(layout.bits)"
+        let k = "\(layout.ditFiles.map(\.path).joined(separator: ","))|\(layout.decoderFiles.map(\.path).joined(separator: ","))|\(layout.bits)|\(layout.groupSize)|\(layout.tokenizer.signature)"
         if let p = sa3 {
             if k != sa3Key { p.reconfigure(layout: layout) }
         } else {
@@ -460,25 +401,20 @@ final class ResidentPipeline: @unchecked Sendable {
             sa3Key = nil
         }
         if heart != nil { heart?.unload(); heart = nil; heartKey = nil }
-        let w = r.weights
         let layout: ACEWeightLayout
-        if let c = w["converted"] {
-            guard let s = w["shared"] else { throw QMCError.weights("weights.shared is missing (the converted DiT needs the converted shared part)") }
-            layout = try ACEWeightLayout.converted(dit: URL(fileURLWithPath: c, isDirectory: true), shared: URL(fileURLWithPath: s, isDirectory: true), variant: r.variant)
-            if r.usePlanner, !FileManager.default.fileExists(atPath: layout.planner!.appendingPathComponent("config.json").path) {
-                throw QMCError.weights("planner weights missing: \(layout.planner!.path)")
-            }
-            if r.usePlanner { try validateSafetensors(in: layout.planner!) }
-        } else if let root = w["root"], let dit = w["dit"] {
+        switch r.weights {
+        case .models(let jw):
+            layout = try ACEWeightLayout.job(jw, variant: r.variant)
+            if r.usePlanner { try layout.requirePlanner() }
+        case .raw(let w):
+            guard let root = w["root"], let dit = w["dit"] else { throw QMCError.weights("weights needs {models: [...]} or {root, dit[, planner]}") }
             let l = ACEWeightLayout.raw(
                 bundle: URL(fileURLWithPath: root, isDirectory: true), variantDirectory: URL(fileURLWithPath: dit, isDirectory: true),
                 planner: w["planner"].map { URL(fileURLWithPath: $0, isDirectory: true) })
             try l.validateRaw(needsPlanner: r.usePlanner)
             layout = l
-        } else {
-            throw QMCError.weights("weights needs {converted, shared} or {root, dit[, planner]}")
         }
-        let k = "\(r.variant.rawValue)|\(layout.dit.path)|\(layout.vae.path)|\(layout.planner?.path ?? "")|\(layout.bits)"
+        let k = "\(r.variant.rawValue)|\(layout.files.signature)|\(layout.bits)|\(layout.groupSize)"
         if let p = pipeline {
             if k != key { p.reconfigure(layout: layout, variant: r.variant) }
         } else {

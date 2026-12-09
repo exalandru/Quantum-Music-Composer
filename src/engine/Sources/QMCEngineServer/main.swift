@@ -5,12 +5,14 @@ import QMCEngine
 
 // qmc-engine — the Quantum Music Composer engine.
 //
-//   qmc-engine --serve                         protocol v1 over stdin/stdout (src/engine/PROTOCOL.md)
+//   qmc-engine --self-check                    one `self-check` line (the bundled resources load) or `error`, exit 0 / 1; no weights
+//   qmc-engine --serve                         protocol v1 over stdin/stdout (src/engine/PROTOCOL.md; generate and enhance only)
 //   qmc-engine convert --family stableaudio3 --part dit|shared|all --bits 8|6|4 --out DIR [--snapshot DIR]
 //   qmc-engine convert --family heartmula --part lm|codec|all --bits 8|6|4 --out DIR [--mula DIR --codec DIR --gen DIR]
 //   qmc-engine convert --variant turbo|sft --part dit|shared|all --bits 8|6|4 --out DIR
 //                      [--root Ace-Step1.5-snapshot] [--dit variant-snapshot] [--planner lm-4B-snapshot]
-//                      one conversion, `convert_progress` / `converted` / `error` lines on stdout
+//                      one conversion, `convert_progress` / `converted` / `error` lines on stdout: the OFFLINE publishing tool
+//                      (QuantumPublish uses it); `--serve` has no convert op
 //
 // Environment: QMC_MLX_METALLIB (optional non-fast-math metallib), QMC_HF_HOME (default for the convert sources).
 
@@ -37,6 +39,8 @@ func snapshot(_ repo: String) -> URL? {
 }
 
 if args.contains("--serve") {
+    // the view directories of folder-only APIs (the rewriter's) live under this process's temp dir and go with it
+    atexit { ViewDirectory.removeAll() }
     // SIGTERM: remove the take being written, then leave (the host kills the whole group after `quit`)
     let server = Server()
     signal(SIGTERM, SIG_IGN)
@@ -44,6 +48,15 @@ if args.contains("--serve") {
     src.setEventHandler { server.abandon(); exit(0) }
     src.resume()
     server.run()
+} else if args.contains("--self-check") {
+    // no weights, no GPU: proves the packaged engine finds its resource bundle (`QMCEngine_QMCEngine.bundle` next to the executable)
+    do {
+        let n = try bundledResourceCheck()
+        Out.emit(["event": "self-check", "genres": n])
+    } catch {
+        Out.emit(["event": "error", "code": "runtime", "message": "\(error)", "completed": [Int]()])
+        exit(1)
+    }
 } else if args.count > 1, args[1] == "convert", arg("--family") == "heartmula" {
     guard let part = arg("--part").flatMap({ HeartPart(rawValue: $0) }), let bits = arg("--bits").flatMap({ Int($0) }), let out = arg("--out"),
           let mula = (arg("--mula") ?? snapshot("HeartMuLa/HeartMuLa-oss-3B-happy-new-year")?.path),
@@ -132,6 +145,6 @@ if args.contains("--serve") {
         exit(1)
     }
 } else {
-    FileHandle.standardError.write(Data("usage: qmc-engine --serve | qmc-engine convert ...\n".utf8))
+    FileHandle.standardError.write(Data("usage: qmc-engine --serve | --self-check | convert ...\n".utf8))
     exit(2)
 }

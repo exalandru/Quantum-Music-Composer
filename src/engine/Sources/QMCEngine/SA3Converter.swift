@@ -134,7 +134,7 @@ public enum SA3Converter {
             let partDir = r.part == .all ? partial.appendingPathComponent(part.rawValue) : partial
             try fm.createDirectory(at: partDir, withIntermediateDirectories: true)
             var manifest = QMCModelManifest(
-                family: "stableaudio3", variant: nil, part: part.rawValue, bits: r.bits, group: Lin.quantGroupSize, sourceRevision: revisions,
+                family: "stableaudio3", variant: nil, part: part.rawValue, bits: r.bits, group: QuantRules.groupSize, sourceRevision: revisions,
                 files: [], tensors: [], createdBy: "qmc-engine convert")
             for c in comps {
                 let dir = c.subdir.isEmpty ? partDir : partDir.appendingPathComponent(c.subdir)
@@ -198,7 +198,7 @@ public enum SA3Converter {
                     var didQuantize = false
                     if isFloat {
                         if c.quantize(name, shape) {
-                            let (wq, sc, bi) = quantized(a.asType(.bfloat16), groupSize: Lin.quantGroupSize, bits: r.bits)
+                            let (wq, sc, bi) = quantized(a.asType(.bfloat16), groupSize: QuantRules.groupSize, bits: r.bits)
                             let base = String(name.dropLast(".weight".count))
                             let sc16 = sc.asType(.bfloat16), bi16 = bi!.asType(.bfloat16)
                             eval(wq, sc16, bi16)
@@ -227,7 +227,7 @@ public enum SA3Converter {
         }
         if r.part == .all {
             let top = QMCModelManifest(
-                family: "stableaudio3", variant: nil, part: "all", bits: r.bits, group: Lin.quantGroupSize, sourceRevision: revisions, files: [], tensors: [],
+                family: "stableaudio3", variant: nil, part: "all", bits: r.bits, group: QuantRules.groupSize, sourceRevision: revisions, files: [], tensors: [],
                 createdBy: "qmc-engine convert")
             try top.write(to: partial)
         }

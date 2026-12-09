@@ -192,10 +192,14 @@ public final class PlannerVocab {
 
     // MARK: genres
 
+    static func genresVocabURL() throws -> URL {
+        guard let url = Bundle.module.url(forResource: "genres_vocab", withExtension: "txt") else { throw QMCError.config("genres_vocab.txt missing from the bundle") }
+        return url
+    }
+
     func genresIndex() throws -> GenresIndex {
         if let g = genres { return g }
-        guard let url = Bundle.module.url(forResource: "genres_vocab", withExtension: "txt") else { throw QMCError.config("genres_vocab.txt missing from the bundle") }
-        let g = try GenresIndex(url: url)
+        let g = try GenresIndex(url: try Self.genresVocabURL())
         genres = g
         return g
     }
@@ -226,6 +230,12 @@ public final class PlannerVocab {
 }
 
 // MARK: - Genres vocabulary as a sorted array (equivalent to the character trie of the reference)
+
+/// Loads the engine's bundled resource (`genres_vocab.txt`, through `Bundle.module`) and returns the number of genre entries. `qmc-engine --self-check`
+/// runs it, so a packaged engine can prove it finds its resource bundle without weights.
+public func bundledResourceCheck() throws -> Int {
+    try GenresIndex(url: try PlannerVocab.genresVocabURL()).entries.count
+}
 
 final class GenresIndex {
     let entries: [[Unicode.Scalar]]

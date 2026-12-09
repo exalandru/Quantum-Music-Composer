@@ -32,19 +32,26 @@ public enum QMCError: Error, CustomStringConvertible {
 public final class Weights {
     public private(set) var tensors: [String: MLXArray]
     private var used = Set<String>()
+    /// The quantization group size of this checkpoint's `.scales` tensors (the job's `groupSize`; 64 is what `qmc-engine convert` writes).
+    public let groupSize: Int
 
-    public init(_ tensors: [String: MLXArray]) { self.tensors = tensors }
+    public init(_ tensors: [String: MLXArray], groupSize: Int = QuantRules.groupSize) {
+        self.tensors = tensors
+        self.groupSize = groupSize
+    }
 
     /// `castFloats`: floating-point tensors are converted (and evaluated) shard by shard, so a 20 GB fp32 checkpoint
     /// never has more than one shard resident next to the converted result. `keepNative` exempts keys from the cast.
+    /// `groupSize` is the job's; `expectBits` (the job's `bits`, product paths) makes the load refuse a job whose bits / group size do
+    /// not match the loaded `.scales` shapes. Files are read by `loadSafetensors`, whatever they are named.
     public convenience init(
         files: [URL], keepPrefix: String? = nil, castFloats: DType? = nil, keepNative: (String) -> Bool = { _ in false },
-        drop: (String) -> Bool = { _ in false }
+        drop: (String) -> Bool = { _ in false }, groupSize: Int = QuantRules.groupSize, expectBits: Int? = nil, model: String = "weights"
     ) throws {
         var all: [String: MLXArray] = [:]
         for f in files {
             var converted: [String: MLXArray] = [:]
-            for (k, v) in try loadArrays(url: f) where !drop(k) {
+            for (k, v) in try loadSafetensors(f) where !drop(k) {
                 if let p = keepPrefix, !k.hasPrefix(p) { continue }
                 if let d = castFloats, !keepNative(k), v.dtype != d, v.dtype == .float32 || v.dtype == .bfloat16 || v.dtype == .float16 {
                     converted[k] = v.asType(d)
@@ -55,7 +62,8 @@ public final class Weights {
             if castFloats != nil { eval(Array(converted.values)) }
             all.merge(converted) { $1 }
         }
-        self.init(all)
+        self.init(all, groupSize: groupSize)
+        if let bits = expectBits { try verifyQuantization(bits: bits, groupSize: groupSize, model: model) }
     }
 
     public func has(_ key: String) -> Bool { tensors[key] != nil }
@@ -81,15 +89,16 @@ public func safetensorsShards(in dir: URL) throws -> [URL] {
 /// `nn.Linear`: `addMM(bias, x, w.T)` when there is a bias (bit-matches mlx.nn.Linear), `matmul` otherwise.
 /// With `castToInput` the stored weight is converted to the activation dtype at use, so bf16 weights can run in
 /// fp32 compute (the shipping MLX-py numerics) without holding a second copy.
-/// A weight with a sibling `<prefix>.scales` is MLX affine-quantized (group 64; the bit width follows from the shapes):
+/// A weight with a sibling `<prefix>.scales` is MLX affine-quantized (group size = the checkpoint's `Weights.groupSize`; the bit width follows from the shapes):
 /// `quantizedMM` then runs with the activation dtype, the packed weight is never expanded.
 public struct Lin {
-    public static let quantGroupSize = 64
     public let weight: MLXArray  // [out, in]; packed uint32 [out, in * bits / 32] when quantized
     public let bias: MLXArray?
     public let scales: MLXArray?
     public let quantBiases: MLXArray?
     public let bits: Int
+    /// Group size of the quantization (0 when not quantized).
+    public let groupSize: Int
 
     public init(weight: MLXArray, bias: MLXArray? = nil) {
         self.weight = weight
@@ -97,6 +106,7 @@ public struct Lin {
         scales = nil
         quantBiases = nil
         bits = 0
+        groupSize = 0
     }
 
     public init(_ w: Weights, _ prefix: String, bias hasBias: Bool, dtype: DType, biasDType: DType? = nil) throws {
@@ -106,7 +116,8 @@ public struct Lin {
             weight = packed
             scales = sc
             quantBiases = try w.take(prefix + ".biases")
-            let inDim = sc.dim(-1) * Self.quantGroupSize
+            groupSize = w.groupSize
+            let inDim = sc.dim(-1) * w.groupSize
             guard inDim > 0, (packed.dim(-1) * 32) % inDim == 0 else {
                 throw QMCError.shape("\(prefix): packed \(packed.shape) does not fit scales \(sc.shape)")
             }
@@ -117,6 +128,7 @@ public struct Lin {
             scales = nil
             quantBiases = nil
             bits = 0
+            groupSize = 0
         }
         bias = hasBias ? try w.take(prefix + ".bias", dtype: biasDType ?? dtype) : nil
     }
@@ -128,7 +140,7 @@ public struct Lin {
 
     public func callAsFunction(_ x: MLXArray) -> MLXArray {
         if let sc = scales {
-            let y = quantizedMM(x, weight, scales: sc, biases: quantBiases, transpose: true, groupSize: Self.quantGroupSize, bits: bits)
+            let y = quantizedMM(x, weight, scales: sc, biases: quantBiases, transpose: true, groupSize: groupSize, bits: bits)
             if let b = bias { return y + (b.dtype == y.dtype ? b : b.asType(y.dtype)) }
             return y
         }

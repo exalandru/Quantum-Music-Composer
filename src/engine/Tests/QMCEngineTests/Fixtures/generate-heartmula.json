@@ -1,0 +1,56 @@
+{
+  "cmd": "generate",
+  "duration": 30,
+  "family": "heartmula",
+  "format": "wav",
+  "id": "fx-1",
+  "lyrics": "[Verse]\nNeon lights are fading on the road tonight",
+  "params": {
+    "temperature": 1.0
+  },
+  "prompt": "piano,happy,wedding,synthesizer,romantic",
+  "takes": [
+    {
+      "out": "/tmp/qmc-fixture/take-0.wav",
+      "seed": 100
+    }
+  ],
+  "weights": {
+    "models": [
+      {
+        "bits": 8,
+        "files": {
+          "codec/config.json": "/Volumes/QuantumStore/blobs/sha256/e2/e2bd8b6fb286634d50f672019dc9dd0eb32f8cea7be841ca78632c1d69d7bd1e",
+          "codec/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/24/24800411fd72e970d01e7aeda87ced213d81bc8c7bc618c14b2a73eaceeeeb81",
+          "codec/model-00002.safetensors": "/Volumes/QuantumStore/blobs/sha256/0a/0adf0d78b73c78cdff5adbdd5125d1b4ac6a093ea25ba7f06c694090906dc648",
+          "codec/model-00003.safetensors": "/Volumes/QuantumStore/blobs/sha256/01/01e82086343a932ef731b097a1281e1c872b4f34c017ab48c316c5aca65acafa",
+          "codec/model-00004.safetensors": "/Volumes/QuantumStore/blobs/sha256/ac/ac35e229e0163dc99671951488326a406b4799d8b9e63a42644ff6a9772b9fe8",
+          "codec/model-00005.safetensors": "/Volumes/QuantumStore/blobs/sha256/78/783c75890174ee4ff1fef909ad56227d0b1c3a3ea066d8780814a658563d833d",
+          "codec/model-00006.safetensors": "/Volumes/QuantumStore/blobs/sha256/91/91003bb9a9338c0b89721d1f0d1fab7caff9b04f75a5cf8bbf3ef7aeb5306b81",
+          "codec/model-00007.safetensors": "/Volumes/QuantumStore/blobs/sha256/96/96d47c3af56a7b3143eec5e0606b5c7b0e4a7181c1554de9577b244d08b51c60",
+          "codec/qmc-model.json": "/Volumes/QuantumStore/blobs/sha256/68/68c2af7b0c3462153ce2353660a5e52271c8a54a3fb50055697c9f5d78ef1e40",
+          "lm/config.json": "/Volumes/QuantumStore/blobs/sha256/b5/b596dce42db64a407336f935ccd4fa37ae3d7f77fb9594027f2e3286c306571a",
+          "lm/gen_config.json": "/Volumes/QuantumStore/blobs/sha256/63/63231fbf06f255a8ebf938f04da9038af11c751a73435275b8fff1de8727b5ae",
+          "lm/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/28/28c218a733e8637b71fdb88105b44fbd0037dc02db6b30e4ea97138caea9177b",
+          "lm/model-00002.safetensors": "/Volumes/QuantumStore/blobs/sha256/9d/9d6a963ddcaff55b282c64c37f72719ff6929da9c7459d8e22c4f58b16d225da",
+          "lm/model-00003.safetensors": "/Volumes/QuantumStore/blobs/sha256/89/8910aea73bd6293e1ac24155f06e9afe0175d8a580252caa24ae09dd94632948",
+          "lm/model-00004.safetensors": "/Volumes/QuantumStore/blobs/sha256/1a/1a32802f2deaea1e04fa1e22ebd99c2fc0fa0fb23178e6af9347fb4b9d7b7b3b",
+          "lm/model-00005.safetensors": "/Volumes/QuantumStore/blobs/sha256/ff/ff95ede7540736f26aaa25624446aec8cab76ae29081644d178ad5624f44b990",
+          "lm/qmc-model.json": "/Volumes/QuantumStore/blobs/sha256/26/2682ea324342baed89ad80d2bf888a0d5b2cfbd3749ce490ebf957eac0e01e05"
+        },
+        "groupSize": 64,
+        "modelId": "heartmula-3b",
+        "variant": "q8"
+      },
+      {
+        "bits": 0,
+        "files": {
+          "tokenizer.json": "/Volumes/QuantumStore/blobs/sha256/22/224931eb13f8d2471acd38a4a0d7417d20e8ea340160a467ceaa359d25197b87"
+        },
+        "groupSize": 0,
+        "modelId": "heartmula-tokenizer",
+        "variant": "native"
+      }
+    ]
+  }
+}

@@ -73,8 +73,13 @@ public final class Qwen3TextEncoder {
     let headDim = 128
     let theta = 1_000_000.0
 
-    public init(directory: URL, dtype: DType = .float32) throws {
-        let w = try Weights(files: try safetensorsShards(in: directory))
+    public convenience init(directory: URL, dtype: DType = .float32) throws {
+        try self.init(files: try ModelFiles(directory: directory, recursive: false), dtype: dtype)
+    }
+
+    /// `files`: the text_encoder part keyed relative to it (`model-0000N.safetensors`).
+    public init(files: ModelFiles, dtype: DType = .float32) throws {
+        let w = try Weights(files: try files.requiredURLs(under: "", suffix: ".safetensors"))
         embed = try w.take("embed_tokens.weight", dtype: dtype)
         var bs: [Qwen3Block] = []
         for i in 0 ..< 28 {

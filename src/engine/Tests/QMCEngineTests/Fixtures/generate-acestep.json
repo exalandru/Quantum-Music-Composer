@@ -1,0 +1,68 @@
+{
+  "cmd": "generate",
+  "duration": 30,
+  "family": "acestep",
+  "format": "wav",
+  "id": "fx-1",
+  "lyrics": "[Verse]\nNeon lights are fading on the road tonight",
+  "params": {
+    "planner": true,
+    "steps": 50
+  },
+  "prompt": "Warm synthwave with analog bass and shimmering arpeggios",
+  "takes": [
+    {
+      "out": "/tmp/qmc-fixture/take-0.wav",
+      "seed": 100
+    }
+  ],
+  "variant": "sft",
+  "weights": {
+    "models": [
+      {
+        "bits": 8,
+        "files": {
+          "condition/config.json": "/Volumes/QuantumStore/blobs/sha256/40/40e9bee81b174abca8d2eefd7c7c2767ed14d98ecd5614513453e10ed56efb07",
+          "condition/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/31/31d6a368d0e632e39747c3e4e85dbffe154fbe9487f953d040c725cf0b9cff3e",
+          "dit/config.json": "/Volumes/QuantumStore/blobs/sha256/29/293908d5403eb432d9b7ee4ca98754de37fee07b33c550986f3bdec3fa60ffef",
+          "dit/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/ff/ffae3ab0292e1b78ac07ea4997073519c3bfdbd9441d15e83e43792f195d6b1d",
+          "dit/model-00002.safetensors": "/Volumes/QuantumStore/blobs/sha256/03/03f32b52ccafadf82359cef3331484fddce07d2d04b6d1f34bfd5c38cd384d85",
+          "dit/model-00003.safetensors": "/Volumes/QuantumStore/blobs/sha256/50/507bda72164c1d3428b122fe432072c7e45159a68b53d28ff8f9ac14daa4ee61",
+          "dit/model-00004.safetensors": "/Volumes/QuantumStore/blobs/sha256/04/04c2f3d89940403abb7abda8cd5609f2087fff15a20b73644ba300d222f150e9",
+          "dit/model-00005.safetensors": "/Volumes/QuantumStore/blobs/sha256/2e/2e6b11e1c20d66ce59ce69f3d9bc96b86f5d085ae08f9ce6b4494bc7d377e164",
+          "dit/qmc-model.json": "/Volumes/QuantumStore/blobs/sha256/e8/e84769c09556b25e7dd56e0e21e567efce64ba3e678cd0ed522401eee7c70851",
+          "planner/added_tokens.json": "/Volumes/QuantumStore/blobs/sha256/37/3752e28eeae827c068657921005c5817f401187611ffa0fe8a1f230abfafe873",
+          "planner/chat_template.jinja": "/Volumes/QuantumStore/blobs/sha256/73/7350deba1664577ccb6c11193bf0b1f1d6350c338ee5bcde5332cc1f12f4b541",
+          "planner/config.json": "/Volumes/QuantumStore/blobs/sha256/b9/b96e058006dce52e5640f884bf040dd4614ad02046c27a03980a0cfff0068384",
+          "planner/merges.txt": "/Volumes/QuantumStore/blobs/sha256/e5/e5de296eb1189f30bccc704cd7bbf6d4204f2ad3ebc3a90cc991f692975c3d21",
+          "planner/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/16/16ad2e3b2f4dc1b135b9136b49e6cc74bd7b3eb9b3e3285c62abaacecbd575b7",
+          "planner/model-00002.safetensors": "/Volumes/QuantumStore/blobs/sha256/03/032c28cab0904a623bdd0c1d1fbba992dc901649e650160d5629ce87c5154690",
+          "planner/model-00003.safetensors": "/Volumes/QuantumStore/blobs/sha256/9b/9ba6adac46836d7634afb81df168f9b324210cd2bfab4265061d6506b6761da0",
+          "planner/model-00004.safetensors": "/Volumes/QuantumStore/blobs/sha256/45/45ad2ed65fee5a026ca3d96c4fd745022e5fd613e558faf58f0dc3ae996754f4",
+          "planner/model-00005.safetensors": "/Volumes/QuantumStore/blobs/sha256/ba/ba4957e79ad2c81d62608e63d19661fabc46763db6c31053e0fe45fccb66a973",
+          "planner/special_tokens_map.json": "/Volumes/QuantumStore/blobs/sha256/cd/cd7457df5c740727ab5380132631bed9850a1be2b0173f564da4b1a9c862d77d",
+          "planner/tokenizer.json": "/Volumes/QuantumStore/blobs/sha256/f6/f6dc9f203dba6a42a628b4b899a396212c0ec1c0eae310608cfdfc0a7ff75881",
+          "planner/tokenizer_config.json": "/Volumes/QuantumStore/blobs/sha256/72/72a204dae3ca18610bc20ddfeba8b5a437ca39c4e2c2efb43efc1a2bd9cd5c59",
+          "planner/vocab.json": "/Volumes/QuantumStore/blobs/sha256/7a/7a58a82905d509a74c25b3c4dd34d142be33ef8599407c5a687f609dddc7a0a8",
+          "shared/qmc-model.json": "/Volumes/QuantumStore/blobs/sha256/ee/ee27e1716aa786ce5b294534b2280d95c9f0d9ac1021c276f63e3cd0fddfd3c1",
+          "silence_latent/silence_latent.safetensors": "/Volumes/QuantumStore/blobs/sha256/e2/e27e32f1ae5703c791ed3e89c27b829a781736ce555014f3b33741b010694483",
+          "text_encoder/added_tokens.json": "/Volumes/QuantumStore/blobs/sha256/3b/3b929a69c59b12fa331f9867690b1070f78455e444be340d1f80dfb73644c2cd",
+          "text_encoder/chat_template.jinja": "/Volumes/QuantumStore/blobs/sha256/dd/dd5fbe6f0aecc7150ad184ec40c5fdf824d8294b64fd88bcba542de7b40c2324",
+          "text_encoder/config.json": "/Volumes/QuantumStore/blobs/sha256/bc/bcfd37e83e34ac4b7c0da174dac95abd84f48654b38589e4ad3d97390c61bb3f",
+          "text_encoder/merges.txt": "/Volumes/QuantumStore/blobs/sha256/fd/fd9a7ce579f62022c0d31ac7ac4d8ac39fcbf96f9055e08ac294c29d4dce40b2",
+          "text_encoder/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/89/89ed964e30ccc8e0d3c2dee9534a3cafbadbdf9f96c62a19f85349d84815c9d2",
+          "text_encoder/model-00002.safetensors": "/Volumes/QuantumStore/blobs/sha256/de/ded897df6a6c86c44046d2601d2be2d74b7169593c5eeb202278a0c36295a1c7",
+          "text_encoder/special_tokens_map.json": "/Volumes/QuantumStore/blobs/sha256/f2/f25da47047478fb35a695ed5ebab959cac97ebedab0de511f01416f1afb7e1a2",
+          "text_encoder/tokenizer.json": "/Volumes/QuantumStore/blobs/sha256/9b/9b5d4488eb21387345625a68a603ce7417a16163f7d846708e129bd839697779",
+          "text_encoder/tokenizer_config.json": "/Volumes/QuantumStore/blobs/sha256/68/683269f7c696758d828c754a9269b699188cd573077203bab330aae4c9fb270c",
+          "text_encoder/vocab.json": "/Volumes/QuantumStore/blobs/sha256/03/0377681b2aab0e329b367fafdc4bb2be3ea470589e0a6a58436d72385c6672f2",
+          "vae/config.json": "/Volumes/QuantumStore/blobs/sha256/10/101abd63dac65ebdccadd0501ee16e4c89212fa1980747c06f7749c8ebbd946b",
+          "vae/diffusion_pytorch_model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/9c/9ca65a85c68c3f544b70d54cd7896120b70e1b0dcf8012ada1139cf20e64af3f"
+        },
+        "groupSize": 64,
+        "modelId": "acestep-15-xl-sft",
+        "variant": "q8"
+      }
+    ]
+  }
+}

@@ -150,8 +150,9 @@ public final class SA3DiT {
         eval(all)
     }
 
-    public static func load(files: [URL], weightDType: DType, precision: DiTPrecision) throws -> SA3DiT {
-        let w = try Weights(files: files, drop: { !$0.hasPrefix("model.model.") })
+    /// `bits` / `groupSize` are the job's (bits 0 = unchecked).
+    public static func load(files: [URL], weightDType: DType, precision: DiTPrecision, groupSize: Int = QuantRules.groupSize, bits: Int = 0) throws -> SA3DiT {
+        let w = try Weights(files: files, drop: { !$0.hasPrefix("model.model.") }, groupSize: groupSize, expectBits: bits > 0 ? bits : nil, model: "dit")
         return try SA3DiT(w, weightDType: weightDType, precision: precision)
     }
 

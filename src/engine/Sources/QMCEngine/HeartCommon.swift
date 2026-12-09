@@ -93,13 +93,16 @@ public struct HeartPrompt {
 public struct HeartTokenizer {
     let tok: any Tokenizer
     public init(directory: URL) async throws {
-        guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("tokenizer.json").path) else {
-            throw QMCError.weights("tokenizer.json missing: \(directory.path)")
-        }
+        try self.init(files: try ModelFiles(directory: directory, recursive: false))
+    }
+
+    /// `files` names `tokenizer.json`.
+    public init(files: ModelFiles) throws {
+        let url = try files.url("tokenizer.json")
         // HeartMuLaGen ships `tokenizer.json` without a `tokenizer_config.json`: build the minimal config the library asks for
-        guard let data = try? Data(contentsOf: directory.appendingPathComponent("tokenizer.json")),
+        guard let data = try? Data(contentsOf: url),
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        else { throw QMCError.weights("tokenizer.json unreadable: \(directory.path)") }
+        else { throw QMCError.weights("tokenizer.json unreadable: \(url.path)") }
         let dict = Dictionary(uniqueKeysWithValues: obj.map { (NSString(string: $0.key), $0.value) })
         tok = try AutoTokenizer.from(
             tokenizerConfig: Config(["tokenizer_class": "PreTrainedTokenizerFast"]), tokenizerData: Config(dict))

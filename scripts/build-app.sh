@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # Assemble `dist/Quantum Music Composer.app` around the SwiftPM `QMC` executable (the native SwiftUI app).
-# Bundle id com.exalandru.qmc, the existing icon from assets/, `qmc-engine` + its MLX metallib and `mm-synth` (the MiniMax Music 3 runtime, interim,
-# built by scripts/build-mm.sh) in Contents/Helpers/, ad-hoc signed. The dev-only QMCVerify and the test stub
+# Bundle id com.exalandru.qmc, the existing icon from assets/, `qmc-engine` + its MLX metallib, its SwiftPM resource bundle (genres_vocab.txt) and
+# `mm-synth` (the MiniMax Music 3 runtime, interim, built by scripts/build-mm.sh) in Contents/Helpers/, ad-hoc signed. The dev-only QMCVerify and the test stub
 # are never copied into the bundle.
 set -euo pipefail
 
@@ -26,6 +26,12 @@ METALLIB_BUNDLE="$ENGINE_BIN_DIR/mlx-swift_Cmlx.bundle"
 METALLIB="$METALLIB_BUNDLE/Contents/Resources/default.metallib"
 [ -x "$ENGINE" ] || { echo "the qmc-engine binary is missing at $ENGINE"; exit 1; }
 [ -f "$METALLIB" ] || { echo "the MLX metallib is missing at $METALLIB"; exit 1; }
+# The engine's own SwiftPM resource bundle (`Bundle.module`: the planner's genres_vocab.txt). The generated accessor looks for it NEXT TO the
+# executable (Bundle.main.bundleURL of a command-line tool) and `fatalError`s when it is not there, so it must sit beside `qmc-engine` in Helpers/.
+ENGINE_RES_NAME="QMCEngine_QMCEngine.bundle"
+ENGINE_RES_BUNDLE="$ENGINE_BIN_DIR/$ENGINE_RES_NAME"
+ENGINE_RES_FILE="Contents/Resources/genres_vocab.txt"
+[ -f "$ENGINE_RES_BUNDLE/$ENGINE_RES_FILE" ] || { echo "the engine resource bundle is missing or lacks genres_vocab.txt at $ENGINE_RES_BUNDLE/$ENGINE_RES_FILE"; exit 1; }
 
 echo "==> building mm-synth (MiniMax Music 3 runtime)"
 "$ROOT/scripts/build-mm.sh"
@@ -42,6 +48,9 @@ cp "$METALLIB" "$APP/Contents/Helpers/mlx.metallib"
 # The MiniMax runtime: one static executable (system frameworks only), run by the engine as a child (QMC_MM_SYNTH).
 cp "$MM" "$APP/Contents/Helpers/mm-synth"
 cp -R "$METALLIB_BUNDLE" "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle"
+cp -R "$ENGINE_RES_BUNDLE" "$APP/Contents/Helpers/$ENGINE_RES_NAME"
+# fail the build when the shipped engine could not find its resource (the same file the accessor opens, next to the executable)
+[ -f "$APP/Contents/Helpers/$ENGINE_RES_NAME/$ENGINE_RES_FILE" ] || { echo "the app's Helpers/ lacks $ENGINE_RES_NAME/$ENGINE_RES_FILE (next to qmc-engine)"; exit 1; }
 cp "$ROOT/assets/icons/icon.icns" "$APP/Contents/Resources/icon.icns"
 cp "$ROOT/THIRD-PARTY-NOTICES.md" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.md"
 
@@ -67,10 +76,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 # Helpers first (inside-out), then the app.
-for h in "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle" "$APP/Contents/Helpers/qmc-engine" "$APP/Contents/Helpers/mm-synth"; do
+for h in "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle" "$APP/Contents/Helpers/$ENGINE_RES_NAME" "$APP/Contents/Helpers/qmc-engine" "$APP/Contents/Helpers/mm-synth"; do
   codesign --force --sign - "$h"
 done
 codesign --force --sign - "$APP/Contents/Helpers/mlx.metallib" 2>/dev/null || true
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
+# the signed, assembled engine loads its bundled resource (no weights, no GPU): a missing bundle would be a fatalError here, at build time
+SELF_CHECK="$("$APP/Contents/Helpers/qmc-engine" --self-check)" || { echo "qmc-engine --self-check failed: $SELF_CHECK"; exit 1; }
+echo "==> engine self-check: $SELF_CHECK"
 echo "==> $APP"

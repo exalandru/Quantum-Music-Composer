@@ -90,60 +90,60 @@ public struct SA3Request {
     }
 }
 
-/// Where the weights of one pipeline live: the official snapshot `stabilityai/stable-audio-3-medium` (`raw`) or the two
-/// directories `QMCConverter` wrote for it (`dit`, `shared`).
-public struct SA3WeightLayout {
+/// Where the weights of one pipeline live: the official snapshot `stabilityai/stable-audio-3-medium` (`raw`) or the file map of a store job.
+public struct SA3WeightLayout: Equatable {
     public var config: URL
     /// Shards holding `model.model.*` and `conditioner.*`.
     public var ditFiles: [URL]
     /// Shards holding `pretransform.model.decoder.*` and the bottleneck's `running_std`.
     public var decoderFiles: [URL]
-    /// T5Gemma encoder weights (`model.encoder.*`) and the directory with `tokenizer.json`.
+    /// T5Gemma encoder weights (`model.encoder.*`).
     public var textFiles: [URL]
-    public var tokenizerDirectory: URL
-    /// How unquantized weights are held: bf16 in converted directories, fp32 in the official checkpoint.
+    /// `tokenizer.json` and `tokenizer_config.json` of the prompt tokenizer, keyed by those names.
+    public var tokenizer: ModelFiles
+    /// How unquantized weights are held: bf16 in the store's parts, fp32 in the official checkpoint.
     public var weightDType: DType
     public var bits = 0
+    public var groupSize = QuantRules.groupSize
 
     public static func raw(snapshot: URL, weightDType: DType = .float32) -> SA3WeightLayout {
         let t5 = snapshot.appendingPathComponent("t5gemma-b-b-ul2")
         let model = snapshot.appendingPathComponent("model.safetensors")
         return SA3WeightLayout(
             config: snapshot.appendingPathComponent("model_config.json"), ditFiles: [model], decoderFiles: [model],
-            textFiles: [t5.appendingPathComponent("model.safetensors")], tokenizerDirectory: t5, weightDType: weightDType)
+            textFiles: [t5.appendingPathComponent("model.safetensors")],
+            tokenizer: (try? ModelFiles(directory: t5, recursive: false)) ?? ModelFiles([:]), weightDType: weightDType)
     }
 
     public func validateRaw() throws {
         try SA3Config.validate(config)
         for f in Set(ditFiles + decoderFiles + textFiles) { _ = try SafetensorsHeader.read(f) }
-        guard FileManager.default.fileExists(atPath: tokenizerDirectory.appendingPathComponent("tokenizer.json").path) else {
-            throw QMCError.weights("tokenizer.json missing: \(tokenizerDirectory.path)")
-        }
+        _ = try tokenizer.url("tokenizer.json")
     }
 
-    public static func converted(dit: URL, shared: URL) throws -> SA3WeightLayout {
-        let md = try QMCModelManifest.read(from: dit)
-        let ms = try QMCModelManifest.read(from: shared)
+    /// The store form: the job's one model (`sa3-medium`). Files are found by logical path (`dit/…`, `decoder/…`, `text_encoder/…`).
+    public static func job(_ weights: JobWeights) throws -> SA3WeightLayout {
+        guard weights.models.count == 1, let m = weights.models.first else {
+            throw QMCError.invalid("stableaudio3 needs exactly one model in weights.models (got \(weights.models.count))")
+        }
+        let md = try QMCModelManifest.read(file: try m.files.url("dit/qmc-model.json"))
+        let ms = try QMCModelManifest.read(file: try m.files.url("shared/qmc-model.json"))
         guard md.family == "stableaudio3", md.part == "dit", ms.family == "stableaudio3", ms.part == "shared" else {
-            throw QMCError.weights("converted directories are not a stableaudio3 dit + shared pair: \(dit.path), \(shared.path)")
+            throw QMCError.weights("\(m.modelId): dit/qmc-model.json and shared/qmc-model.json are not a stableaudio3 dit + shared pair")
         }
-        guard md.bits == ms.bits else { throw QMCError.weights("dit is \(md.bits)-bit but shared is \(ms.bits)-bit") }
-        for (dir, m) in [(dit, md), (shared, ms)] {
-            for f in m.files {
-                let u = dir.appendingPathComponent(f.name)
-                _ = try SafetensorsHeader.read(u)
-                let size = (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? NSNumber)?.intValue ?? -1
-                if size != f.bytes { throw QMCError.weights("weights file has \(size) bytes, the manifest says \(f.bytes): \(u.path)") }
-            }
+        guard md.bits == m.bits, ms.bits == m.bits else {
+            throw QMCError.weights("\(m.modelId): the job says \(m.bits)-bit, qmc-model.json says dit \(md.bits)-bit / shared \(ms.bits)-bit")
         }
-        func files(_ m: QMCModelManifest, _ dir: URL, _ prefix: String) -> [URL] {
-            m.files.map(\.name).filter { $0.hasPrefix(prefix) && $0.hasSuffix(".safetensors") }.sorted().map { dir.appendingPathComponent($0) }
-        }
-        let ditF = files(md, dit, "model-"), dec = files(ms, shared, "decoder/"), txt = files(ms, shared, "text_encoder/")
-        guard !ditF.isEmpty, !dec.isEmpty, !txt.isEmpty else { throw QMCError.weights("converted stableaudio3 directories are incomplete: \(dit.path), \(shared.path)") }
         return SA3WeightLayout(
-            config: dit.appendingPathComponent("model_config.json"), ditFiles: ditF, decoderFiles: dec, textFiles: txt,
-            tokenizerDirectory: shared.appendingPathComponent("text_encoder"), weightDType: .bfloat16, bits: md.bits)
+            config: try m.files.url("dit/model_config.json"),
+            ditFiles: try m.files.requiredURLs(under: "dit/", suffix: ".safetensors"),
+            decoderFiles: try m.files.requiredURLs(under: "decoder/", suffix: ".safetensors"),
+            textFiles: try m.files.requiredURLs(under: "text_encoder/", suffix: ".safetensors"),
+            tokenizer: ModelFiles([
+                "tokenizer.json": try m.files.url("text_encoder/tokenizer.json"),
+                "tokenizer_config.json": try m.files.url("text_encoder/tokenizer_config.json"),
+            ]),
+            weightDType: .bfloat16, bits: m.bits, groupSize: m.groupSize)
     }
 }
 
@@ -185,9 +185,9 @@ public final class SA3Pipeline {
     public var hasResidentDiT: Bool { dit != nil }
 
     public func reconfigure(layout new: SA3WeightLayout) {
-        if new.ditFiles != layout.ditFiles || new.bits != layout.bits { dit = nil }
-        if new.decoderFiles != layout.decoderFiles || new.bits != layout.bits { decoder = nil }
-        if new.tokenizerDirectory != layout.tokenizerDirectory { tokenizer = nil }
+        if new.ditFiles != layout.ditFiles || new.bits != layout.bits || new.groupSize != layout.groupSize { dit = nil }
+        if new.decoderFiles != layout.decoderFiles || new.bits != layout.bits || new.groupSize != layout.groupSize { decoder = nil }
+        if new.tokenizer != layout.tokenizer { tokenizer = nil }
         layout = new
         MLX.Memory.clearCache()
     }
@@ -206,8 +206,8 @@ public final class SA3Pipeline {
         let padding: MLXArray  // [768]
         let secondsW: MLXArray  // [768, 256]
         let secondsB: MLXArray  // [768]
-        init(files: [URL]) throws {
-            let w = try Weights(files: files, drop: { !$0.hasPrefix("conditioner.") })
+        init(files: [URL], groupSize: Int = QuantRules.groupSize) throws {
+            let w = try Weights(files: files, drop: { !$0.hasPrefix("conditioner.") }, groupSize: groupSize)
             padding = try w.take("conditioner.conditioners.prompt.padding_embedding", dtype: .float32)
             secondsW = try w.take("conditioner.conditioners.seconds_total.embedder.embedding.1.weight", dtype: .float32)
             secondsB = try w.take("conditioner.conditioners.seconds_total.embedder.embedding.1.bias", dtype: .float32)
@@ -231,8 +231,8 @@ public final class SA3Pipeline {
         hooks.stage("encode", nil)
         let t0 = Self.now()
         hooks.loading("text_encoder")
-        if tokenizer == nil { tokenizer = try await SA3Tokenizer(directory: layout.tokenizerDirectory) }
-        let cond = try Conditioner(files: layout.ditFiles)
+        if tokenizer == nil { tokenizer = try SA3Tokenizer(files: layout.tokenizer) }
+        let cond = try Conditioner(files: layout.ditFiles, groupSize: layout.groupSize)
         let (ids, mask) = tokenizer!.encode(request.prompt)
         var prompt: MLXArray
         if t5Override == nil, mask.allSatisfy({ $0 == 0 }) {
@@ -243,7 +243,7 @@ public final class SA3Pipeline {
             if let o = t5Override {
                 hidden = o
             } else {
-                let w = try Weights(files: layout.textFiles, drop: { !$0.hasPrefix(SA3TextEncoder.prefix) })
+                let w = try Weights(files: layout.textFiles, drop: { !$0.hasPrefix(SA3TextEncoder.prefix) }, groupSize: layout.groupSize)
                 let enc = try SA3TextEncoder(w, dtype: layout.weightDType)
                 hidden = enc(ids: MLXArray(ids).reshaped([1, -1]), mask: MLXArray(mask).reshaped([1, -1]), dtype: precision.dtype)
             }
@@ -271,7 +271,8 @@ public final class SA3Pipeline {
         var t0 = Self.now()
         if dit == nil {
             hooks.loading("dit")
-            dit = try SA3DiT.load(files: layout.ditFiles, weightDType: layout.weightDType, precision: precision)
+            dit = try SA3DiT.load(
+                files: layout.ditFiles, weightDType: layout.weightDType, precision: precision, groupSize: layout.groupSize, bits: layout.bits)
             tm.load = Self.now() - t0
             hooks.loaded("dit", tm.load)
         }
@@ -281,7 +282,8 @@ public final class SA3Pipeline {
         if decoder == nil {
             hooks.loading("decoder")
             let tv = Self.now()
-            decoder = try SAMEDecoder.load(files: layout.decoderFiles, weightDType: layout.weightDType, precision: precision)
+            decoder = try SAMEDecoder.load(
+                files: layout.decoderFiles, weightDType: layout.weightDType, precision: precision, groupSize: layout.groupSize)
             hooks.loaded("decoder", Self.now() - tv)
         }
         let decoder = self.decoder!

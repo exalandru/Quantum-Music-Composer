@@ -17,7 +17,7 @@ final class SA3QuantMeasureTests: XCTestCase {
     static func quantize(_ w: Weights, bits: Int, select: (String, [Int]) -> Bool) -> Weights {
         var t = w.tensors
         for (k, v) in w.tensors where select(k, v.shape) {
-            let (wq, sc, bi) = quantized(v.asType(.bfloat16), groupSize: Lin.quantGroupSize, bits: bits)
+            let (wq, sc, bi) = quantized(v.asType(.bfloat16), groupSize: QuantRules.groupSize, bits: bits)
             let base = String(k.dropLast(".weight".count))
             t[k] = wq
             t[base + ".scales"] = sc.asType(.bfloat16)

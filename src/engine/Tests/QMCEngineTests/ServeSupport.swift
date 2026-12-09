@@ -5,6 +5,66 @@ import XCTest
 
 @testable import QMCEngine
 
+/// Builds store-shaped job `weights` (file maps) from the converted DIRECTORIES the offline converter writes: test-only code (the engine
+/// itself never lists a directory). Every file below a directory becomes `prefix + relative path`; `qmc-model.json` of the shared part and
+/// the silence latent are mapped to the logical paths the store manifests use.
+enum JobFixtures {
+    static func files(_ dir: URL, prefix: String, rename: [String: String] = [:]) throws -> [String: String] {
+        let m = try ModelFiles(directory: dir, prefix: "")
+        var out: [String: String] = [:]
+        for (rel, url) in m.map { out[rename[rel] ?? (prefix + rel)] = url.path }
+        return out
+    }
+
+    static func entry(_ modelId: String, bits: Int, groupSize: Int = 64, variant: String? = nil, files: [String: String]) -> [String: Any] {
+        ["modelId": modelId, "variant": variant ?? (bits == 0 ? "native" : "q\(bits)"), "bits": bits, "groupSize": bits == 0 ? 0 : groupSize, "files": files]
+    }
+
+    static func models(_ entries: [[String: Any]]) -> [String: Any] { ["models": entries] }
+
+    /// acestep: a converted `dit` directory + the `shared` one (`qmc-model.json`, `condition/`, `text_encoder/`, `vae/`, `planner/`, `silence_latent.safetensors`).
+    static func ace(variant: String, dit: URL, shared: URL, bits: Int = 8) throws -> [String: Any] {
+        var f = try files(dit, prefix: "dit/")
+        f.merge(try files(shared, prefix: "", rename: ["qmc-model.json": "shared/qmc-model.json", "silence_latent.safetensors": "silence_latent/silence_latent.safetensors"])) { $1 }
+        return models([entry("acestep-15-xl-\(variant)", bits: bits, files: f)])
+    }
+
+    static func sa3(dit: URL, shared: URL, bits: Int = 8) throws -> [String: Any] {
+        var f = try files(dit, prefix: "dit/")
+        f.merge(try files(shared, prefix: "", rename: ["qmc-model.json": "shared/qmc-model.json"])) { $1 }
+        return models([entry("sa3-medium", bits: bits, files: f)])
+    }
+
+    /// heartmula: `lm` (with its `tokenizer.json`, which becomes the `heartmula-tokenizer` model) + `codec`.
+    static func heart(lm: URL, codec: URL, bits: Int = 8) throws -> [String: Any] {
+        var f = try files(lm, prefix: "lm/")
+        let tok = f.removeValue(forKey: "lm/tokenizer.json")
+        f.removeValue(forKey: "lm/gen_config.json")
+        f.merge(try files(codec, prefix: "codec/")) { $1 }
+        return models([entry("heartmula-3b", bits: bits, files: f), entry("heartmula-tokenizer", bits: 0, variant: "native", files: tok.map { ["tokenizer.json": $0] } ?? [:])])
+    }
+
+    /// gemma: a flat snapshot directory (`config.json`, `*.safetensors`, `model.safetensors.index.json`, `tokenizer*.json`, …).
+    static func gemma(flat dir: URL, bits: Int = 8) throws -> [String: Any] {
+        var f: [String: String] = [:]
+        for (rel, url) in try ModelFiles(directory: dir, recursive: false).map {
+            if rel == "config.json" || rel.hasSuffix(".safetensors") || rel == "model.safetensors.index.json" { f["model/" + rel] = url.path }
+            else if rel.hasPrefix("tokenizer") || rel == "chat_template.jinja" || rel == "generation_config.json" || rel == "processor_config.json" { f["tokenizer/" + rel] = url.path }
+        }
+        return models([entry("gemma-4-e4b-it", bits: bits, files: f)])
+    }
+
+    /// A well-formed `weights` naming files that do not exist: passes parsing, fails on the first file the family needs.
+    static func placeholder(_ ids: String...) -> [String: Any] {
+        models(ids.map { entry($0, bits: 8, files: ["dit/config.json": "/nonexistent/\($0)/config.json", "lm/qmc-model.json": "/nonexistent/\($0)/qmc.json", "tokenizer.json": "/nonexistent/tok.json"]) })
+    }
+
+    static func jobWeights(_ weights: [String: Any]) throws -> JobWeights {
+        guard case .models(let jw) = try WeightsSpec.parse(weights) else { throw QMCError.invalid("not a models form") }
+        return jw
+    }
+}
+
 extension TestSupport {
     /// Where converted fixtures live (scratch; the owner deletes it later). `QMC_CONVERTED_ROOT` overrides.
     static var convertedRoot: URL {
