@@ -142,22 +142,25 @@ final class ModelSourceTests: XCTestCase {
         XCTAssertEqual(fx.source.models.row("sa3-medium")?.alsoUsedBy.map(\.id), ["qu"])
     }
 
-    /// KNOWN GAP (STOP of A1b, QuantumKit): the HeartMuLa row groups `heartmula-3b` (q8 q6 q4) with `heartmula-tokenizer` (native only).
-    /// `AppModels` offers only variants every model of a row has and installs each model at the one variant: there is none in common,
-    /// so Get cannot install the tokenizer. This test pins the behaviour; when QuantumKit installs a group member at its only variant
-    /// the assertions below flip and the test is to be replaced by the install of both models through the sheet.
-    func testKnownGapAGroupRowCannotInstallAMemberThatOnlyHasNative() async throws {
+    /// The HeartMuLa row groups `heartmula-3b` (q8 q6 q4) with `heartmula-tokenizer` (native only). QuantumKit offers the song
+    /// model's variants for the row and installs the tokenizer at its only variant, whatever the row's selection.
+    func testHeartMuLaRowInstallsTheSongModelAtTheChosenVariantAndTheTokenizerAtNative() async throws {
         let fx = try await StoreFixture.make(); defer { fx.cleanUp() }
         await fx.source.refreshCatalogue()
         let m = fx.source.models
         let row = try XCTUnwrap(m.row("HeartMuLa"))
         XCTAssertEqual(row.modelIds, ["heartmula-3b", "heartmula-tokenizer"])
-        XCTAssertEqual(row.variants, [], "no variant is common to the song model and the tokenizer")
+        XCTAssertEqual(row.variants, [.q8, .q6, .q4], "the choices are the song model's")
+        m.select("HeartMuLa", .q6)
         m.get("HeartMuLa")
         await m.waitForInstall()
         await fx.source.reload()
-        if case .issue(.failed)? = m.activities["HeartMuLa"] {} else { XCTFail("expected the install to fail today: \(String(describing: m.activities["HeartMuLa"]))") }
-        XCTAssertFalse(fx.source.isInstalled(.music(family: .heartmula, variant: "happy-new-year")))
+        XCTAssertNil(m.activities["HeartMuLa"])
+        let installs = try await fx.store.installs()
+        XCTAssertEqual(installs.requirements.map { "\($0.modelId):\($0.variant.rawValue)" }.sorted(),
+                       ["heartmula-3b:q6", "heartmula-tokenizer:native"])
+        XCTAssertEqual(m.row("HeartMuLa")?.installedVariant, .q6)
+        XCTAssertTrue(fx.source.isInstalled(.music(family: .heartmula, variant: "happy-new-year")))
     }
 
     // MARK: the job JSON (golden)
