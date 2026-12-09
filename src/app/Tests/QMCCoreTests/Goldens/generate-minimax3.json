@@ -1,0 +1,40 @@
+{
+  "cmd" : "generate",
+  "duration" : 30,
+  "family" : "minimax3",
+  "format" : "wav",
+  "id" : "<REQUEST>",
+  "instrumental" : false,
+  "lyrics" : "[Verse]\nla",
+  "params" : {
+    "ditCfg" : 1.7,
+    "lmCfg" : 1.5,
+    "steps" : 30,
+    "topK" : 50
+  },
+  "prompt" : "synthwave",
+  "takes" : [
+    {
+      "out" : "<AUDIO>/<TAKE>.wav",
+      "seed" : 7
+    }
+  ],
+  "variant" : "music-3",
+  "weights" : {
+    "models" : [
+      {
+        "bits" : 0,
+        "files" : {
+          "gguf/MiniMax-Music3-condition_encoder-F32.gguf" : "<STORE>/blobs/sha256/1c/1cbe2b05dfc93f0ffa672ed96f55a685637e781366bc28a71823c48f58a4ebda",
+          "gguf/MiniMax-Music3-language_model-Q8_0.gguf" : "<STORE>/blobs/sha256/79/7938c4bee89f04e37a7f3f5c08640bf5b6736fae9931e12a34535ca882fe05e4",
+          "gguf/MiniMax-Music3-rvq_depth_decoder-Q8_0.gguf" : "<STORE>/blobs/sha256/51/51c387443f3b242ab4348340077065307e54cfcda0b19bccbdeb7a163c5fb8dd",
+          "gguf/MiniMax-Music3-transformer-Q8_0.gguf" : "<STORE>/blobs/sha256/4e/4e6e12b862974a3bd11eade2321902ce518b5dfbf806394e8dedb6c4a9197385",
+          "gguf/MiniMax-Music3-vocoder-F32.gguf" : "<STORE>/blobs/sha256/f9/f9c08b21adeddedea2a0795a884e8dacc4e4ffb828ede47a5ee46ee141609063"
+        },
+        "groupSize" : 0,
+        "modelId" : "minimax-music3-gguf",
+        "variant" : "native"
+      }
+    ]
+  }
+}

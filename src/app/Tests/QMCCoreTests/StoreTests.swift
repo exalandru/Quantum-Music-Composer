@@ -22,11 +22,12 @@ final class StoreTests: XCTestCase {
 
     func testLayoutAndWAL() throws {
         let (store, root) = try Support.makeStore()
-        for d in ["audio", "peaks", "models", "logs"] {
+        for d in ["audio", "peaks", "logs"] {
             var isDir: ObjCBool = false
             XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(d).path, isDirectory: &isDir) && isDir.boolValue, d)
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("library.sqlite").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("models").path), "models live in the shared store, not in the data root")
         XCTAssertEqual(try store.db.query("PRAGMA journal_mode").first?.text("journal_mode"), "wal")
         XCTAssertEqual(try store.db.scalarInt("PRAGMA foreign_keys"), 1)
     }

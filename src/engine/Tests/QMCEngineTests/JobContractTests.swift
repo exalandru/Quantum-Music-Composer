@@ -210,7 +210,7 @@ final class JobContractTests: XCTestCase {
         XCTAssertEqual(r, ["snapshot": "/x"])
         guard case .raw = try WeightsSpec.parse(["mula": "/a", "codec": "/b", "gen": "/c"]) else { return XCTFail() }
         // an unquantized model
-        _ = try WeightsSpec.parse(["models": [["modelId": "heartmula-tokenizer", "variant": "native", "bits": 0, "groupSize": 0, "files": ["tokenizer.json": "/t"]]]])
+        _ = try WeightsSpec.parse(["models": [["modelId": "heartmula-tokenizer", "variant": "native", "bits": 0, "groupSize": 0, "files": ["tokenizer/tokenizer.json": "/t"]]]])
     }
 
     func testTheOldConvertedSharedFormIsRefusedAsInvalid() throws {
@@ -315,7 +315,7 @@ final class JobContractTests: XCTestCase {
         let r = try fixtureJSON("generate-heartmula.json")
         guard case .models(let jw) = try WeightsSpec.parse(try XCTUnwrap(r["weights"] as? [String: Any])) else { return XCTFail() }
         XCTAssertEqual(jw.models.map(\.modelId), ["heartmula-3b", "heartmula-tokenizer"])
-        XCTAssertEqual(try jw.model("heartmula-tokenizer").files.logicalPaths, ["tokenizer.json"])
+        XCTAssertEqual(try jw.model("heartmula-tokenizer").files.logicalPaths, ["tokenizer/tokenizer.json"])
         XCTAssertEqual([try jw.model("heartmula-tokenizer").bits, try jw.model("heartmula-tokenizer").groupSize], [0, 0])
         let real = try materialize(try XCTUnwrap(r["weights"] as? [String: Any]), family: "heartmula", variant: nil)
         guard case .models(let live) = try WeightsSpec.parse(real) else { return XCTFail() }

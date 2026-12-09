@@ -15,6 +15,9 @@ enum MiniMax {
         "MiniMax-Music3-condition_encoder-F32.gguf",
         "MiniMax-Music3-vocoder-F32.gguf",
     ]
+    /// The store model (variant `native`) and the logical path of each of its files.
+    static let modelId = "minimax-music3-gguf"
+    static let logicalPrefix = "gguf/"
     static let maxSeconds = 360.0
     static let minSeconds = 10.0
     static let defaultSeconds = 120.0
@@ -58,11 +61,10 @@ enum MiniMax {
         return Range(m.range, in: s)
     }
 
-    /// Checks the GGUF directory: every file there and not cut short. A directory with a `qmc-model.json` (the app's installer
-    /// writes one) must also match it: family, and every listed file at its recorded size.
+    /// Checks the GGUF view directory: every file there and a GGUF (the store verified the sha256 of every blob).
     static func validateWeights(_ dir: URL) throws {
         let fm = FileManager.default
-        func size(_ u: URL) -> Int64? { (try? fm.attributesOfItem(atPath: u.path)[.size] as? NSNumber)?.int64Value }
+        func size(_ u: URL) -> Int64? { (try? fm.attributesOfItem(atPath: u.resolvingSymlinksInPath().path)[.size] as? NSNumber)?.int64Value }
         for name in files {
             let u = dir.appendingPathComponent(name)
             guard let n = size(u) else { throw ProtoError("weights", "MiniMax weights: \(name) is missing in \(dir.path)") }
@@ -70,17 +72,6 @@ enum MiniMax {
                 throw ProtoError("weights", "MiniMax weights: \(name) is not a GGUF file (\(n) bytes)")
             }
             try? h.close()
-        }
-        let manifest = dir.appendingPathComponent("qmc-model.json")
-        guard let data = try? Data(contentsOf: manifest) else { return }
-        guard let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], (m["family"] as? String) == "minimax3",
-              let listed = m["files"] as? [[String: Any]] else {
-            throw ProtoError("weights", "MiniMax weights: \(manifest.path) is not a minimax3 manifest")
-        }
-        for f in listed {
-            guard let name = f["name"] as? String, let bytes = (f["bytes"] as? NSNumber)?.int64Value else { continue }
-            let got = size(dir.appendingPathComponent(name))
-            if got != bytes { throw ProtoError("weights", "MiniMax weights: \(name) has \(got.map(String.init) ?? "no") bytes, \(bytes) expected (an interrupted copy? reinstall MiniMax)") }
         }
     }
 }
@@ -90,7 +81,8 @@ struct MiniMaxGenerateRequest {
     static let knownParams: Set<String> = ["steps", "lmCfg", "ditCfg", "topK"]
 
     let id: String
-    let weights: URL
+    /// The five GGUF names `mm-synth` expects -> the files that hold them (the job's `gguf/<name>` entries).
+    let ggufFiles: [String: URL]
     /// The description with tempo and key worked in (`MiniMax.captionWithHints`).
     let caption: String
     let lyrics: String
@@ -106,8 +98,11 @@ struct MiniMaxGenerateRequest {
         func bad(_ m: String) -> ProtoError { ProtoError("invalid", m) }
         guard let id = o["id"] as? String, !id.isEmpty else { throw bad("generate needs a string id") }
         guard let w = o["weights"] as? [String: Any] else { throw bad("generate needs weights") }
-        for (k, v) in w { guard let s = v as? String, s.hasPrefix("/") else { throw bad("weights.\(k) must be an absolute path") } }
-        guard let gguf = w["gguf"] as? String else { throw ProtoError("weights", "weights needs {gguf} (the directory of the MiniMax GGUF files)") }
+        guard case .models(let job) = try WeightsSpec.parse(w) else { throw bad("weights needs {models: [{modelId: \"\(MiniMax.modelId)\", …}]}") }
+        let model = try job.model(MiniMax.modelId)
+        // Logical path `gguf/<file name>` -> the file that holds it. A missing name is a `weights` error naming the logical path.
+        var ggufFiles: [String: URL] = [:]
+        for name in MiniMax.files { ggufFiles[name] = try model.files.url(MiniMax.logicalPrefix + name) }
         let prompt = ((o["prompt"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let lyrics = (o["lyrics"] as? String) ?? ""
         if (o["prompt"] as? String ?? "").count > 1000 { throw bad("prompt is longer than 1000 characters") }
@@ -156,7 +151,7 @@ struct MiniMaxGenerateRequest {
         let caption = MiniMax.captionWithHints(prompt: prompt, bpm: bpm, key: key, instrumental: instrumental || lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         let noWords = instrumental || lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return MiniMaxGenerateRequest(
-            id: id, weights: URL(fileURLWithPath: gguf, isDirectory: true), caption: caption, lyrics: noWords ? MiniMax.instrumentalLyrics : lyrics,
+            id: id, ggufFiles: ggufFiles, caption: caption, lyrics: noWords ? MiniMax.instrumentalLyrics : lyrics,
             duration: duration, takes: takes, steps: Int(try num("steps", 4 ... 60, default: 30, integer: true)),
             lmCfg: try num("lmCfg", 1 ... 4, default: 1.5), ditCfg: try num("ditCfg", 1 ... 4, default: 1.7),
             topK: Int(try num("topK", 1 ... 200, default: 50, integer: true)), format: format)
@@ -381,13 +376,17 @@ extension Server {
             guard let synth = MiniMax.synth else {
                 throw ProtoError("runtime", "The MiniMax Music 3 runtime (mm-synth) was not found: the app carries it in Contents/Helpers; from a checkout run `make mm` and set QMC_MM_SYNTH")
             }
-            try MiniMax.validateWeights(req.weights)
+            // `mm-synth --models <dir>` wants one directory with the five names: a view of symlinks onto the job's files (D9),
+            // removed when the request ends.
+            let view = try ViewDirectory(key: "minimax3-\(id)", links: req.ggufFiles)
+            defer { view.remove() }
+            try MiniMax.validateWeights(view.url)
             let t0 = Date()
             pipeline.unload()  // one family resident at a time: nothing of another family stays while mm-synth uses the GPU
             for (i, take) in req.takes.enumerated() {
                 if shouldStop { throw QMCError.cancelled }
                 let tt = Date()
-                let seconds = try await renderMiniMaxTake(req, synth: synth, index: i, take: take, id: id, peak: &peakFootprint)
+                let seconds = try await renderMiniMaxTake(req, view: view.url, synth: synth, index: i, take: take, id: id, peak: &peakFootprint)
                 completed.append(i)
                 Out.emit([
                     "event": "take", "id": id, "take": i, "seed": take.seed, "out": take.out, "seconds": Date().timeIntervalSince(tt),
@@ -403,7 +402,7 @@ extension Server {
 
     /// One take: `mm-synth` in a scratch directory, its WAV moved (or encoded to FLAC) to `<out>.part`, then renamed. Returns the
     /// seconds of audio written.
-    private func renderMiniMaxTake(_ req: MiniMaxGenerateRequest, synth: URL, index i: Int, take: GenerateRequest.Take, id: String,
+    private func renderMiniMaxTake(_ req: MiniMaxGenerateRequest, view: URL, synth: URL, index i: Int, take: GenerateRequest.Take, id: String,
                                    peak: inout UInt64) async throws -> Double {
         let fm = FileManager.default
         // `$TMPDIR` first: Foundation's `temporaryDirectory` ignores it on macOS (it asks the system for the per-user directory).
@@ -421,7 +420,7 @@ extension Server {
         // Lines come from the reader thread, in order; the state is touched by that thread only until the child is reaped.
         let state = MiniMaxRunState()
         stage("plan")
-        let child = try MiniMaxChild.spawn(["\(synth.path)", "--models", req.weights.path, "--request", job.path, "--out", wav.path], scratch: scratch.path) { line in
+        let child = try MiniMaxChild.spawn(["\(synth.path)", "--models", view.path, "--request", job.path, "--out", wav.path], scratch: scratch.path) { line in
             switch MiniMaxProgress.parse(line) {
             case .plan(let step, let steps):
                 progress("plan", step, steps)

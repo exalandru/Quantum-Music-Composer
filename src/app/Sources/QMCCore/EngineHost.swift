@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - Protocol types (src/engine/PROTOCOL.md, `qmc-engine --serve` protocol 1)
 
-/// One `generate` command. `weights` are absolute directories: acestep `{converted, shared}` (both written by `convert`),
-/// the raw parity form `{root, dit, planner}`, minimax interim `{gguf}`.
+/// One `generate` command. `weights` are the store form (`{models: [{modelId, variant, bits, groupSize, files}]}`, PROTOCOL.md § weights):
+/// the files of the models the job reads, by manifest logical path.
 public struct GenerateCommand: Equatable, Sendable {
     public struct TakeSpec: Equatable, Sendable {
         public var seed: UInt64
@@ -13,7 +13,7 @@ public struct GenerateCommand: Equatable, Sendable {
     public var id: String
     public var family: Family
     public var variant: String?
-    public var weights: [String: String]
+    public var weights: JobWeights
     public var prompt: String
     public var lyrics: String
     public var instrumental: Bool
@@ -26,7 +26,7 @@ public struct GenerateCommand: Equatable, Sendable {
     public var params: JSONObject
     public var format: AudioFormat
 
-    public init(id: String, family: Family, variant: String? = nil, weights: [String: String] = [:],
+    public init(id: String, family: Family, variant: String? = nil, weights: JobWeights = .empty,
                 prompt: String, lyrics: String = "", instrumental: Bool = false, bpm: Int? = nil, key: String = "",
                 timeSignature: Int? = nil, duration: Double? = nil, language: String = "", takes: [TakeSpec],
                 params: JSONObject = [:], format: AudioFormat = .wav) {
@@ -39,7 +39,7 @@ public struct GenerateCommand: Equatable, Sendable {
     /// The protocol object. Optional fields are omitted when absent/empty ("absent = auto").
     public func json() -> [String: Any] {
         var o: [String: Any] = [
-            "cmd": "generate", "id": id, "family": family.rawValue, "weights": weights, "prompt": prompt,
+            "cmd": "generate", "id": id, "family": family.rawValue, "weights": weights.json(), "prompt": prompt,
             "instrumental": instrumental, "format": format.rawValue,
             "takes": takes.map { ["seed": $0.seed, "out": $0.out] as [String: Any] },
         ]
@@ -55,40 +55,11 @@ public struct GenerateCommand: Equatable, Sendable {
     }
 }
 
-/// One `convert` command: official snapshots -> `out`, part `dit`, `shared` or `all`. acestep: `weights` = `root`/`dit`/`planner`
-/// snapshot directories; stableaudio3: `weights` = `{snapshot}` (the one repository), no variant on the wire.
-public struct ConvertCommand: Equatable, Sendable {
-    public var id: String
-    public var family: Family = .acestep
-    public var variant: String
-    /// `root`, `dit`, `planner` snapshot directories (the parts each `part` needs: see PROTOCOL.md).
-    public var weights: [String: String]
-    public var bits: Int
-    public var out: String
-    public var part: String
-    /// `root` / `dit` / `planner` -> commit SHA recorded in `qmc-model.json`.
-    public var revision: [String: String]
-    public init(id: String, variant: String, weights: [String: String], bits: Int, out: String, part: String,
-                revision: [String: String] = [:], family: Family = .acestep) {
-        self.id = id; self.family = family; self.variant = variant; self.weights = weights; self.bits = bits; self.out = out
-        self.part = part; self.revision = revision
-    }
-    public func json() -> [String: Any] {
-        var o: [String: Any] = ["cmd": "convert", "id": id, "family": family.rawValue, "weights": weights,
-                                "bits": bits, "out": out, "part": part]
-        if family == .acestep {
-            o["variant"] = variant
-            if !revision.isEmpty { o["revision"] = revision }
-        }
-        return o
-    }
-}
-
 /// One `enhance` command: the description of a request rewritten for `target` by the local rewriter (src/engine/PROTOCOL.md § enhance).
-/// `weights` = `{"rewriter": <directory>}`. `greedy` / `seed` are the engine's deterministic test mode (the app never sets them).
+/// `weights` = the store form with the `gemma-4-e4b-it` model. `greedy` / `seed` are the engine's deterministic test mode (the app never sets them).
 public struct EnhanceCommand: Equatable, Sendable {
     public var id: String
-    public var weights: [String: String]
+    public var weights: JobWeights
     public var target: Family
     public var prompt: String
     public var instrumental: Bool
@@ -96,13 +67,13 @@ public struct EnhanceCommand: Equatable, Sendable {
     public var language: String
     public var greedy: Bool
     public var seed: UInt64?
-    public init(id: String, weights: [String: String], target: Family, prompt: String, instrumental: Bool = false, hasLyrics: Bool = false,
+    public init(id: String, weights: JobWeights, target: Family, prompt: String, instrumental: Bool = false, hasLyrics: Bool = false,
                 language: String = "", greedy: Bool = false, seed: UInt64? = nil) {
         self.id = id; self.weights = weights; self.target = target; self.prompt = prompt; self.instrumental = instrumental
         self.hasLyrics = hasLyrics; self.language = language; self.greedy = greedy; self.seed = seed
     }
     public func json() -> [String: Any] {
-        var o: [String: Any] = ["cmd": "enhance", "id": id, "weights": weights, "target": target.rawValue, "prompt": prompt,
+        var o: [String: Any] = ["cmd": "enhance", "id": id, "weights": weights.json(), "target": target.rawValue, "prompt": prompt,
                                 "instrumental": instrumental, "hasLyrics": hasLyrics]
         if !language.isEmpty { o["language"] = language }
         if greedy { o["greedy"] = true }
@@ -122,8 +93,6 @@ public enum EngineEvent: Equatable, Sendable {
     case done(id: String, seconds: Double, peakMemoryGB: Double?, peakFootprintGB: Double?)
     /// The terminal `done` of an `enhance`: the rewritten description (`changed` false: left as it was, `note` says why).
     case enhanced(id: String, prompt: String, changed: Bool, note: String, attempts: Int, seconds: Double)
-    case convertProgress(id: String, component: String, tensor: Int, tensors: Int, bytesWritten: Int64)
-    case converted(id: String, out: String, bytes: Int64, seconds: Double, peakMemoryGB: Double?, peakFootprintGB: Double?)
     case cancelled(id: String, completed: [Int])
     case error(id: String?, code: String, message: String, completed: [Int])
     case unloaded
@@ -131,8 +100,7 @@ public enum EngineEvent: Equatable, Sendable {
     public var id: String? {
         switch self {
         case .loading(let id, _), .loaded(let id, _, _), .stage(let id, _, _), .progress(let id, _, _, _, _),
-             .planned(let id, _), .take(let id, _, _, _, _, _, _), .done(let id, _, _, _), .enhanced(let id, _, _, _, _, _), .cancelled(let id, _),
-             .convertProgress(let id, _, _, _, _), .converted(let id, _, _, _, _, _):
+             .planned(let id, _), .take(let id, _, _, _, _, _, _), .done(let id, _, _, _), .enhanced(let id, _, _, _, _, _), .cancelled(let id, _):
             return id
         case .error(let id, _, _, _): return id
         case .ready, .unloaded: return nil
@@ -140,7 +108,7 @@ public enum EngineEvent: Equatable, Sendable {
     }
 
     public var isTerminal: Bool {
-        switch self { case .done, .enhanced, .converted, .cancelled, .error: return true; default: return false }
+        switch self { case .done, .enhanced, .cancelled, .error: return true; default: return false }
     }
 }
 
@@ -180,14 +148,6 @@ public enum EngineEventParser {
                 return id.map { .enhanced(id: $0, prompt: p, changed: (o["changed"] as? Bool) ?? false, note: str("note") ?? "", attempts: int("attempts") ?? 0, seconds: dbl("seconds") ?? 0) }
             }
             return id.map { .done(id: $0, seconds: dbl("seconds") ?? 0, peakMemoryGB: dbl("peakMemoryGB"), peakFootprintGB: dbl("peakFootprintGB")) }
-        case "convert_progress":
-            guard let i = id, let c = str("component") else { return nil }
-            return .convertProgress(id: i, component: c, tensor: int("tensor") ?? 0, tensors: int("tensors") ?? 0,
-                                    bytesWritten: (o["bytesWritten"] as? NSNumber)?.int64Value ?? 0)
-        case "converted":
-            guard let i = id, let out = str("out") else { return nil }
-            return .converted(id: i, out: out, bytes: (o["bytes"] as? NSNumber)?.int64Value ?? 0, seconds: dbl("seconds") ?? 0,
-                              peakMemoryGB: dbl("peakMemoryGB"), peakFootprintGB: dbl("peakFootprintGB"))
         case "cancelled": return id.map { .cancelled(id: $0, completed: completed) }
         case "error":
             return .error(id: id, code: str("code") ?? "internal", message: str("message") ?? "", completed: completed)
@@ -199,8 +159,6 @@ public enum EngineEventParser {
 
 public enum GenerateOutcome: Equatable, Sendable {
     case done(seconds: Double, peakMemoryGB: Double?, peakFootprintGB: Double?)
-    /// A `convert` request finished (`out` renamed from `<out>.partial`).
-    case converted(out: String, bytes: Int64, seconds: Double, peakFootprintGB: Double?)
     case cancelled(completed: [Int])
     /// The engine answered `error`.
     case failed(code: String, message: String, completed: [Int])
@@ -312,12 +270,6 @@ public final class EngineHost: @unchecked Sendable {
     /// Runs one request to its terminal event. Spawns the engine when it is not running (lazy respawn). Events with the
     /// request's `id` are passed to `onEvent` on the reader thread, in order, before this returns.
     public func generate(_ cmd: GenerateCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
-        await submit(id: cmd.id, json: cmd.json(), onEvent: onEvent)
-    }
-
-    /// Runs one `convert` request (ACE-Step weights -> MLX affine prequantized directory) to `converted` / `cancelled` /
-    /// `error`. One request at a time, like `generate`: `failed(code: "busy")` while another runs.
-    public func convert(_ cmd: ConvertCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
         await submit(id: cmd.id, json: cmd.json(), onEvent: onEvent)
     }
 
@@ -600,8 +552,6 @@ public final class EngineHost: @unchecked Sendable {
                 switch ev {
                 case .done(_, let sec, let mem, let foot): finishActive(.done(seconds: sec, peakMemoryGB: mem, peakFootprintGB: foot))
                 case .enhanced(_, _, _, _, _, let sec): finishActive(.done(seconds: sec, peakMemoryGB: nil, peakFootprintGB: nil))
-                case .converted(_, let out, let bytes, let sec, _, let foot):
-                    finishActive(.converted(out: out, bytes: bytes, seconds: sec, peakFootprintGB: foot))
                 case .cancelled(_, let c): finishActive(.cancelled(completed: c))
                 case .error(_, let code, let msg, let c): finishActive(.failed(code: code, message: msg, completed: c))
                 default: break

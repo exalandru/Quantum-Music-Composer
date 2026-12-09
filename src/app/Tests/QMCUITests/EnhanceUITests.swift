@@ -1,3 +1,4 @@
+import QMCTestSupport
 import XCTest
 @testable import QMCCore
 @testable import QMCUI
@@ -15,22 +16,21 @@ final class EnhanceUITests: XCTestCase {
         setenv("STUB_SECONDS", "0.5", 1)
     }
 
-    /// A model over a scratch library with the stub engine and the rewriter "installed" (a manifest, as the installer leaves one).
-    private func makeModel(installed: Bool = true, log: Bool = false) throws -> AppModel {
+    private var fixture: StoreFixture!
+
+    override func tearDown() async throws { fixture?.cleanUp() }
+
+    /// A model over a scratch library with the stub engine and the rewriter (`gemma-4-e4b-it`) installed in an in-memory store.
+    private func makeModel(installed: Bool = true, log: Bool = false) async throws -> AppModel {
         root = try UISupport.tempRoot()
         if log { setenv("STUB_ENHANCE_LOG", root.appendingPathComponent("enhance.log").path, 1) } else { unsetenv("STUB_ENHANCE_LOG") }
-        let m = UISupport.model(root: root, stub: try UISupport.stubURL(for: self))
+        fixture = try await StoreFixture.make(root: root.appendingPathComponent("store"))
+        await fixture.source.refreshCatalogue()
+        if installed { try await fixture.install(StoreModels.rewriter, .q8) }
+        let m = UISupport.model(root: root, stub: try UISupport.stubURL(for: self), source: fixture.source)
         m.ensureProject()
-        if installed { try Self.installRewriter(in: m.settings.modelsURL(in: m.paths)); m.refreshStatus() }
+        m.refreshStatus()
         return m
-    }
-
-    static func installRewriter(in models: URL, bytes: Int = 64) throws {
-        let dir = ModelLayout.rewriterDir(models)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try Data(count: bytes).write(to: dir.appendingPathComponent("model.safetensors"))
-        let m: [String: Any] = ["format": 1, "family": "rewriter", "part": "model", "bits": 4, "files": [["name": "model.safetensors", "bytes": bytes]]]
-        try JSONSerialization.data(withJSONObject: m).write(to: dir.appendingPathComponent(ModelLayout.manifestName))
     }
 
     private func settle(_ m: AppModel, timeout: TimeInterval = 15) async -> Bool {
@@ -38,7 +38,7 @@ final class EnhanceUITests: XCTestCase {
     }
 
     func testEnhanceReplacesTheDescriptionAndUndoRestoresExactlyWhatWasThere() async throws {
-        let m = try makeModel()
+        let m = try await makeModel()
         let original = "  warm synthwave,  night drive \n with a second line  "
         m.draft.family = .heartmula; m.draft.variant = "happy-new-year"
         m.draft.prompt = original
@@ -61,7 +61,7 @@ final class EnhanceUITests: XCTestCase {
     }
 
     func testTheEngineIsToldTheFamilyAndOnlyWhetherThereAreLyrics() async throws {
-        let m = try makeModel(log: true)
+        let m = try await makeModel(log: true)
         m.draft.family = .acestep; m.draft.variant = "sft"; m.draft.instrumental = false
         m.draft.prompt = "lofi rain"
         m.draft.lyrics = "[Verse]\nSECRET WORDS"
@@ -79,7 +79,7 @@ final class EnhanceUITests: XCTestCase {
     }
 
     func testAnEditForgetsTheUndoAndAnotherModelToo() async throws {
-        let m = try makeModel()
+        let m = try await makeModel()
         m.draft.prompt = "synthwave"
         m.enhance(); _ = await settle(m)
         XCTAssertNotNil(m.draft.undoPrompt)
@@ -95,7 +95,7 @@ final class EnhanceUITests: XCTestCase {
     }
 
     func testAFailureIsSaidInPlaceAndTheTextIsUntouched() async throws {
-        let m = try makeModel()
+        let m = try await makeModel()
         m.draft.prompt = "FAILURE please"
         m.enhance(); _ = await settle(m)
         XCTAssertEqual(m.draft.prompt, "FAILURE please")
@@ -106,7 +106,7 @@ final class EnhanceUITests: XCTestCase {
         m.draft.prompt = "NOWEIGHTS"
         m.enhance(); _ = await settle(m)
         XCTAssertTrue(m.enhanceNote?.contains("model.safetensors is missing") ?? false)
-        XCTAssertTrue(m.enhanceNote?.contains("Reinstall it in Settings") ?? false)
+        XCTAssertTrue(m.enhanceNote?.contains("Reinstall it in Models") ?? false)
         XCTAssertEqual(m.draft.prompt, "NOWEIGHTS")
         // a description already as full as the limit allows: unchanged, with the reason, no Undo
         m.draft.prompt = "UNCHANGED"
@@ -118,8 +118,8 @@ final class EnhanceUITests: XCTestCase {
         m.shutdown()
     }
 
-    func testNothingToRewriteAndNotInstalledAreSaidWithoutTouchingTheEngine() throws {
-        let m = try makeModel(installed: false)
+    func testNothingToRewriteAndNotInstalledAreSaidWithoutTouchingTheEngine() async throws {
+        let m = try await makeModel(installed: false)
         m.draft.prompt = "   "
         m.enhance()
         XCTAssertEqual(m.enhanceNote, "Write a few words first: there is nothing to build on")
@@ -127,14 +127,15 @@ final class EnhanceUITests: XCTestCase {
         m.draft.prompt = "synthwave"
         m.enhance()
         XCTAssertTrue(m.enhanceNote?.contains("not installed") ?? false)
-        XCTAssertTrue(m.enhanceNote?.contains("Settings") ?? false)
+        XCTAssertTrue(m.showModels, "the Enhance toggle opens the Models sheet on Gemma")
+        XCTAssertEqual(m.models.focus?.reason, "Enhance needs Gemma 4 E4B (instruction-tuned).", "the reason names the model of the catalogue")
         XCTAssertFalse(m.enhanceBusy)
         XCTAssertNil(m.engineProcessID, "the engine was never started")
         XCTAssertEqual(m.draft.prompt, "synthwave")
     }
 
     func testCancelStopsTheRewriteAndLeavesTheDescription() async throws {
-        let m = try makeModel()
+        let m = try await makeModel()
         m.draft.prompt = "SLOW synthwave"
         m.enhance()
         let running = await UISupport.eventually(5) { m.enhanceState == .running }
@@ -155,7 +156,7 @@ final class EnhanceUITests: XCTestCase {
     }
 
     func testTextTypedWhileItWorksIsNeverReplaced() async throws {
-        let m = try makeModel()
+        let m = try await makeModel()
         m.draft.prompt = "SLOW synthwave"
         m.enhance()
         _ = await UISupport.eventually(5) { m.enhanceState == .running }
@@ -169,7 +170,7 @@ final class EnhanceUITests: XCTestCase {
 
     func testItTakesItsTurnBesideARunningSongAndTheQueueGoesOn() async throws {
         setenv("STUB_STEPS", "20", 1); setenv("STUB_STEP_MS", "40", 1)   // a song of about 0.8 s
-        let m = try makeModel()
+        let m = try await makeModel()
         m.draft.prompt = "first song"; m.draft.takes = 1
         m.generate()
         let started = await UISupport.eventually(10) { m.queue.runningRequestID != nil }
@@ -196,7 +197,7 @@ final class EnhanceUITests: XCTestCase {
 
     func testAWaitCanBeCancelledAndHoldsNothing() async throws {
         setenv("STUB_STEPS", "40", 1); setenv("STUB_STEP_MS", "40", 1)
-        let m = try makeModel()
+        let m = try await makeModel()
         m.draft.prompt = "long song"; m.draft.takes = 1
         m.generate()
         _ = await UISupport.eventually(10) { m.queue.runningRequestID != nil }
@@ -213,17 +214,4 @@ final class EnhanceUITests: XCTestCase {
         m.shutdown()
     }
 
-    func testTheEnhancerRowInstallsAndRemoves() throws {
-        let m = try makeModel(installed: false)
-        XCTAssertFalse(m.rewriterInstalled)
-        XCTAssertNil(m.installedModels.rewriterBytes)
-        try Self.installRewriter(in: m.settings.modelsURL(in: m.paths), bytes: 4096)
-        m.refreshStatus()
-        XCTAssertTrue(m.rewriterInstalled)
-        XCTAssertEqual(m.installedModels.rewriterBytes, 4096)
-        m.removeEnhancer()
-        XCTAssertFalse(m.rewriterInstalled)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.rewriterDir(m.settings.modelsURL(in: m.paths)).path))
-        m.shutdown()
-    }
 }

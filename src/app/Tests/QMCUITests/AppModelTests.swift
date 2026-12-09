@@ -83,13 +83,13 @@ final class AppModelTests: XCTestCase {
         m.generate()
         XCTAssertEqual(m.generateProblem?.field, "prompt")
         XCTAssertEqual(m.generateProblem?.message, "Write a description first")
-        XCTAssertNil(m.installSheet, "a missing description is said first; the install sheet is not opened over it")
+        XCTAssertFalse(m.showModels, "a missing description is said first; the Models sheet is not opened over it")
         // Editing the description clears the message.
         m.draft.prompt = "synthwave"
         XCTAssertNil(m.generateProblem)
         m.generate()
-        XCTAssertEqual(m.installSheet?.family, .minimax3)
-        XCTAssertEqual(m.installSheet?.isInterim, true, "MiniMax has an installer now (no precision, no conversion): Install is not pressed here, it would download")
+        XCTAssertTrue(m.showModels, "a missing model opens the Models sheet")
+        XCTAssertEqual(m.models.focus?.reason, "MiniMax Music 3 needs minimax-music3-gguf.", "no catalogue yet: the model id; with one, its title")
     }
 
     func testGenerateMessagesForOtherFields() throws {
@@ -103,25 +103,6 @@ final class AppModelTests: XCTestCase {
         m.draft.randomSeed = false; m.draft.seedText = "abc"
         m.generate()
         XCTAssertEqual(m.generateProblem?.field, "seed")
-    }
-
-    func testInstallSheetNumbersAndDiskCheck() throws {
-        let (m, _) = try makeModel()
-        m.openInstall(.acestep, "sft")
-        var s = m.installSheet!
-        XCTAssertEqual(s.downloadBytes, m.makeInstaller().plan(variant: "sft", bits: s.bits).fetchBytes,
-                       "the sheet's download size comes from the installer's plan")
-        XCTAssertEqual(s.sharedInstalled.count, 0)
-        s.models.shared = [8]
-        XCTAssertEqual(s.missing.map(\.id), ["acestep-sft"])
-        XCTAssertEqual(s.sharedInstalled.map(\.id), ["acestep-shared"])
-        XCTAssertEqual(s.downloadBytes, ModelSources.aceStepSFT.totalBytes)
-        s.bits = 6   // the shared parts exist at 8 bits only: at 6 they are converted again
-        XCTAssertEqual(s.missing.map(\.id), ["acestep-shared", "acestep-sft"])
-        s.freeBytes = 1_000_000_000
-        XCTAssertTrue(s.diskShort)
-        s.freeBytes = 500_000_000_000
-        XCTAssertFalse(s.diskShort)
     }
 
     // MARK: Generating with the stub
@@ -344,7 +325,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(m.selectedProject?.takeCount, 0)
     }
 
-    func testSettingsAreSavedAndTokenGoesToTheStore() throws {
+    func testSettingsAreSaved() throws {
         let (m, root) = try makeModel()
         m.setDefaultFormat(.flac)
         m.setIdleMinutes(7)
@@ -352,17 +333,6 @@ final class AppModelTests: XCTestCase {
         let saved = Settings.load(from: root.appendingPathComponent("settings.json"))
         XCTAssertEqual(saved.defaultFormat, .flac)
         XCTAssertEqual(saved.idleUnloadSeconds, 420)
-        let folder = root.appendingPathComponent("elsewhere")
-        m.setModelsFolder(folder)
-        XCTAssertEqual(Settings.load(from: root.appendingPathComponent("settings.json")).modelsURL(in: m.paths).path, folder.path)
-        let store = MemoryTokenStore()
-        let m2 = AppModel(paths: Paths(root: root), engineURL: nil, tokens: store, startTimers: false)
-        XCTAssertFalse(m2.tokenIsSet)
-        m2.saveToken("  hf_abc ")
-        XCTAssertEqual(store.token, "hf_abc")
-        XCTAssertTrue(m2.tokenIsSet)
-        m2.saveToken("")
-        XCTAssertNil(store.token)
     }
 
     func testEmptyLibraryGetsAFirstProject() throws {
@@ -376,8 +346,9 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(m.handleEscape())
         m.popup = .models
         XCTAssertTrue(m.handleEscape()); XCTAssertEqual(m.popup, .none)
-        m.openInstall(.acestep, "sft")
-        XCTAssertTrue(m.handleEscape()); XCTAssertNil(m.installSheet)
+        m.openModels()
+        XCTAssertTrue(m.showModels)
+        XCTAssertTrue(m.handleEscape()); XCTAssertFalse(m.showModels)
     }
 
     func testFormatting() {
@@ -390,22 +361,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(ModelNames.name(family: .acestep, variant: "sft"), "ACE-Step XL SFT")
         XCTAssertEqual(ModelNames.name(family: .heartmula, variant: "happy-new-year"), "HeartMuLa 3B")
         XCTAssertEqual(ModelNames.oneLine(family: .stableaudio3, variant: "medium"), "Instrumentals up to 6:20 · catalogue-style prose")
-    }
-
-    func testModelStatesFollowTheModelsFolder() throws {
-        let (m, root) = try makeModel()
-        if case .notDownloaded = m.modelState(.acestep, "turbo") {} else { XCTFail("nothing is installed") }
-        // A converted directory counts when its qmc-model.json is valid, not when a folder exists.
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("models/acestep/turbo-8bit"), withIntermediateDirectories: true)
-        m.refreshStatus()
-        if case .notDownloaded = m.modelState(.acestep, "turbo") {} else { XCTFail("an empty folder is not an install") }
-        try UISupport.fakeConverted(root.appendingPathComponent("models"), part: "shared", variant: nil, bits: 8)
-        try UISupport.fakeConverted(root.appendingPathComponent("models"), part: "dit", variant: "turbo", bits: 8)
-        m.refreshStatus()
-        XCTAssertEqual(m.modelState(.acestep, "turbo"), .onDisk)
-        if case .notDownloaded = m.modelState(.acestep, "sft") {} else { XCTFail("sft is missing its own part") }
-        XCTAssertTrue(m.modelAvailable(.acestep, "turbo"))
-        XCTAssertFalse(m.modelAvailable(.heartmula, "happy-new-year"))
     }
 
     func testRailIsAlphabeticalAndDoesNotJumpWhenAProjectGenerates() throws {
@@ -433,21 +388,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(try m.store.entries(projectID: p, filter: m.filter).map(\.id), m.entries.map(\.id))
     }
 
-    func testInstallSheetStateNamesWhoTheSharedPartsWereInstalledWith() {
-        var models = InstalledModels()
-        models.shared = [8]; models.dits = ["sft": [8]]
-        var s = InstallSheetState(family: .acestep, variant: "turbo", freeBytes: 100_000_000_000, ramBytes: 96 << 30,
-                                  models: models)
-        XCTAssertEqual(s.sharedInstalledWith, ["XL SFT"])
-        XCTAssertEqual(s.missing.map(\.id), ["acestep-turbo"], "a second model installs only what it adds")
-        XCTAssertEqual(s.memoryGB(bits: 8), 11.99)
-        XCTAssertEqual(s.memoryGB(bits: 6), 11.98)
-        s.models.dits = [:]
-        XCTAssertTrue(s.sharedInstalledWith.isEmpty, "shared parts alone are not 'installed with SFT'")
-        XCTAssertEqual(InstallSheetState(family: .minimax3, variant: "music-3", freeBytes: 0, ramBytes: 0).memoryGB(bits: 8), ModelFootprints.miniMaxPeakGB, "MiniMax: the measured peak of the real run (P8)")
-        XCTAssertEqual(InstallSheetState(family: .heartmula, variant: "happy-new-year", freeBytes: 0, ramBytes: 0).memoryGB(bits: 8), 13.68, "HeartMuLa: the measured 120 s peak (P7c: fp32 codec)")
-    }
-
     func testCoreInitialisersTheUIUses() throws {
         // `AppModel` builds a `Problem` from the UI module (non-@testable import), so these initialisers are public.
         let r = ComposeRequest(projectID: "p", family: .acestep, variant: "sft", prompt: "x")
@@ -470,136 +410,4 @@ final class AppModelTests: XCTestCase {
         m.shutdown()
     }
 
-    func testInstallIsRefusedBeforeDownloadingWhenTheDiskIsShort() throws {
-        let (m, _) = try makeModel()
-        m.openInstall(.acestep, "sft")
-        m.installSheet?.freeBytes = 1_000_000_000
-        m.install()
-        XCTAssertEqual(m.installSheet?.isInstalling, false)
-        XCTAssertNil(m.installRun)
-        XCTAssertTrue(m.installSheet?.message?.contains("Not enough space") == true, m.installSheet?.message ?? "-")
-    }
-
-    func testInstallIsRefusedOnAMacThatCannotKeepHeadroom() throws {
-        var s = InstallSheetState(family: .acestep, variant: "turbo", freeBytes: 500_000_000_000, ramBytes: 16 << 30)
-        XCTAssertEqual(s.doesNotFitSentence, "needs ~12 GB plus 8 GB kept free; this Mac has 16 GB")
-        s.ramBytes = 96 << 30
-        XCTAssertNil(s.doesNotFitSentence)
-        XCTAssertEqual(s.recommendedBits, 8)
-        s.ramBytes = 20 << 30; s.variant = "sft"
-        XCTAssertEqual(s.recommendedBits, 6, "12.99 + 8 GB does not fit 20 GB, 6 bits (11.98) does")
-    }
-
-    func testSheetSizesAreTheMeasuredOnes() throws {
-        let (m, _) = try makeModel()
-        m.openInstall(.acestep, "turbo")
-        let s = m.installSheet!
-        XCTAssertEqual(s.downloadBytes, ModelSources.aceStepTurbo.totalBytes + ModelSources.aceStepRoot.totalBytes + ModelSources.aceStepPlanner.totalBytes)
-        XCTAssertEqual(s.keptBytes(bits: 8), 4_705_040_149 + 7_095_593_121)
-        XCTAssertEqual(s.keptBytes(bits: 6), 3_686_610_497 + 6_008_937_753)
-    }
-
-    /// With a local hub cache holding the fixture files, the sheet says 0 to download (the plan's fetchBytes) and the
-    /// needed bytes are the plan's; without the cache, the sheet reports plan.fetchBytes.
-    func testSheetDownloadFiguresComeFromTheInstallerPlan() throws {
-        let (m, root) = try makeModel()
-        let cache = try UISupport.hubCache(root: root)
-        m.setLocalHFCache(cache.path)
-        m.installSources = UISupport.fixtureSources
-        m.openInstall(.acestep, "turbo")
-        let s = m.installSheet!
-        let plan = s.plan!
-        XCTAssertEqual(s.downloadBytes, 0, "a local cache holds every file: nothing to download")
-        XCTAssertEqual(s.keptBytes(bits: s.bits), plan.convertedBytes)
-        XCTAssertEqual(s.neededBytes(bits: s.bits), plan.neededBytes)
-        XCTAssertEqual(s.headerTagText, "nothing to download")
-        XCTAssertTrue(s.downloadRowText.contains("found on this Mac, not downloaded"), s.downloadRowText)
-        m.setLocalHFCache(nil)
-        m.openInstall(.acestep, "turbo")
-        let s2 = m.installSheet!
-        let plan2 = s2.plan!
-        XCTAssertEqual(s2.downloadBytes, plan2.fetchBytes)
-        XCTAssertEqual(s2.keptBytes(bits: s2.bits), plan2.convertedBytes)
-        XCTAssertEqual(s2.neededBytes(bits: s2.bits), plan2.neededBytes)
-        XCTAssertEqual(s2.headerTagText, "\(Fmt.gb(plan2.fetchBytes)) to download")
-        XCTAssertFalse(s2.downloadRowText.contains("found on this Mac"))
-    }
-
-    func testRemoveAsksFirstAndKeepsSharedPartsWhileAnotherModelUsesThem() throws {
-        let (m, root) = try makeModel()
-        let models = root.appendingPathComponent("models")
-        try UISupport.fakeConverted(models, part: "shared", variant: nil, bits: 8)
-        try UISupport.fakeConverted(models, part: "dit", variant: "turbo", bits: 8)
-        try UISupport.fakeConverted(models, part: "dit", variant: "sft", bits: 8)
-        m.refreshStatus()
-        m.removeModel(.acestep, "turbo")
-        XCTAssertNotNil(m.pendingRemoveModel)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: ModelLayout.ditDir(models, variant: "turbo", bits: 8).path), "nothing is deleted before the confirmation")
-        m.confirmRemoveModel()
-        XCTAssertNil(m.pendingRemoveModel)
-        XCTAssertEqual(Set(m.installedComponents.filter { $0.hasPrefix("acestep") }), Set(["acestep-shared", "acestep-sft"]))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: ModelLayout.sharedDir(models, bits: 8).path))
-    }
-
-    func testChangePrecisionOffersTheOtherPrecision() throws {
-        let (m, root) = try makeModel()
-        let models = root.appendingPathComponent("models")
-        try UISupport.fakeConverted(models, part: "shared", variant: nil, bits: 8)
-        try UISupport.fakeConverted(models, part: "dit", variant: "turbo", bits: 8)
-        m.refreshStatus()
-        m.changePrecision(.acestep, "turbo")
-        XCTAssertEqual(m.installSheet?.changing, true)
-        XCTAssertEqual(m.installSheet?.bits, 6)
-        XCTAssertEqual(m.installSheet?.missing.map(\.id), ["acestep-shared", "acestep-turbo"], "at 6 bits both parts are converted again")
-    }
-
-    /// The whole install through the model: a local hub cache with fixture repositories (used in place), the stub engine as the
-    /// converter. The sheet follows the progress; the originals are never copied; the manifests decide what is installed.
-    func testInstallThroughTheModelWithALocalSourceAndTheStubEngine() async throws {
-        let (m, root) = try makeModel(stub: true)
-        let cache = try UISupport.hubCache(root: root)
-        m.setLocalHFCache(cache.path)
-        m.installSources = UISupport.fixtureSources
-        m.openInstall(.acestep, "turbo")
-        m.installSheet?.bits = 8
-        m.install()
-        XCTAssertEqual(m.installSheet?.isInstalling, true)
-        let done = await UISupport.eventually(30) { m.installRun == nil }
-        XCTAssertTrue(done)
-        XCTAssertNil(m.installSheet, "the sheet closes when the installation succeeds")
-        XCTAssertEqual(Set(m.installedComponents.filter { $0.hasPrefix("acestep") }), Set(["acestep-shared", "acestep-turbo"]))
-        XCTAssertEqual(m.installedModels.usableBits(variant: "turbo"), [8])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.stagingDir(root.appendingPathComponent("models")).path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.appendingPathComponent("hub/models--T--turbo/snapshots/\(UISupport.fixtureSources.turbo.revision)/config.json").path),
-                      "the local source is untouched")
-        m.shutdown()
-    }
-
-    func testCancelInstallDropsEverythingAndClosesTheSheet() async throws {
-        let (m, root) = try makeModel(stub: true)
-        let cache = try UISupport.hubCache(root: root)
-        m.setLocalHFCache(cache.path)
-        m.installSources = UISupport.fixtureSources
-        setenv("STUB_STEP_MS", "150", 1)
-        defer { unsetenv("STUB_STEP_MS") }
-        m.openInstall(.acestep, "turbo")
-        m.install()
-        let converting = await UISupport.eventually(20) { m.installRun?.progress?.phase == .converting }
-        XCTAssertTrue(converting)
-        XCTAssertTrue(m.installStatusText?.contains("converting") == true, m.installStatusText ?? "-")
-        m.continueInBackground()
-        XCTAssertNil(m.installSheet)
-        XCTAssertNotNil(m.installRun, "the installation goes on with the sheet closed")
-        m.openInstall(.acestep, "turbo")
-        XCTAssertEqual(m.installSheet?.isInstalling, true, "reopening the sheet shows the running installation")
-        m.cancelInstall()
-        let ended = await UISupport.eventually(20) { m.installRun == nil }
-        XCTAssertTrue(ended)
-        XCTAssertNil(m.installSheet)
-        let models = root.appendingPathComponent("models")
-        XCTAssertTrue(m.installedModels.componentIDs.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.stagingDir(models).path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.sharedDir(models, bits: 8).path), "the converted shared part is removed too")
-        m.shutdown()
-    }
 }

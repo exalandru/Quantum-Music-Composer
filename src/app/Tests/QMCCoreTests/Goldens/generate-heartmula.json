@@ -1,0 +1,49 @@
+{
+  "cmd" : "generate",
+  "duration" : 30,
+  "family" : "heartmula",
+  "format" : "wav",
+  "id" : "<REQUEST>",
+  "instrumental" : false,
+  "lyrics" : "[Verse]\nla",
+  "params" : {
+    "cfgScale" : 3,
+    "temperature" : 1,
+    "topK" : 50
+  },
+  "prompt" : "synthwave",
+  "takes" : [
+    {
+      "out" : "<AUDIO>/<TAKE>.wav",
+      "seed" : 7
+    }
+  ],
+  "variant" : "happy-new-year",
+  "weights" : {
+    "models" : [
+      {
+        "bits" : 8,
+        "files" : {
+          "codec/config.json" : "<STORE>/blobs/sha256/c2/c282831acf21b02c9730d68a9a7370fb48fc30cc7faacf854cba713c69730c14",
+          "codec/model-00001.safetensors" : "<STORE>/blobs/sha256/b5/b558b96ace4f75291fd520dd91f9990598eadd868ca70353e26e43954f1d0685",
+          "codec/qmc-model.json" : "<STORE>/blobs/sha256/f2/f2cdbd4c139b55f56aef0976139dcfbe0c88e73988c032d798093ddd5853b270",
+          "lm/config.json" : "<STORE>/blobs/sha256/26/26af8b84c91996e575c075b2a936d987128424e6208e1917f20441d84253d440",
+          "lm/model-00001.safetensors" : "<STORE>/blobs/sha256/3a/3aaccb5e785846e001ae1a27d7a78d5ac0c5bc68708e39d2d53d66a5c40e3569",
+          "lm/qmc-model.json" : "<STORE>/blobs/sha256/f2/f254a9104da480ebcd53b5fdb29d7d4ea57f165c761516ee82c2a05870f6497c"
+        },
+        "groupSize" : 64,
+        "modelId" : "heartmula-3b",
+        "variant" : "q8"
+      },
+      {
+        "bits" : 0,
+        "files" : {
+          "tokenizer/tokenizer.json" : "<STORE>/blobs/sha256/aa/aad18e0eff201842cdea2ebcc82a8d54c14211a1de5db0a0b34658935b6e444f"
+        },
+        "groupSize" : 0,
+        "modelId" : "heartmula-tokenizer",
+        "variant" : "native"
+      }
+    ]
+  }
+}

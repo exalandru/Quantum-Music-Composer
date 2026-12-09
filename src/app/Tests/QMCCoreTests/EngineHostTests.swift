@@ -15,7 +15,7 @@ final class EngineHostTests: XCTestCase {
     }
 
     private func command(_ dir: URL, id: String = "req-1", takes: Int = 3, family: Family = .acestep) -> GenerateCommand {
-        GenerateCommand(id: id, family: family, variant: "turbo", weights: ["converted": "/models/x", "shared": "/models/s"], prompt: "warm pad",
+        GenerateCommand(id: id, family: family, variant: "turbo", weights: JobWeights(models: [JobModel(modelId: "acestep-15-xl-turbo", variant: "q8", bits: 8, groupSize: 64, files: ["dit/config.json": "/store/blobs/aa"])]), prompt: "warm pad",
                         lyrics: "[Verse]\nla", bpm: 96, key: "D minor", timeSignature: 4, duration: 1, language: "en",
                         takes: (0..<takes).map { .init(seed: UInt64(100 + $0), out: dir.appendingPathComponent("t\($0).wav").path) },
                         params: ["steps": .int(8), "planner": .bool(true)])

@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 import QMCCore
+import QuantumModels
 import UniformTypeIdentifiers
 
 public enum Popup: Equatable { case none, models, key, settings, queue }
@@ -43,141 +44,6 @@ public enum ModelState: Equatable {
     case loaded, onDisk, notDownloaded(bytes: Int64)
 }
 
-/// The install sheet: sizes (measured for ACE-Step: `ModelSources`, `ModelFootprints`), the precision choice and, once Install
-/// is pressed, the progress of the three steps (state C).
-public struct InstallSheetState {
-    public var family: Family
-    public var variant: String
-    public var bits = 8
-    public var freeBytes: Int64
-    public var ramBytes: UInt64
-    /// What the models folder holds (read from the `qmc-model.json` manifests).
-    public var models = InstalledModels()
-    public var message: String?
-    /// `Change precision…`: the variant is installed; the new precision replaces the old one.
-    public var changing = false
-    /// Set while installing (also when the sheet is closed and the status bar shows it).
-    public var progress: InstallProgress?
-    public var error: String?
-    /// Supplies the installer's plan for `(models, variant, bits)`. `nil` keeps the local computation from the catalogue sizes.
-    public var planProvider: ((InstalledModels, String, Int) -> InstallPlan?)?
-    /// Licence-gated family: what "Check access" found out, the token being typed (never persisted by the sheet itself: Check access /
-    /// Install put it into the Keychain), and whether the token field is outlined because Install found it missing.
-    public var accessState: AccessState = .unchecked
-    public var tokenField = ""
-    public var tokenOutlined = false
-
-    public init(family: Family, variant: String, freeBytes: Int64, ramBytes: UInt64, models: InstalledModels = InstalledModels()) {
-        self.family = family; self.variant = variant; self.freeBytes = freeBytes; self.ramBytes = ramBytes
-        self.models = models
-    }
-
-    /// The installer's plan for the chosen variant and bits.
-    public var plan: InstallPlan? { planProvider?(models, variant, bits) }
-    private func plan(bits b: Int) -> InstallPlan? { planProvider?(models, variant, b) }
-
-    public var info: FamilyInfo { Catalogue.info(family) }
-    public var variantInfo: Variant { Catalogue.variant(family, variant) ?? info.defaultVariant }
-    public var isAceStep: Bool { family == .acestep }
-    /// MiniMax Music 3 (interim runtime): published at one precision, installed as downloaded: no precision choice, no conversion.
-    public var isInterim: Bool { info.interimNote != nil }
-    /// The family's licence gate, when the install needs files from the network: files found in the local Hugging Face cache need
-    /// neither the licence nor a token.
-    public var gate: Gate? {
-        guard let g = info.gate else { return nil }
-        if let p = plan { return p.fetchBytes > 0 ? g : nil }
-        return g
-    }
-    public var components: [ModelComponent] { variantInfo.components.compactMap(Catalogue.component) }
-
-    /// A part is there when its converted directory at the chosen precision is valid (read from the manifests).
-    public func have(_ c: ModelComponent) -> Bool {
-        if c.isShared { return models.shared(family).contains(bits) }
-        return models.dits[variant]?.contains(bits) ?? false
-    }
-    public var missing: [ModelComponent] { components.filter { !have($0) } }
-
-    /// Bytes to download for one component row: ACE-Step's shared parts are converted from the variant's own repo (its condition
-    /// side), so a missing shared part also needs that repo (counted on the variant's row).
-    public func downloadBytes(of c: ModelComponent) -> Int64 {
-        if family != .acestep { return have(c) ? 0 : c.downloadBytes }
-        let needShared = !(models.shared.contains(bits))
-        if c.isShared { return needShared ? c.downloadBytes : 0 }
-        let needDit = !(models.dits[variant]?.contains(bits) ?? false)
-        return (needDit || needShared) ? c.downloadBytes : 0
-    }
-    public var downloadBytes: Int64 {
-        if let p = plan { return p.fetchBytes }
-        return components.reduce(0) { $0 + downloadBytes(of: $1) }
-    }
-
-    /// Bytes kept on disk once installed: the measured converted sizes (`ModelFootprints`).
-    public func keptBytes(of c: ModelComponent, bits b: Int) -> Int64 {
-        // Nothing is converted for MiniMax: what is kept is what is downloaded.
-        if isInterim { return c.downloadBytes }
-        guard let f = ModelFootprints.footprint(variant: variant, bits: b) else { return 0 }
-        return c.isShared ? f.sharedBytes : f.ditBytes
-    }
-    public func keptBytes(bits b: Int) -> Int64 {
-        if let p = plan(bits: b) { return p.convertedBytes }
-        let needShared = !models.shared(family).contains(b)
-        let needDit = !(models.dits[variant]?.contains(b) ?? false)
-        guard let f = ModelFootprints.footprint(variant: variant, bits: b) else { return 0 }
-        return (needDit ? f.ditBytes : 0) + (needShared ? f.sharedBytes : 0)
-    }
-    /// Download size at precision `b` (the shared parts may exist at one precision and not at the other).
-    public func downloadBytes(bits b: Int) -> Int64 {
-        if let p = plan(bits: b) { return p.fetchBytes }
-        var c = self; c.bits = b; return c.downloadBytes
-    }
-    public func neededBytes(bits b: Int) -> Int64 {
-        if let p = plan(bits: b) { return p.neededBytes }
-        return downloadBytes(bits: b) + keptBytes(bits: b)
-    }
-    /// The header tag: "installing", "nothing to download", or "<X GB> to download" (ACE-Step: from the plan).
-    public var headerTagText: String {
-        if isInstalling { return "installing" }
-        if let p = plan {
-            return p.fetchBytes == 0 ? "nothing to download" : "\(Fmt.gb(p.fetchBytes)) to download"
-        }
-        return downloadBytes == 0 ? "installed" : "\(Fmt.gb(downloadBytes)) to download"
-    }
-    /// The Download disk row: with local files, the local bytes are said out loud.
-    public var downloadRowText: String {
-        if let p = plan, p.localBytes > 0 {
-            return "\(Fmt.gb(p.fetchBytes)) (\(Fmt.gb(p.localBytes)) found on this Mac, not downloaded)"
-        }
-        return Fmt.gb(downloadBytes)
-    }
-    public var recommendation: ModelFootprints.Recommendation? {
-        ModelFootprints.recommendation(variant: variant, ramBytes: ramBytes)
-    }
-    public var recommendedBits: Int {
-        if isInterim { return ModelLayout.miniMaxBits }
-        if case .bits(let b)? = recommendation { return b }
-        if case .doesNotFit? = recommendation { return 6 }
-        return ramBytes >= 32 * 1_073_741_824 ? 8 : 6
-    }
-    /// "needs ~12 GB plus 8 GB kept free; this Mac has 16 GB" when even 6 bits leaves no headroom.
-    public var doesNotFitSentence: String? {
-        if case .doesNotFit(let peak)? = recommendation { return ModelFootprints.doesNotFitSentence(peakGB: peak, ramBytes: ramBytes) }
-        return nil
-    }
-    /// Parts shared with the family's other model that are already on disk.
-    public var sharedInstalled: [ModelComponent] {
-        components.filter { have($0) && $0.isShared }
-    }
-    /// Memory while generating at `bits`, when the catalogue has a figure (measured for ACE-Step).
-    public func memoryGB(bits b: Int) -> Double? { variantInfo.memoryGB[b] }
-    /// "SFT" for the Turbo sheet when the SFT model is complete on disk: who the shared parts were installed with.
-    public var sharedInstalledWith: [String] {
-        return info.variants.filter { $0.id != variant && (models.dits[$0.id]?.contains(bits) ?? false) }.map(\.label)
-    }
-    public var diskShort: Bool { freeBytes < neededBytes(bits: bits) }
-    public var shortBy: Int64 { max(0, neededBytes(bits: bits) - freeBytes) }
-    public var isInstalling: Bool { progress != nil }
-}
-
 /// The one model of the window: library, composer, queue, player, sheets.
 @MainActor
 @Observable
@@ -189,12 +55,14 @@ public final class AppModel {
     public var devEngine: Bool { engineURL != nil }
     /// Generate needs the model on disk. Off only with a development engine (the stub), which needs no weights.
     public var requireInstalledModels: Bool
-    public let tokens: TokenStore
+    /// The shared model store: the Models sheet's controller, installs, leases (QuantumKit's `AppModels` underneath).
+    public let modelSource: ModelSource
+    public var models: AppModels { modelSource.models }
     public let player = PlayerModel()
     @ObservationIgnored public private(set) var queue: Queue!
     @ObservationIgnored private var host: EngineHost?
     @ObservationIgnored private let runner = ObservingRunner()
-    @ObservationIgnored private let modelsBox: LockedBox<URL>
+    @ObservationIgnored private var jobModels: StoreJobModels?
     @ObservationIgnored private var prefsURL: URL { paths.root.appendingPathComponent("ui.json") }
     @ObservationIgnored private var statusTimer: Timer?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -236,11 +104,6 @@ public final class AppModel {
     @ObservationIgnored private var enhanceRequestID: String?
     /// While Enhance puts its result into the draft, the edit is not "the user typing" (which forgets the Undo).
     @ObservationIgnored private var applyingEnhance = false
-    /// Settings → Prompt enhancer: the installation in progress (`nil` when none), and why the last one failed.
-    public private(set) var rewriterInstall: InstallProgress?
-    public private(set) var rewriterError: String?
-    @ObservationIgnored private var rewriterInstaller: ModelInstaller?
-    @ObservationIgnored private var rewriterTask: Task<Void, Never>?
 
     // Queue / engine
     public private(set) var queueSnapshot: QueueSnapshot?
@@ -251,33 +114,20 @@ public final class AppModel {
     public private(set) var loadedModel: String?
     /// Kernel lifetime peak of the engine's `phys_footprint` reported by the last `done` (falls back to MLX's peak).
     public private(set) var peakFootprintGB: Double?
-    public private(set) var installedModels = InstalledModels()
-    /// Catalogue components that are on disk, from the manifests.
-    public var installedComponents: Set<String> { installedModels.componentIDs }
+    /// Store models installed for this app (ids), from `installs.json`; refreshed with the status bar.
+    public private(set) var installedIds: Set<String> = []
     /// The family of the request the engine is working on (from its events), `nil` when idle.
     private var runningFamily: Family?
-    /// The installation in progress (the sheet may be closed; the status bar shows it).
-    public private(set) var installRun: InstallSheetState?
-    @ObservationIgnored private var installer: ModelInstaller?
-    @ObservationIgnored private var installTask: Task<Void, Never>?
-    @ObservationIgnored public var installSession: (@Sendable () -> URLSessionConfiguration)?
-    @ObservationIgnored public var installBaseURL: URL?
-    /// The repositories the installer reads (tests give small fixtures; the app uses the pinned revisions).
-    @ObservationIgnored public var installSources: ModelSourceSet = .pinned
-    public var pendingRemoveModel: (family: Family, variant: String)?
 
     // Chrome
     public var popup: Popup = .none
-    public var installSheet: InstallSheetState?
+    /// The in-app Models sheet (QuantumModels), over the dimmed window.
+    public private(set) var showModels = false
     public var toast: String?
     public var pendingDeleteProject: ProjectSummary?
     public var pendingDeleteRequest: RequestEntry?
     public var pendingDeleteTake: Take?
     public var renamingProjectID: String?
-    public var tokenDraft: String?
-    public private(set) var tokenIsSet = false
-    /// The last access check of this session (Settings says "Set · access ok" after a pass).
-    public private(set) var tokenAccess: AccessState = .unchecked
     public var expandedPrompts: Set<String> = []
     public var expandedLyrics: Set<String> = []
 
@@ -289,16 +139,16 @@ public final class AppModel {
     /// - Parameters:
     ///   - engineURL: the engine to run (the bundled `Contents/Helpers/qmc-engine`, `QMC_ENGINE_PATH`, or a test stub).
     ///   - requireInstalledModels: Generate needs the model on disk. `nil` = yes unless a development engine is attached.
-    public init(paths: Paths = .standard(), engineURL: URL? = nil, tokens: TokenStore = KeychainTokenStore(),
+    ///   - modelSource: the model store (the app: `ModelSource.standard()`, the shared store; tests: a temp root and an in-memory transport).
+    public init(paths: Paths = .standard(), engineURL: URL? = nil, modelSource: ModelSource? = nil,
                 startTimers: Bool = true, requireInstalledModels: Bool? = nil, engineEnvironment: [String: String] = [:]) {
         self.paths = paths
         self.engineURL = engineURL
         self.requireInstalledModels = requireInstalledModels ?? (engineURL == nil)
-        self.tokens = tokens
+        self.modelSource = modelSource ?? ModelSource.standard()
         try? paths.ensureDirectories()
         let loaded = QMCCore.Settings.load(from: paths.settingsURL)
         settings = loaded
-        modelsBox = LockedBox(loaded.modelsURL(in: paths))
         // A library that cannot be opened is a startup failure the app cannot hide.
         store = try! Store(paths: paths)
         let prefs = UIPrefs.load(from: paths.root.appendingPathComponent("ui.json"))
@@ -310,7 +160,6 @@ public final class AppModel {
         draft = prefs.draft
         filter = FeedFilter(families: Set(prefs.filterFamilies.compactMap(Family.init(rawValue:))),
                             vocal: VocalFilter(rawValue: prefs.filterVocal) ?? .all, favouritesOnly: prefs.filterFavourites)
-        tokenIsSet = tokens.read() != nil
 
         if let url = engineURL {
             let h = EngineHost(config: EngineHost.Config(executable: url, environment: engineEnvironment, logURL: paths.engineLogURL))
@@ -321,18 +170,18 @@ public final class AppModel {
         runner.observer = { [weak self] cmd, ev in
             Task { @MainActor in self?.observe(cmd, ev) }
         }
-        let req = self.requireInstalledModels
-        let box = modelsBox
-        queue = try! Queue(store: store, runner: runner, weights: { r in
-            let models = box.get
-            guard let v = r.variant else { return [:] }
-            if let w = InstalledModels.scan(models: models).weights(models: models, variant: v) { return w }
-            if !req { return [:] }
-            let missing = Catalogue.missingComponents(family: r.family, variant: r.variant, installed: [])
-            throw QMCUIError.modelMissing(ModelNames.name(of: r), missing.last?.label ?? "model")
-        })
+        let leases = StoreJobModels(self.modelSource)
+        jobModels = leases
+        queue = try! Queue(store: store, runner: runner, models: self.requireInstalledModels ? leases : nil)
         queue.onEvent = { [weak self] e in Task { @MainActor in self?.handle(e) } }
 
+        // I5: what the warm engine holds, the app holds a store lease on. It ends when the engine unloads, stops or dies; removing a
+        // model in the Models sheet first asks the engine to let go of it.
+        let warm = self.modelSource.warm
+        host?.onUnloaded = { warm.engineGone() }
+        host?.onStop = { _ in warm.engineGone() }
+        self.modelSource.setQueuedJobCounter { [weak self] ids in self?.queuedJobs(using: ids) ?? 0 }
+        self.models.willRelease = { [weak self] ids in await self?.releaseWarm(ifHolding: ids) }
         idleSeconds.set(settings.idleUnloadSeconds)
         player.onNavigate = { [weak self] t in self?.playTake(t) }
         reloadAll()
@@ -342,6 +191,7 @@ public final class AppModel {
         reloadFeed()
         refreshStatus()
         if startTimers {
+            Task { [weak self] in await self?.modelSource.start(); self?.refreshStatus() }
             statusTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.refreshStatus() }
             }
@@ -350,13 +200,6 @@ public final class AppModel {
     }
 
     @ObservationIgnored private let idleSeconds = LockedBox<Int>(0)
-
-    enum QMCUIError: LocalizedError {
-        case modelMissing(String, String)
-        var errorDescription: String? {
-            switch self { case .modelMissing(let m, let c): return "\(m) is not downloaded (missing: \(c))" }
-        }
-    }
 
     // MARK: - Reloading
 
@@ -400,10 +243,13 @@ public final class AppModel {
 
     public func refreshStatus() {
         libraryBytes = store.audioBytes()
-        freeBytes = ModelFiles.freeBytes(at: settings.modelsURL(in: paths))
-        let models = settings.modelsURL(in: paths)
-        installedModels = InstalledModels.scan(models: models)
-        tokenIsSet = tokens.read() != nil
+        freeBytes = ModelFiles.freeBytes(at: modelSource.storeRoot)
+        installedIds = modelSource.installedIds
+        Task { [weak self] in
+            guard let self else { return }
+            await self.modelSource.refreshInstalled()
+            if self.installedIds != self.modelSource.installedIds { self.installedIds = self.modelSource.installedIds }
+        }
         if host == nil { engineLine = "No engine" }
         else if host!.isBusy { engineLine = "Engine busy" }
         else if host!.isRunning { engineLine = "Engine ready" }
@@ -533,15 +379,15 @@ public final class AppModel {
     public var lyricsGreyed: Bool { !family.fields.contains(.lyrics) || (family.fields.contains(.instrumental) && draft.instrumental) }
 
     public func modelState(_ f: Family, _ v: String) -> ModelState {
-        let missing = Catalogue.missingComponents(family: f, variant: v, installed: installedComponents)
-        if !missing.isEmpty { return .notDownloaded(bytes: missing.reduce(0) { $0 + $1.downloadBytes }) }
+        let missing = Catalogue.missingModels(family: f, variant: v, installed: installedIds)
+        if !missing.isEmpty { return .notDownloaded(bytes: modelSource.downloadBytes(.music(family: f, variant: v))) }
         if loadedModel == ModelNames.shortName(family: f, variant: v) { return .loaded }
         return .onDisk
     }
 
     /// Whether Generate may run now: the model is on disk, or a development engine is attached.
     public func modelAvailable(_ f: Family, _ v: String) -> Bool {
-        !requireInstalledModels || Catalogue.missingComponents(family: f, variant: v, installed: installedComponents).isEmpty
+        !requireInstalledModels || Catalogue.missingModels(family: f, variant: v, installed: installedIds).isEmpty
     }
 
     public var currentValues: (bpm: Int?, length: Double?) {
@@ -577,12 +423,12 @@ public final class AppModel {
     public func generate() {
         guard let pid = selectedProjectID else { showToast("Create a project first"); return }
         let d = makeDraftRequest()
-        let problems = Catalogue.validate(d, installed: requireInstalledModels ? installedComponents : nil)
-        // The first thing missing is said; a missing model alone opens the install sheet.
+        let problems = Catalogue.validate(d, installed: requireInstalledModels ? installedIds : nil)
+        // The first thing missing is said; a missing model alone opens the Models sheet on it.
         if let p = problems.first(where: { $0.code != .modelMissing }) {
             generateProblem = p; return
         }
-        if problems.contains(where: { $0.code == .modelMissing }) { openInstall(draft.family, draft.variant); return }
+        if problems.contains(where: { $0.code == .modelMissing }) { openModels(forMusic: draft.family, draft.variant); return }
         var seeds: [UInt64]?
         if !draft.randomSeed {
             guard let s = UInt64(draft.seedText.trimmingCharacters(in: .whitespaces)) else {
@@ -610,7 +456,7 @@ public final class AppModel {
     }
 
     public var enhanceBusy: Bool { enhanceState != .idle }
-    public var rewriterInstalled: Bool { installedModels.rewriterBytes != nil }
+    public var rewriterInstalled: Bool { installedIds.contains(StoreModels.rewriter) }
 
     private func setEnhanceNote(_ text: String?, error: Bool = false) { enhanceNote = text; enhanceNoteIsError = error }
 
@@ -624,14 +470,16 @@ public final class AppModel {
             setEnhanceNote("Write a few words first: there is nothing to build on", error: true); return
         }
         guard rewriterInstalled else {
-            setEnhanceNote("The prompt enhancer is not installed. Install it in Settings, under Prompt enhancer (about 5.2 GB).", error: true); return
+            // The Enhance toggle opens the Models sheet on Gemma.
+            setEnhanceNote("The prompt enhancer is not installed. Install it in Models.", error: true)
+            openModels(forEnhance: true)
+            return
         }
         guard let host else { setEnhanceNote("No engine is attached: the bundled qmc-engine is missing.", error: true); return }
         let family = draft.family
         let id = "enhance-" + UUID().uuidString.prefix(8)
-        let cmd = EnhanceCommand(
-            id: id, weights: ["rewriter": ModelLayout.rewriterDir(settings.modelsURL(in: paths)).path], target: family, prompt: original,
-            instrumental: draft.instrumental, hasLyrics: !draft.lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, language: draft.language)
+        let instrumental = draft.instrumental, hasLyrics = !draft.lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let language = draft.language
         enhanceRequestID = id
         let waiting = queue.runningRequestID != nil
         enhanceState = waiting ? .waiting : .running
@@ -643,6 +491,16 @@ public final class AppModel {
                 return
             }
             await MainActor.run { [weak self] in if self?.enhanceState == .waiting { self?.enhanceState = .running; self?.setEnhanceNote("Rewriting…") } }
+            // The rewriter's files are leased for the rewrite; a warm engine that keeps the rewriter loaded holds the lease on.
+            let handle: JobModelsHandle?
+            do { handle = try await self?.jobModels?.beginRewriter() } catch {
+                queue.releaseEngine()
+                await MainActor.run { [weak self] in self?.enhanceEnded(); self?.setEnhanceNote(error.localizedDescription, error: true) }
+                return
+            }
+            let cmd = EnhanceCommand(
+                id: id, weights: handle?.weights ?? .empty, target: family, prompt: original,
+                instrumental: instrumental, hasLyrics: hasLyrics, language: language)
             let box = LockedBox<EngineEvent?>(nil)
             let outcome = await host.enhance(cmd) { ev in
                 switch ev {
@@ -654,6 +512,7 @@ public final class AppModel {
                 default: break
                 }
             }
+            await handle?.end(outcome)
             queue.releaseEngine()
             await MainActor.run { [weak self] in self?.enhanceFinished(outcome, result: box.get, original: original, family: family) }
         }
@@ -691,14 +550,12 @@ public final class AppModel {
             let text: String
             switch code {
             case "busy": text = "The engine is busy. Try again in a moment."
-            case "weights": text = message.isEmpty ? "The enhancer's files are missing or damaged. Reinstall it in Settings." : message + " Reinstall it in Settings, under Prompt enhancer."
+            case "weights": text = message.isEmpty ? "The enhancer's files are missing or damaged. Reinstall it in Models." : message + " Reinstall it in Models."
             default: text = message.isEmpty ? code : message
             }
             setEnhanceNote(text, error: true)
         case .died(let reason, _, _):
             setEnhanceNote(reason, error: true)
-        case .converted:
-            setEnhanceNote("The enhancer returned nothing.", error: true)
         }
     }
 
@@ -719,61 +576,6 @@ public final class AppModel {
         draft = d
         applyingEnhance = false
         setEnhanceNote(nil)
-    }
-
-    // MARK: - The enhancer's installation (Settings → Prompt enhancer)
-
-    public var rewriterInstallStatus: String? {
-        guard let p = rewriterInstall else { return nil }
-        switch p.phase {
-        case .preparing: return "Preparing…"
-        case .downloading: return "Downloading \(Fmt.gb(p.downloadedBytes)) of \(Fmt.gb(p.downloadTotal))"
-        case .converting: return "Placing the files…"
-        case .finishing, .done: return "Cleaning up…"
-        }
-    }
-
-    /// Installs the rewriter through the installer (pinned revision, resume, local cache, checksums); said in place on failure.
-    public func installEnhancer() {
-        guard rewriterInstall == nil else { return }
-        rewriterError = nil
-        rewriterInstall = InstallProgress()
-        let inst = makeInstaller()
-        rewriterInstaller = inst
-        rewriterTask = Task { [weak self] in
-            do {
-                try await inst.installRewriter { p in Task { @MainActor [weak self] in if self?.rewriterInstall != nil { self?.rewriterInstall = p } } }
-                await MainActor.run { [weak self] in self?.rewriterInstallEnded(nil) }
-            } catch {
-                await MainActor.run { [weak self] in self?.rewriterInstallEnded(error) }
-            }
-        }
-    }
-
-    private func rewriterInstallEnded(_ error: Error?) {
-        rewriterInstall = nil
-        rewriterInstaller = nil
-        rewriterTask = nil
-        if let error {
-            if (error as? InstallError) == .cancelled { showToast("Installation cancelled") } else { rewriterError = error.localizedDescription }
-        } else {
-            showToast("The prompt enhancer is installed")
-        }
-        refreshStatus()
-    }
-
-    public func cancelEnhancerInstall() { rewriterInstaller?.cancel() }
-
-    /// Removes the rewriter's files (the engine releases it with its other models when it is next unloaded; a running rewrite is not interrupted:
-    /// the button is disabled while one runs).
-    public func removeEnhancer() {
-        guard enhanceState == .idle, rewriterInstall == nil else { return }
-        let freed = ModelInstaller.removeRewriter(models: settings.modelsURL(in: paths))
-        rewriterError = nil
-        // the engine may hold the rewriter resident: drop it so the memory goes back, and no file is read after this
-        if let h = host, h.isRunning, !h.isBusy { Task { try? await h.unload() } }
-        refreshStatus()
-        showToast("The prompt enhancer was removed (\(Fmt.gb(freed)) freed)")
     }
 
     // MARK: - Reuse
@@ -895,7 +697,7 @@ public final class AppModel {
     @discardableResult
     public func handleEscape() -> Bool {
         if popup != .none { popup = .none; return true }
-        if installSheet != nil { installSheet = nil; return true }
+        if showModels { closeModels(); return true }
         return false
     }
 
@@ -946,225 +748,59 @@ public final class AppModel {
     public func showsTakeActions(_ id: String) -> Bool { hoveredTakeID == id }
     public func showsProjectActions(_ id: String) -> Bool { hoveredProjectID == id && renamingProjectID != id }
 
-    // MARK: - Install sheet and installer
+    // MARK: - Models sheet (QuantumModels)
 
-    public func openInstall(_ f: Family, _ v: String, changingPrecision: Bool = false) {
+    /// Opens the Models sheet. `focus` names the row a job needs and why (the sheet's reason banner).
+    public func openModels(focus: ModelsFocus? = nil) {
         popup = .none
-        // The installation in progress for this variant: the sheet shows its steps again.
-        if let run = installRun, run.family == f, run.variant == v { installSheet = run; return }
-        refreshStatus()
-        var s = InstallSheetState(family: f, variant: v, freeBytes: freeBytes, ramBytes: ProcessInfo.processInfo.physicalMemory,
-                                  models: installedModels)
-        s.planProvider = { [weak self] models, v, b in self?.makeInstaller().plan(variant: v, bits: b, models: models) }
-        s.changing = changingPrecision
-        s.bits = s.recommendedBits
-        if changingPrecision, let cur = installedModels.bestBits(variant: v) {
-            // Offer the other precision first.
-            s.bits = cur == s.recommendedBits ? (cur == 8 ? 6 : 8) : s.recommendedBits
+        models.focus = focus
+        if let focus { models.applyFocus(focus) }
+        showModels = true
+    }
+
+    public func closeModels() { showModels = false }
+
+    /// The composer's "missing model" path: the row of the model the family needs is focused, "<Family> needs <model>.".
+    public func openModels(forMusic f: Family, _ v: String?) {
+        let missing = Catalogue.missingModels(family: f, variant: v, installed: installedIds)
+        let target = missing.first ?? StoreModels.ids(family: f, variant: v)[0]
+        let row = modelSource.row(for: target)
+        let name = row?.title ?? modelSource.displayName(target)
+        openModels(focus: ModelsFocus(target: row?.id ?? target, reason: "\(Catalogue.info(f).label) needs \(name)."))
+    }
+
+    /// The Enhance toggle: the sheet focused on Gemma.
+    public func openModels(forEnhance _: Bool) {
+        let row = modelSource.row(for: StoreModels.rewriter)
+        openModels(focus: ModelsFocus(target: row?.id ?? StoreModels.rewriter, reason: "Enhance needs \(row?.title ?? "Gemma 4 E4B")."))
+    }
+
+    /// The download in progress, for the status bar (shown while the sheet is closed).
+    public var activeDownload: (row: ModelRow, progress: DownloadProgress)? {
+        for row in models.rows {
+            if case .downloading(let p)? = models.activities[row.id] { return (row, p) }
         }
-        installSheet = s
+        return nil
     }
-
-    /// The installer for the current models folder (also used by tests with a stub session).
-    func makeInstaller() -> ModelInstaller {
-        let cache = settings.localHFCache.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
-        var cfg = ModelInstaller.Config(models: settings.modelsURL(in: paths), localHFCache: cache)
-        cfg.sources = installSources
-        if let b = installBaseURL { cfg.baseURL = b }
-        if let sc = installSession { cfg.sessionConfiguration = sc }
-        let store = tokens
-        cfg.token = { store.read() }
-        let conv: ModelConverter = host ?? NoConverter()
-        return ModelInstaller(config: cfg, converter: conv)
-    }
-
-    private struct NoConverter: ModelConverter {
-        func convert(_ cmd: ConvertCommand, onEvent: @escaping @Sendable (EngineEvent) -> Void) async -> GenerateOutcome {
-            .died(reason: "No engine is attached: the bundled qmc-engine is missing.", exitCode: nil, signal: nil)
-        }
-        func cancel(id: String) {}
-    }
-
-    public func install() {
-        guard var s = installSheet, !s.isInstalling else { return }
-        if s.doesNotFitSentence != nil {
-            s.message = "This model does not fit this Mac: " + (s.doesNotFitSentence ?? "")
-            installSheet = s
-            return
-        }
-        if s.diskShort {
-            s.message = InstallError.notEnoughDisk(needed: s.neededBytes(bits: s.bits), free: s.freeBytes, volume: Disk.volumeName(of: settings.modelsURL(in: paths))).localizedDescription
-            installSheet = s
-            return
-        }
-        if installRun != nil { s.message = "Another installation is running."; installSheet = s; return }
-        if queue.runningRequestID != nil { s.message = InstallError.engineBusy.localizedDescription; installSheet = s; return }
-        // A licence-gated model: Install stays clickable and says what is missing (the token field is outlined).
-        let gate = s.gate
-        if gate != nil {
-            let typed = s.tokenField.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !typed.isEmpty { saveToken(typed); s.tokenField = "" }
-            if (tokens.read() ?? "").isEmpty {
-                s.accessState = .noToken
-                s.tokenOutlined = true
-                installSheet = s
-                return
-            }
-        }
-        s.tokenOutlined = false
-        s.progress = InstallProgress()
-        s.error = nil
-        s.message = nil
-        installSheet = s
-        installRun = s
-        let inst = makeInstaller()
-        installer = inst
-        let family = s.family, variant = s.variant, bits = s.bits, changing = s.changing
-        let baseURL = installBaseURL ?? URL(string: "https://huggingface.co")!
-        let sessionConfig = installSession
-        let store = tokens
-        installTask = Task { [weak self] in
-            // The gate first: nothing is downloaded (or written) before a weight file resolves with this token.
-            if let gate {
-                let state = await HFAccess.check(gate: gate, token: store.read(), baseURL: baseURL,
-                                                 sessionConfiguration: sessionConfig?() ?? .ephemeral)
-                if state != .ok {
-                    await MainActor.run { [weak self] in self?.installBlocked(by: state) }
-                    return
-                }
-                await MainActor.run { [weak self] in self?.recordAccess(state) }
-            }
-            do {
-                try await inst.install(variant: variant, bits: bits) { p in
-                    Task { @MainActor [weak self] in self?.installProgressed(p) }
-                }
-                await MainActor.run { [weak self] in self?.installFinished(family, variant, bits, changing: changing, error: nil) }
-            } catch {
-                await MainActor.run { [weak self] in self?.installFinished(family, variant, bits, changing: changing, error: error) }
-            }
-        }
-    }
-
-    /// The gate refused: the installation never started; the sheet says why and the token field is outlined.
-    private func installBlocked(by state: AccessState) {
-        installer = nil
-        installTask = nil
-        installRun = nil
-        recordAccess(state)
-        installSheet?.progress = nil
-        installSheet?.accessState = state
-        installSheet?.tokenOutlined = true
-        installSheet?.message = nil
-        refreshStatus()
-    }
-
-    private func recordAccess(_ state: AccessState) {
-        tokenAccess = state
-        installSheet?.accessState = state
-    }
-
-    /// "Check access": puts the typed token into the Keychain (when there is one) and resolves a weight file of the pinned revision.
-    public func checkAccess() {
-        guard var s = installSheet, let gate = s.info.gate, s.accessState != .checking else { return }
-        let typed = s.tokenField.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !typed.isEmpty { saveToken(typed); s.tokenField = "" }
-        s.message = nil
-        let token = tokens.read()
-        if (token ?? "").isEmpty {
-            s.accessState = .noToken; s.tokenOutlined = true
-            installSheet = s
-            return
-        }
-        s.accessState = .checking
-        s.tokenOutlined = false
-        installSheet = s
-        let baseURL = installBaseURL ?? URL(string: "https://huggingface.co")!
-        let cfg = installSession?() ?? .ephemeral
-        Task { [weak self] in
-            let state = await HFAccess.check(gate: gate, token: token, baseURL: baseURL, sessionConfiguration: cfg)
-            await MainActor.run { [weak self] in
-                self?.recordAccess(state)
-                self?.installSheet?.tokenOutlined = state != .ok
-            }
-        }
-    }
-
-    private func installProgressed(_ p: InstallProgress) {
-        guard installRun != nil else { return }
-        installRun?.progress = p
-        if installSheet != nil, installSheet?.variant == installRun?.variant { installSheet?.progress = p }
-    }
-
-    private func installFinished(_ f: Family, _ v: String, _ bits: Int, changing: Bool, error: Error?) {
-        installer = nil
-        installTask = nil
-        installRun = nil
-        if let error {
-            let cancelled = (error as? InstallError) == .cancelled
-            if cancelled { installSheet = nil; showToast("Installation cancelled") }
-            else if installSheet != nil {
-                installSheet?.progress = nil
-                installSheet?.error = error.localizedDescription
-            } else { showToast(error.localizedDescription) }
-            refreshStatus()
-            return
-        }
-        if changing { InstalledModels.removeOtherPrecisions(variant: v, keeping: bits, models: settings.modelsURL(in: paths)) }
-        installSheet = nil
-        refreshStatus()
-        showToast("\(ModelNames.name(family: f, variant: v)) is installed (\(bits) bits)")
-    }
-
-    /// "Cancel installation": everything this installation downloaded or wrote is deleted.
-    public func cancelInstall() {
-        if installer != nil { installer?.cancel() } else { installSheet = nil }
-    }
-
-    /// "Continue in background": the sheet closes, the status bar shows the installation.
-    public func continueInBackground() { installSheet = nil }
 
     public var installStatusText: String? {
-        guard let run = installRun, let p = run.progress else { return nil }
-        let name = ModelNames.shortName(family: run.family, variant: run.variant)
-        switch p.phase {
-        case .preparing: return "Installing \(name)…"
-        case .downloading:
-            return "Installing \(name) · downloading \(Fmt.gb(p.downloadedBytes)) / \(Fmt.gb(p.downloadTotal))"
-        case .converting:
-            return p.tensors > 0 ? "Installing \(name) · converting \(p.tensor) / \(p.tensors) tensors" : "Installing \(name) · converting"
-        case .finishing, .done: return "Installing \(name) · cleaning up"
-        }
+        guard let (row, p) = activeDownload else { return nil }
+        return p.verifying ? "Installing \(row.title) · verifying" : "Installing \(row.title) · \(Fmt.gb(p.doneBytes)) / \(Fmt.gb(p.totalBytes))"
     }
 
-    /// The "read" link of the install sheet: the licence text of the family's weights.
-    public func openLicence(_ f: Family) {
-        if let u = URL(string: Catalogue.info(f).licence.url) { NSWorkspace.shared.open(u) }
+    /// Queued requests that read any of the store models `ids` (the remove dialog says how many will ask again).
+    func queuedJobs(using ids: [String]) -> Int {
+        let set = Set(ids)
+        return (queueSnapshot?.waiting ?? []).filter { !set.isDisjoint(with: StoreModels.ids(family: $0.family, variant: $0.variant)) }.count
     }
 
-    /// Any link of the sheet (a further licence, the model page where the licence is accepted).
-    public func openLink(_ url: String) {
-        if let u = URL(string: url) { NSWorkspace.shared.open(u) }
-    }
-
-    /// Row menu → Remove…: asks first (`pendingRemoveModel`), `confirmRemoveModel` deletes.
-    public func removeModel(_ f: Family, _ v: String) {
-        popup = .none
-        pendingRemoveModel = (f, v)
-    }
-
-    public func confirmRemoveModel() {
-        guard let (f, v) = pendingRemoveModel else { return }
-        pendingRemoveModel = nil
-        let freed = InstalledModels.remove(variant: v, models: settings.modelsURL(in: paths))
-        refreshStatus()
-        showToast("Removed \(ModelNames.name(family: f, variant: v)) · \(Fmt.gb(freed)) freed")
-    }
-
-    public func changePrecision(_ f: Family, _ v: String) { openInstall(f, v, changingPrecision: true) }
-
-    public func showModelInFinder(_ f: Family, _ v: String) {
-        let url = settings.modelsURL(in: paths)
-        NSWorkspace.shared.activateFileViewerSelecting([FileManager.default.fileExists(atPath: url.path) ? url : paths.root])
+    /// Removing or switching a model in the Models sheet: a warm engine that still holds it lets go first (its lease ends), then the
+    /// store collects garbage. A running job keeps its own lease, so its blobs stay until it ends.
+    func releaseWarm(ifHolding ids: [String]) async {
+        let warm = modelSource.warm
+        guard warm.holds(anyOf: ids) else { return }
+        if let h = host, h.isRunning, !h.isBusy { try? await h.unload() }
+        await warm.release(anyOf: ids)
     }
 
     // MARK: - Settings
@@ -1183,33 +819,7 @@ public final class AppModel {
         saveSettings()
     }
 
-    public func setModelsFolder(_ url: URL?) {
-        settings.modelsFolder = url?.path
-        modelsBox.set(settings.modelsURL(in: paths))
-        saveSettings()
-        refreshStatus()
-    }
-
-    /// The hidden development key `localHFCache` (no UI): a Hugging Face hub cache read in place of a download.
-    public func setLocalHFCache(_ path: String?) { settings.localHFCache = path; saveSettings() }
-
-    public func chooseModelsFolder() {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
-        p.message = "Choose the models folder"
-        if p.runModal() == .OK, let u = p.url { setModelsFolder(u) }
-    }
-
     public func showLibraryInFinder() { NSWorkspace.shared.activateFileViewerSelecting([paths.root]) }
-
-    public func saveToken(_ t: String) {
-        let trimmed = t.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { tokens.clear() } else if !tokens.write(trimmed) { showToast("The Keychain refused the token") }
-        tokenIsSet = tokens.read() != nil
-        tokenAccess = .unchecked
-        tokenDraft = nil
-    }
-
 
     // MARK: - Toast, prefs, shutdown
 
@@ -1243,9 +853,11 @@ public final class AppModel {
         statusTimer?.invalidate()
         if let k = keyMonitor { NSEvent.removeMonitor(k); keyMonitor = nil }
         queue.cancelRunning()
-        guard let host else { return }
+        // The engine stops, then every lease the app holds for it is given back: nothing is left under lease after Quit (I5).
+        let warm = modelSource.warm
+        let host = self.host
         let sem = DispatchSemaphore(value: 0)
-        Task.detached { await host.stopAndWait(); sem.signal() }
+        Task.detached { await host?.stopAndWait(); await warm.releaseAll(); sem.signal() }
         _ = sem.wait(timeout: .now() + 12)
     }
 

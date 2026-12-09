@@ -12,7 +12,6 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         XCTAssertEqual(p.audioURL(takeID: "t1").path, "/tmp/qmc-x/audio/t1.wav")
         XCTAssertEqual(p.peaksURL(takeID: "t1").path, "/tmp/qmc-x/peaks/t1.json")
         XCTAssertEqual(p.settingsURL.path, "/tmp/qmc-x/settings.json")
-        XCTAssertEqual(p.modelsDir.path, "/tmp/qmc-x/models")
         XCTAssertEqual(p.logsDir.path, "/tmp/qmc-x/logs")
         XCTAssertEqual(Paths.standard(homeDirectory: home, environment: ["QMC_DATA_ROOT": "  "]).root.lastPathComponent,
                        "com.exalandru.qmc")
@@ -25,12 +24,13 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         var s = Settings()
         s.defaultFormat = .flac
         s.idleUnloadSeconds = 90
-        s.rewriterInstalled = true
-        s.modelsFolder = "$QUANTUM_DEV_DATA/QMC/models"
         try s.save(to: url)
         XCTAssertEqual(Settings.load(from: url), s)
-        XCTAssertEqual(s.modelsURL(in: Paths(root: dir)).path, "$QUANTUM_DEV_DATA/QMC/models")
-        XCTAssertEqual(Settings().modelsURL(in: Paths(root: dir)).path, dir.appendingPathComponent("models").path)
+        // keys of the pre-store installer (models folder, rewriter flag, HF cache) are ignored: models live in the shared store
+        try Data(#"{"defaultFormat":"flac","modelsFolder":"/old","rewriterInstalled":true,"localHFCache":"/hf"}"#.utf8).write(to: url)
+        XCTAssertEqual(Settings.load(from: url), Settings(defaultFormat: .flac))
+        let saved = String(decoding: try { try Settings.load(from: url).save(to: url); return try Data(contentsOf: url) }(), as: UTF8.self)
+        for k in ["modelsFolder", "rewriterInstalled", "localHFCache"] { XCTAssertFalse(saved.contains(k), k) }
         // unknown keys ignored, missing keys defaulted, bad enum value falls back
         try Data(#"{"defaultFormat":"mp3","future":1}"#.utf8).write(to: url)
         XCTAssertEqual(Settings.load(from: url).defaultFormat, .wav)
@@ -67,20 +67,15 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         XCTAssertTrue(Catalogue.info(.acestep).fields.contains(.timeSignature))
     }
 
-    func testSharedAceComponentsListedOnce() throws {
-        let turbo = try XCTUnwrap(Catalogue.variant(.acestep, "turbo"))
-        let sft = try XCTUnwrap(Catalogue.variant(.acestep, "sft"))
-        XCTAssertEqual(Set(turbo.components).intersection(sft.components), ["acestep-shared"])
-        XCTAssertEqual(Catalogue.components.filter { $0.id == "acestep-shared" }.count, 1)
-        // with turbo installed, SFT misses only its own DiT
-        let missing = Catalogue.missingComponents(family: .acestep, variant: "sft", installed: ["acestep-shared", "acestep-turbo"])
-        XCTAssertEqual(missing.map(\.id), ["acestep-sft"])
-        // Sizes are the sums of the pinned revisions' files (`ModelSources`), measured, no longer the 0.3 tables' estimates.
-        XCTAssertEqual(missing[0].downloadBytes, 19_953_255_715)
-        XCTAssertEqual(Catalogue.component("acestep-shared")?.downloadBytes, 9_970_981_039)
-        for v in Catalogue.families.flatMap(\.variants) {
-            for c in v.components { XCTAssertNotNil(Catalogue.component(c), "\(v.id) → \(c)") }
-        }
+    func testStoreModelsOfEveryVariant() throws {
+        XCTAssertEqual(StoreModels.ids(family: .acestep, variant: "turbo"), ["acestep-15-xl-turbo"])
+        XCTAssertEqual(StoreModels.ids(family: .acestep, variant: "sft"), ["acestep-15-xl-sft"])
+        XCTAssertEqual(StoreModels.ids(family: .stableaudio3, variant: "medium"), ["sa3-medium"])
+        XCTAssertEqual(StoreModels.ids(family: .heartmula, variant: "happy-new-year"), ["heartmula-3b", "heartmula-tokenizer"])
+        XCTAssertEqual(StoreModels.ids(family: .minimax3, variant: "music-3"), ["minimax-music3-gguf"])
+        // with turbo installed, SFT misses its own model (the shared parts are inside each model)
+        XCTAssertEqual(Catalogue.missingModels(family: .acestep, variant: "sft", installed: ["acestep-15-xl-turbo"]), ["acestep-15-xl-sft"])
+        XCTAssertEqual(Catalogue.missingModels(family: .heartmula, variant: "happy-new-year", installed: ["heartmula-3b"]), ["heartmula-tokenizer"])
     }
 
     func testValidateSaysWhatIsMissing() {
@@ -110,10 +105,10 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         // unknown variant
         XCTAssertEqual(Catalogue.validate(Support.draft(.acestep, variant: "base")).map(\.code), [.unknownVariant])
         // model missing
-        let m = Catalogue.validate(Support.draft(.acestep, variant: "sft"), installed: ["acestep-shared"])
+        let m = Catalogue.validate(Support.draft(.acestep, variant: "sft"), installed: ["acestep-15-xl-turbo"])
         XCTAssertEqual(m.map(\.code), [.modelMissing])
         XCTAssertEqual(m[0].message, "Download ACE-Step 1.5 XL XL SFT…")
-        XCTAssertEqual(Catalogue.validate(Support.draft(.acestep, variant: "sft"), installed: ["acestep-shared", "acestep-sft"]), [])
+        XCTAssertEqual(Catalogue.validate(Support.draft(.acestep, variant: "sft"), installed: ["acestep-15-xl-sft"]), [])
     }
 
     func testSettingsSummaryAndDisplayHelpers() throws {
@@ -152,22 +147,11 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         XCTAssertEqual(Catalogue.variant(.minimax3, "music-3")?.speedNote, "slow (~6× real time)")
         XCTAssertNil(Catalogue.variant(.acestep, "sft")?.speedNote)
         let heart = Catalogue.variant(.heartmula, "happy-new-year")!
-        let gb = Double(Catalogue.missingComponents(family: .heartmula, variant: heart.id, installed: []).reduce(0) { $0 + $1.downloadBytes }) / 1e9
-        // The plan's catalogue said ~8 GB (the 8-bit song model plus an fp16 codec); the installer downloads the official
-        // fp32 repositories at their pinned revisions: 15.75 GB song model + tokenizer + 6.64 GB codec = 22.40 GB.
-        XCTAssertEqual(gb, 22.4, accuracy: 0.05)
+        XCTAssertEqual(heart.id, "happy-new-year")
+        // the size is the store's: the Models sheet shows the catalogue's bytes (`ModelSource.downloadBytes`), not a table of this app
     }
 
-    func testEveryFamilyHasALicenceAndEveryComponentACaption() {
-        let names = Dictionary(uniqueKeysWithValues: Catalogue.families.map { ($0.family, $0.licence.name) })
-        XCTAssertEqual(names[.acestep], "MIT")
-        XCTAssertEqual(names[.stableaudio3], "Stability AI Community")
-        XCTAssertEqual(names[.heartmula], "Apache-2.0")
-        XCTAssertEqual(names[.minimax3], "MiniMax-Music3 Community")
-        for f in Catalogue.families { XCTAssertTrue(f.licence.url.hasPrefix("https://"), f.label) }
-        for c in Catalogue.components { XCTAssertFalse(c.caption.isEmpty, c.id) }
-        XCTAssertEqual(Catalogue.component("acestep-sft")?.caption, "diffusion model, 5.0B")
-        XCTAssertEqual(Catalogue.component("acestep-shared")?.caption, "planner 4.2B · text encoder 0.6B · VAE (kept as is)")
+    func testMeasuredMemoryOfTheFamilies() {
         XCTAssertEqual(Catalogue.variant(.acestep, "sft")?.memoryGB[8], 12.99, "measured peak footprint (tools/bench/footprints-acestep.json)")
         XCTAssertEqual(Catalogue.variant(.acestep, "sft")?.memoryMeasured, true)
     }

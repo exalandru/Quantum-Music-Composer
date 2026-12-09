@@ -10,39 +10,6 @@ public enum ComposeField: String, Codable, CaseIterable, Sendable {
     case lyrics, instrumental, bpm, key, timeSignature, duration, language
 }
 
-/// A downloadable piece of a model. Shared pieces (the ACE-Step VAE, text encoder and planner) are listed once and
-/// referenced by every variant that needs them.
-public struct ModelComponent: Equatable, Sendable, Identifiable {
-    public var id: String
-    public var label: String
-    /// Download size: the sum of the pinned revision's files (`ModelSources`).
-    public var downloadBytes: Int64
-    /// What the part is, under its name in the install sheet ("diffusion model, 5.0B").
-    public var caption: String = ""
-    /// The part several precisions or variants of a family share: its own converted directory, kept while any model of the
-    /// family needs it (ACE-Step / Stable Audio 3 `*-shared`, HeartMuLa's codec).
-    public var isShared: Bool { id.hasSuffix("-shared") || id == "heartmula-codec" }
-    /// What the installing step lists for a shared part ("text encoder · VAE · planner").
-    public var sharedSummary: String { id == "heartmula-codec" ? "HeartCodec audio decoder" : "text encoder · VAE · planner" }
-}
-
-/// A model's licence: the name the install sheet shows and the page its "read" link opens.
-public struct Licence: Equatable, Sendable {
-    public var name: String
-    public var url: String
-}
-
-/// A licence-gated repository: its weights are served only to an account that accepted the licence on the model page, so the
-/// install sheet asks for a Hugging Face token and checks access (`HFAccess`) before anything is downloaded.
-public struct Gate: Equatable, Sendable {
-    /// Where the licence is accepted.
-    public var modelPage: String
-    /// The pinned repository and the weight file whose resolution answers for access (never the README: it answers 200
-    /// before the licence is accepted).
-    public var repo: SourceRepo
-    public var probeFile: String
-}
-
 public struct ParamControl: Equatable, Sendable {
     public enum Kind: String, Sendable { case int, float, bool }
     public var key: String
@@ -61,7 +28,6 @@ public struct Variant: Equatable, Sendable, Identifiable {
     /// Defaults of the generation settings (0.3 ParamSpecs, `by_model` resolved).
     public var defaults: JSONObject
     public var controls: [ParamControl]
-    public var components: [String]
     /// Longest song the model makes, in seconds.
     public var maxDuration: Double
     /// Shortest song the model makes, in seconds (the engine's own floor).
@@ -82,19 +48,13 @@ public struct FamilyInfo: Equatable, Sendable, Identifiable {
     public var promptLabel: String
     public var promptPlaceholder: String
     public var promptHelp: String
-    /// Licence of the weights, verified against the model cards (checked against the model cards).
-    public var licence: Licence
-    /// Further licences that apply to the install (Stable Audio 3: the Gemma terms of its text encoder).
-    public var extraLicences: [Licence] = []
-    /// Set for a licence-gated family.
-    public var gate: Gate? = nil
-    /// Set for a family served by an interim runtime (MiniMax Music 3, plan D9): the install sheet says so instead of offering a precision.
+    /// Set for a family served by an interim runtime (MiniMax Music 3, plan D9). Licences are the store's: the Models sheet shows them
+    /// from the catalogue and the model manifest.
     public var interimNote: String? = nil
     public var variants: [Variant]
     var defaultVariantID: String
     /// `true` when the family cannot sing (no lyrics, no instrumental switch): lyrics are kept but unused.
     public var instrumentalOnly: Bool { !fields.contains(.lyrics) }
-    public var licences: [Licence] { [licence] + extraLicences }
     public var defaultVariant: Variant { variants.first { $0.id == defaultVariantID } ?? variants[0] }
 }
 
@@ -145,43 +105,6 @@ public enum Catalogue {
     private static let GB: Double = 1_000_000_000
     private static func bytes(_ gb: Double) -> Int64 { Int64(gb * GB) }
 
-    // MARK: Components
-
-    public static let components: [ModelComponent] = [
-        // ACE-Step: shared parts once (text encoder + VAE of the Ace-Step1.5 bundle, the 4B planner). Real sizes: the sum of
-        // the files the installer downloads at the pinned revisions (`ModelSources`).
-        .init(id: "acestep-shared", label: "ACE-Step parts shared by Turbo and SFT",
-              downloadBytes: ModelSources.aceStepRoot.totalBytes + ModelSources.aceStepPlanner.totalBytes, caption: "planner 4.2B · text encoder 0.6B · VAE (kept as is)"),
-        .init(id: "acestep-turbo", label: "ACE-Step XL Turbo", downloadBytes: ModelSources.aceStepTurbo.totalBytes,
-              caption: "diffusion model, 5.0B"),
-        .init(id: "acestep-sft", label: "ACE-Step XL SFT", downloadBytes: ModelSources.aceStepSFT.totalBytes,
-              caption: "diffusion model, 5.0B"),
-        // Stable Audio 3 Medium: the root files of the one repository (DiT + SAME decoder in `model.safetensors`) and the T5Gemma
-        // encoder folder. Real sizes at the pinned revision (`ModelSources.stableAudio3Medium`).
-        .init(id: "stableaudio3-medium", label: "Stable Audio 3 Medium",
-              downloadBytes: ModelSources.stableAudio3Medium.topLevelFiles.reduce(0) { $0 + $1.bytes }, caption: "diffusion model 1.4B · SAME autoencoder"),
-        .init(id: "stableaudio3-shared", label: "T5Gemma text encoder",
-              downloadBytes: ModelSources.stableAudio3Medium.totalBytes - ModelSources.stableAudio3Medium.topLevelFiles.reduce(0) { $0 + $1.bytes },
-              caption: "0.3B · kept with the SAME decoder"),
-        // HeartMuLa 3B (happy-new-year): the three repositories the engine's `convert` reads, at the revisions P7a pinned
-        // (`ModelSources.heartMuLa*`): the song model (4 fp32 shards) and its tokenizer repo, and HeartCodec (2 shards).
-        .init(id: "heartmula-codec", label: "HeartCodec", downloadBytes: ModelSources.heartMuLaCodec.totalBytes, caption: "audio codec · decoder kept at full precision"),
-        .init(id: "heartmula-3b-happy-new-year", label: "HeartMuLa 3B (happy-new-year)",
-              downloadBytes: ModelSources.heartMuLaLM.totalBytes + ModelSources.heartMuLaGen.totalBytes, caption: "song model 3B · tokenizer"),
-        // MiniMax Music 3 (interim runtime): the 0.3 Q8 GGUF set, two rows as the install sheet draws them (sheet F). Real sizes: the files of the
-        // pinned revision (`ModelSources.miniMaxQ8`); nothing is converted, so what is kept is what is downloaded.
-        .init(id: "minimax3-planner", label: "Planner 8B", downloadBytes: ModelSources.miniMaxQ8.files.first { $0.path == ModelSources.miniMaxPlannerFile }!.bytes,
-              caption: "Q8 GGUF"),
-        .init(id: "minimax3-synth", label: "Depth decoder, diffusion model, VAE",
-              downloadBytes: ModelSources.miniMaxQ8.totalBytes - ModelSources.miniMaxQ8.files.first { $0.path == ModelSources.miniMaxPlannerFile }!.bytes,
-              caption: "Q8 / F32 GGUF"),
-    ]
-
-    public static func component(_ id: String) -> ModelComponent? { components.first { $0.id == id } }
-
-    /// The component ids of a variant (what `InstalledModels.componentIDs` marks installed together).
-    public static func components(ofVariant family: Family, _ variant: String) -> [String] { Self.variant(family, variant)?.components ?? [] }
-
     // MARK: Controls
 
     private static func control(_ key: String, _ label: String, _ kind: ParamControl.Kind,
@@ -210,19 +133,16 @@ public enum Catalogue {
             promptLabel: "Style prompt",
             promptPlaceholder: "melancholic indie folk, fingerpicked guitar, warm female vocals, intimate",
             promptHelp: "Genre, instruments, mood and voice. Lyrics, tempo, key and language have their own fields.",
-            licence: Licence(name: "MIT", url: "https://github.com/ace-step/ACE-Step-1.5/blob/main/LICENSE"),
             variants: [
                 Variant(id: "turbo", label: "XL Turbo", summary: "8 steps, no guidance: the fastest",
                         defaults: ["steps": .int(8), "shift": .double(3), "planner": .bool(true),
                                    "plannerTemperature": .double(0.85)],
-                        controls: [aceSteps, aceShift, acePlanner, acePlannerTemp],
-                        components: ["acestep-shared", "acestep-turbo"], maxDuration: 600,
+                        controls: [aceSteps, aceShift, acePlanner, acePlannerTemp], maxDuration: 600,
                         memoryGB: [8: 11.99, 6: 11.98], memoryMeasured: true),
                 Variant(id: "sft", label: "XL SFT", summary: "32 steps with guidance",
                         defaults: ["steps": .int(32), "guidance": .double(4), "shift": .double(3),
                                    "planner": .bool(true), "plannerTemperature": .double(0.85)],
-                        controls: [aceSteps, aceGuidance, aceShift, acePlanner, acePlannerTemp],
-                        components: ["acestep-shared", "acestep-sft"], maxDuration: 600,
+                        controls: [aceSteps, aceGuidance, aceShift, acePlanner, acePlannerTemp], maxDuration: 600,
                         memoryGB: [8: 12.99, 6: 11.98], memoryMeasured: true),
             ], defaultVariantID: "sft"),
         FamilyInfo(
@@ -233,8 +153,6 @@ public enum Catalogue {
                 + "Synthwave, instrumental.\nGlobal Emotional Progression: …\nArrangement\nPrimary: …",
             promptHelp: "A description of the song, 1000 characters at most. The trained format is a structured "
                 + "caption; tempo and key come from their fields. Lyrics take section tags like [Verse].",
-            licence: Licence(name: "MiniMax-Music3 Community",
-                             url: "https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE"),
             interimNote: "MiniMax Music 3 runs on its own bundled runtime until our engine supports it: the weights are used as published "
                 + "(8 bits), no conversion. About 6× real time on this Mac: a 3-minute song takes ~18 minutes.",
             variants: [
@@ -245,8 +163,7 @@ public enum Catalogue {
                                            "Diffusion steps per eight-second window."),
                                    control("lmCfg", "Planner guidance", .float, 1, 4, 0.1, ""),
                                    control("ditCfg", "Synthesis guidance", .float, 1, 4, 0.1, ""),
-                                   control("topK", "Planner top-k", .int, 1, 200, 1, "")],
-                        components: ["minimax3-planner", "minimax3-synth"], maxDuration: 360,
+                                   control("topK", "Planner top-k", .int, 1, 200, 1, "")], maxDuration: 360,
                         speedNote: "slow (~6× real time)", memoryGB: [8: ModelFootprints.miniMaxPeakGB], memoryMeasured: true),
             ], defaultVariantID: "music-3"),
         FamilyInfo(
@@ -257,17 +174,11 @@ public enum Catalogue {
                 + "bassline, gated-reverb drums and a soaring lead.",
             promptHelp: "Describe the track like a catalogue entry: genre, instruments, mood, energy. "
                 + "Instrumental only. BPM and key are added to the prompt as text: hints, not controls.",
-            licence: Licence(name: "Stability AI Community",
-                             url: "https://huggingface.co/stabilityai/stable-audio-3-medium/blob/main/LICENSE.md"),
-            extraLicences: [Licence(name: "Gemma Terms of Use", url: "https://ai.google.dev/gemma/terms")],
-            gate: Gate(modelPage: "https://huggingface.co/stabilityai/stable-audio-3-medium", repo: ModelSources.stableAudio3Medium,
-                       probeFile: "model.safetensors"),
             variants: [
                 Variant(id: "medium", label: "Medium", summary: "the largest, up to 6 minutes",
                         defaults: ["steps": .int(8)],
                         controls: [control("steps", "Diffusion steps", .int, 1, 100, 1,
-                                           "Post-trained models are distilled for 8 steps.")],
-                        components: ["stableaudio3-medium", "stableaudio3-shared"], maxDuration: 380,
+                                           "Post-trained models are distilled for 8 steps.")], maxDuration: 380,
                         memoryGB: [8: 5.18, 6: 4.81], memoryMeasured: true),
             ], defaultVariantID: "medium"),
         FamilyInfo(
@@ -277,15 +188,13 @@ public enum Catalogue {
             promptPlaceholder: "synthwave, synthesizer, nostalgic, driving",
             promptHelp: "Comma-separated tags (genre, instruments, mood), not a description. HeartMuLa has no tempo, key or "
                 + "language control, and it is trained on sung songs: instrumental is a request, not a guarantee.",
-            licence: Licence(name: "Apache-2.0", url: "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year"),
             variants: [
                 Variant(id: "happy-new-year", label: "3B", summary: "the 3B song model (happy-new-year release)",
                         defaults: ["temperature": .double(1.0), "topK": .int(50), "cfgScale": .double(3.0)],
                         controls: [control("temperature", "Temperature", .float, 0.1, 2, 0.05, "Sampling temperature."),
                                    control("topK", "Top-k", .int, 1, 200, 1, "Tokens sampled from at each step."),
                                    control("cfgScale", "Guidance (CFG)", .float, 1, 10, 0.5,
-                                           "Classifier-free guidance for the tags and lyrics. 1 turns it off.")],
-                        components: ["heartmula-codec", "heartmula-3b-happy-new-year"], maxDuration: 360, minDuration: 1,
+                                           "Classifier-free guidance for the tags and lyrics. 1 turns it off.")], maxDuration: 360, minDuration: 1,
                         memoryGB: [8: 13.68, 6: 13.86], memoryMeasured: true),
             ], defaultVariantID: "happy-new-year"),
     ]
@@ -296,10 +205,10 @@ public enum Catalogue {
         id.flatMap { v in info(family).variants.first { $0.id == v } }
     }
 
-    /// Components of a variant that are not in `installed`, in install order.
-    public static func missingComponents(family: Family, variant: String?, installed: Set<String>) -> [ModelComponent] {
+    /// The store models a variant reads that are not in `installed` (store model ids).
+    public static func missingModels(family: Family, variant: String?, installed: Set<String>) -> [String] {
         guard let v = Self.variant(family, variant) else { return [] }
-        return v.components.filter { !installed.contains($0) }.compactMap(component)
+        return StoreModels.ids(family: family, variant: v.id).filter { !installed.contains($0) }
     }
 
     // MARK: Validation
@@ -307,7 +216,7 @@ public enum Catalogue {
     private static let keyPattern = #"^(C|C#|D|Eb|E|F|F#|G|Ab|A|Bb|B) (major|minor)$"#
 
     /// What stops Generate, in the order the UI shows it. `installed` (component ids) adds a `modelMissing` problem
-    /// when given; fields the family does not understand are not checked (they are kept, greyed, and not sent).
+    /// when given (store model ids); fields the family does not understand are not checked (they are kept, greyed, and not sent).
     public static func validate(_ d: DraftRequest, installed: Set<String>? = nil) -> [Problem] {
         var out: [Problem] = []
         let info = info(d.family)
@@ -359,7 +268,7 @@ public enum Catalogue {
         }
 
         if let installed {
-            let missing = missingComponents(family: d.family, variant: variant.id, installed: installed)
+            let missing = missingModels(family: d.family, variant: variant.id, installed: installed)
             if !missing.isEmpty {
                 add(.modelMissing, "variant", "Download \(info.label) \(variant.label)…")
             }

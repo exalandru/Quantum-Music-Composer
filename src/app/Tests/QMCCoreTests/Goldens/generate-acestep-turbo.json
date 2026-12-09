@@ -1,0 +1,51 @@
+{
+  "cmd" : "generate",
+  "duration" : 30,
+  "family" : "acestep",
+  "format" : "wav",
+  "id" : "<REQUEST>",
+  "instrumental" : false,
+  "lyrics" : "[Verse]\nla",
+  "params" : {
+    "planner" : true,
+    "plannerTemperature" : 0.84999999999999998,
+    "shift" : 3,
+    "steps" : 8
+  },
+  "prompt" : "synthwave",
+  "takes" : [
+    {
+      "out" : "<AUDIO>/<TAKE>.wav",
+      "seed" : 7
+    }
+  ],
+  "variant" : "turbo",
+  "weights" : {
+    "models" : [
+      {
+        "bits" : 8,
+        "files" : {
+          "condition/model-00001.safetensors" : "<STORE>/blobs/sha256/ef/ef343e85805b6ed6f5c72b056f9cb215bc1d97469531047feb16f805340b3fdb",
+          "dit/config.json" : "<STORE>/blobs/sha256/50/5001aad0d10b511ddb485f9cfc30e851d69ae41e578319369bfe343b68687d81",
+          "dit/model-00001.safetensors" : "<STORE>/blobs/sha256/e3/e3c7aea0f210694f460ee2c4984ec2b808d0d9a1025ac11a2461ca0b0c88162e",
+          "dit/model-00002.safetensors" : "<STORE>/blobs/sha256/03/03d66e645807fc319348160b53bdf43d64739e64e97b039f73527d37bfd35acc",
+          "dit/qmc-model.json" : "<STORE>/blobs/sha256/f7/f7fc949aaa004501f86a0d05b666e787da5e49a0d2d89c38e91ab8f9e2899662",
+          "planner/config.json" : "<STORE>/blobs/sha256/56/56b2513f8a5150c6127d96b80a2b6c3fb72408d93ce12bafc9ef84b6ef41a661",
+          "planner/model-00001.safetensors" : "<STORE>/blobs/sha256/e3/e38f258fe3ef6c388642280d9501e8e12067e285c8bdd6d4d8bd9d67bd9c8ca7",
+          "planner/tokenizer_config.json" : "<STORE>/blobs/sha256/49/49d2ac1f11ae8841dd15a73d73982a376478a8defb4990d8cc14e0905de1b3ed",
+          "planner/tokenizer.json" : "<STORE>/blobs/sha256/8a/8a353471be41c39f26b24ebee5e180e10949999659c75c5c323b5cef7ade247d",
+          "shared/qmc-model.json" : "<STORE>/blobs/sha256/4b/4b0066e01b2fb22595ecfe545cbb66e60652ce7731bef77e381bd386d6187cfe",
+          "silence_latent/silence_latent.safetensors" : "<STORE>/blobs/sha256/6b/6b58f5f7d4c35d73cbb5c47f437d836b80f9f4d2b104ea802fd38c9d881c2011",
+          "text_encoder/model-00001.safetensors" : "<STORE>/blobs/sha256/b2/b285eba5acf308bee23201bd64aba909199eff3f205ed07dd7f0d2ab1fa1265d",
+          "text_encoder/tokenizer_config.json" : "<STORE>/blobs/sha256/bc/bc89403ff1a775f437acb422f308792279815e20a03baad020e568f3fe4dc900",
+          "text_encoder/tokenizer.json" : "<STORE>/blobs/sha256/af/afddc45b4d4457151bc45fadb0576cd2f97d89181a4e482d235fee0c5c629a90",
+          "vae/config.json" : "<STORE>/blobs/sha256/11/115b22d73e265dc6f60ffc649d0e982a5b17155d0b56a958038459d11b350de4",
+          "vae/diffusion_pytorch_model-00001.safetensors" : "<STORE>/blobs/sha256/8a/8aed6e5395485ccd87908beecbc65877bd63091b4871d0302ebf01bae87bf012"
+        },
+        "groupSize" : 64,
+        "modelId" : "acestep-15-xl-turbo",
+        "variant" : "q8"
+      }
+    ]
+  }
+}

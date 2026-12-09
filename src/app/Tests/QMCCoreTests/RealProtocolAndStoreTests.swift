@@ -2,7 +2,8 @@ import XCTest
 @testable import QMCCore
 
 /// The protocol as the real engine speaks it (`real-engine-session.jsonl`: recorded from `qmc-engine --serve` on the converted
-/// fixtures: a 2-take generate with the planner, a cancelled generate, errors, an unload, and a real `convert`).
+/// fixtures: a 2-take generate with the planner, a cancelled generate, errors, an unload, and a real `convert` from before `convert`
+/// left `--serve` (A1a): the `convert_progress` / `converted` lines are skipped, nothing parses them any more).
 final class RealProtocolTests: XCTestCase {
     static var lines: [String] {
         let u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("real-engine-session.jsonl")
@@ -10,8 +11,8 @@ final class RealProtocolTests: XCTestCase {
     }
 
     func testEveryEventOfTheRealSessionIsParsed() throws {
-        let lines = Self.lines
-        XCTAssertGreaterThan(lines.count, 700)
+        let lines = Self.lines.filter { !$0.contains("\"event\":\"convert_progress\"") && !$0.contains("\"event\":\"converted\"") }
+        XCTAssertGreaterThan(lines.count, 50)
         var kinds: [String: Int] = [:]
         for l in lines {
             let name = (try JSONSerialization.jsonObject(with: Data(l.utf8)) as! [String: Any])["event"] as! String
@@ -19,7 +20,7 @@ final class RealProtocolTests: XCTestCase {
             XCTAssertNotNil(ev, "not parsed: \(l.prefix(120))")
             kinds[name, default: 0] += 1
         }
-        for k in ["ready", "loading", "loaded", "stage", "progress", "planned", "take", "done", "convert_progress", "converted",
+        for k in ["ready", "loading", "loaded", "stage", "progress", "planned", "take", "done",
                   "cancelled", "error", "unloaded"] {
             XCTAssertGreaterThan(kinds[k] ?? 0, 0, "the recorded session has no \(k)")
         }
@@ -33,12 +34,6 @@ final class RealProtocolTests: XCTestCase {
         // done carries the kernel footprint peak
         let done = events.compactMap { e -> Double? in if case .done(_, _, _, let f) = e { return f }; return nil }
         XCTAssertEqual(done.count, 1); XCTAssertGreaterThan(done[0], 1)
-        // convert events
-        let cp = events.compactMap { e -> (String, Int, Int, Int64)? in
-            if case .convertProgress(_, let c, let t, let n, let b) = e { return (c, t, n, b) }; return nil }
-        XCTAssertGreaterThan(cp.count, 100)
-        XCTAssertTrue(cp.allSatisfy { $0.2 > 0 && $0.1 <= $0.2 })
-        XCTAssertTrue(events.contains { if case .converted(_, _, let bytes, _, _, let f) = e2(e: $0) { return bytes > 0 && f != nil }; return false })
         // the planned meta is the lyrics-bearing object
         guard let meta = events.compactMap({ e -> JSONObject? in if case .planned(_, let m) = e { return m }; return nil }).first else { return XCTFail("planned") }
         XCTAssertNotNil(meta["lyrics"]?.stringValue)
@@ -47,8 +42,6 @@ final class RealProtocolTests: XCTestCase {
         let codes = events.compactMap { e -> String? in if case .error(_, let c, _, _) = e { return c }; return nil }
         XCTAssertFalse(codes.isEmpty)
     }
-    private func e2(e: EngineEvent) -> EngineEvent { e }
-
     /// The generate part of the recorded session replayed into the Queue: the real events drive take state, planned meta, outcome.
     func testReplayingTheRecordedGenerateThroughTheQueue() async throws {
         struct Replay: EngineRunner {
@@ -82,7 +75,7 @@ final class RealProtocolTests: XCTestCase {
         }
         let (store, root) = try Support.makeStore()
         defer { try? FileManager.default.removeItem(at: root) }
-        let q = try Queue(store: store, runner: Replay(events: gen, dir: root), weights: { _ in ["converted": "/m/dit", "shared": "/m/shared"] })
+        let q = try Queue(store: store, runner: Replay(events: gen, dir: root), models: FixedModels())
         let p = try store.createProject(title: "real")
         let r = try q.enqueue(projectID: p.id, draft: Support.draft(takes: 2, lyrics: ""), seeds: [11, 12])
         let idle = await q.waitUntilIdle(timeout: 30)
@@ -99,56 +92,8 @@ final class RealProtocolTests: XCTestCase {
     }
 }
 
-final class ModelStoreTests: XCTestCase {
-    func testManifestDecidesWhatIsInstalledNotTheFolder() throws {
-        let models = try Support.tempDir("qmc-models")
-        try FileManager.default.createDirectory(at: ModelLayout.ditDir(models, variant: "turbo", bits: 8), withIntermediateDirectories: true)
-        XCTAssertTrue(InstalledModels.scan(models: models).componentIDs.isEmpty, "an empty folder is not an install")
-        try ModelInstallerTests.writeConverted(models, part: "shared", variant: nil, bits: 8)
-        try ModelInstallerTests.writeConverted(models, part: "dit", variant: "turbo", bits: 8)
-        var s = InstalledModels.scan(models: models)
-        XCTAssertEqual(s.usableBits(variant: "turbo"), [8])
-        XCTAssertEqual(s.componentIDs, ["acestep-shared", "acestep-turbo"])
-        let w = try XCTUnwrap(s.weights(models: models, variant: "turbo"))
-        XCTAssertEqual(Set(w.keys), ["converted", "shared"])
-        XCTAssertNil(s.weights(models: models, variant: "sft"))
-        // a file of the wrong size (an interrupted copy) invalidates the directory
-        try Data(count: 3).write(to: ModelLayout.ditDir(models, variant: "turbo", bits: 8).appendingPathComponent("w.safetensors"))
-        s = InstalledModels.scan(models: models)
-        XCTAssertTrue(s.usableBits(variant: "turbo").isEmpty)
-        // a DiT without a shared part at the same precision is not usable (the engine needs both at the same bits)
-        try ModelInstallerTests.writeConverted(models, part: "dit", variant: "sft", bits: 6)
-        XCTAssertTrue(InstalledModels.scan(models: models).usableBits(variant: "sft").isEmpty)
-    }
-
-    func testRemoveKeepsSharedPartsWhileAnotherVariantUsesThem() throws {
-        let models = try Support.tempDir("qmc-models")
-        try ModelInstallerTests.writeConverted(models, part: "shared", variant: nil, bits: 8)
-        try ModelInstallerTests.writeConverted(models, part: "dit", variant: "turbo", bits: 8)
-        try ModelInstallerTests.writeConverted(models, part: "dit", variant: "sft", bits: 8)
-        InstalledModels.remove(variant: "turbo", models: models)
-        var s = InstalledModels.scan(models: models)
-        XCTAssertEqual(s.componentIDs, ["acestep-shared", "acestep-sft"], "SFT still works: the shared parts stay")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.ditDir(models, variant: "turbo", bits: 8).path))
-        let freed = InstalledModels.remove(variant: "sft", models: models)
-        XCTAssertGreaterThan(freed, 0)
-        s = InstalledModels.scan(models: models)
-        XCTAssertTrue(s.componentIDs.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: ModelLayout.sharedDir(models, bits: 8).path), "the last variant takes the shared parts with it")
-    }
-
-    func testChangingPrecisionDropsTheOldOne() throws {
-        let models = try Support.tempDir("qmc-models")
-        for b in [8, 6] {
-            try ModelInstallerTests.writeConverted(models, part: "shared", variant: nil, bits: b)
-            try ModelInstallerTests.writeConverted(models, part: "dit", variant: "turbo", bits: b)
-        }
-        InstalledModels.removeOtherPrecisions(variant: "turbo", keeping: 6, models: models)
-        let s = InstalledModels.scan(models: models)
-        XCTAssertEqual(s.usableBits(variant: "turbo"), [6])
-        XCTAssertFalse(s.shared.contains(8))
-    }
-
+/// What the measured footprints say about the precision (the recommendation hook of the Models sheet).
+final class FootprintTests: XCTestCase {
     func testPrecisionRecommendationFromTheMeasuredFootprints() {
         func rec(_ v: String, _ gb: UInt64) -> ModelFootprints.Recommendation? { ModelFootprints.recommendation(variant: v, ramBytes: gb << 30) }
         XCTAssertEqual(rec("turbo", 96), .bits(8))
@@ -177,22 +122,4 @@ final class ModelStoreTests: XCTestCase {
         } else { XCTFail("footprints-acestep.json not found at \(u.path)") }
     }
 
-    func testPinnedRevisionsAreFullShasAndTheCatalogueSumsTheirFiles() {
-        for r in [ModelSources.aceStepRoot, ModelSources.aceStepPlanner, ModelSources.aceStepTurbo, ModelSources.aceStepSFT] {
-            XCTAssertEqual(r.revision.count, 40, r.id)
-            XCTAssertNotNil(r.revision.range(of: "^[0-9a-f]{40}$", options: .regularExpression))
-            XCTAssertFalse(r.files.isEmpty)
-        }
-        XCTAssertEqual(Catalogue.component("acestep-turbo")?.downloadBytes, ModelSources.aceStepTurbo.totalBytes)
-    }
-
-    func testLocalHFCacheIsAHiddenSettingNilByDefault() throws {
-        XCTAssertNil(Settings().localHFCache)
-        let dir = try Support.tempDir()
-        let url = dir.appendingPathComponent("settings.json")
-        try Settings(localHFCache: "$QUANTUM_DEV_DATA/QMC/hf").save(to: url)
-        XCTAssertEqual(Settings.load(from: url).localHFCache, "$QUANTUM_DEV_DATA/QMC/hf")
-        try Data("{\"localHFCache\": 5}".utf8).write(to: url)
-        XCTAssertNil(Settings.load(from: url).localHFCache)
-    }
 }

@@ -68,23 +68,13 @@ Everything QMC needs to run the models is inside the app; there is nothing else 
 
 ## First run: installing a model
 
-![Installing MiniMax Music 3](assets/screenshots/install.png)
+QMC ships without model weights. Models live in the **Quantum Suite model store**, shared with the other Quantum apps: a
+model another app already installed is not downloaded again. Open **Models** in the toolbar to see what you can install,
+how big it is and what it is for. Pick a precision (QMC marks the one it recommends for your Mac's memory), press **Get**,
+and keep working: progress stays in the status bar. Press **Remove** to give the space back. Generate on a model that is
+not installed opens the same sheet, on that model, and says what is missing.
 
-QMC ships without model weights. Pick a model in the picker at the top of the composer: until it is installed, the
-Generate button reads **Download** and opens the install sheet. The sheet shows what will be downloaded, what stays on
-disk, the free space, and the precision QMC recommends for your Mac:
-
-- **8 bits** stays closest to the original model.
-- **6 bits** is smaller and lighter, for Macs with less memory.
-
-**Install** downloads the official weights from Hugging Face, converts them on your Mac, checks the result and deletes the
-download, so only the converted model stays on disk (MiniMax Music 3's weights are used as published). You can close the sheet and keep working: progress stays in the
-status bar. Enhance installs from **Settings**.
-
-**Stable Audio 3** is licence-gated: accept the licence on its
-[Hugging Face page](https://huggingface.co/stabilityai/stable-audio-3-medium) with your account, then paste a Hugging Face
-access token (read) in the install sheet or in Settings. QMC keeps the token in your Keychain and checks access before
-downloading.
+**Stable Audio 3** asks you to accept its licence in the sheet before the first download. QMC needs no account or token.
 
 ## Where your files are
 
@@ -125,5 +115,5 @@ make test      # app and engine test suites
 make help      # every target
 ```
 
-The app lives in `src/app` and the engine that runs every model in `src/engine`. `make readme-shots` refreshes the
-screenshots above from a copy of your library, never the library itself.
+The app lives in `src/app` and the engine that runs every model in `src/engine`. The screenshots above are from 1.0.0; the
+Models sheet replaced the install sheet (new captures are a follow-up).

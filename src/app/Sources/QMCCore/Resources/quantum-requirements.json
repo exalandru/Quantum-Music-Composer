@@ -1,0 +1,12 @@
+{
+  "schema": "quantum-requirements/1",
+  "models": [
+    { "modelId": "acestep-15-xl-turbo", "minRelease": 2, "defaultVariant": "q8", "optional": true, "section": "Music models", "sectionHint": "install the ones you compose with", "role": "ACE-Step XL Turbo — fast, songs with vocals" },
+    { "modelId": "acestep-15-xl-sft", "minRelease": 2, "defaultVariant": "q8", "optional": true, "section": "Music models", "sectionHint": "install the ones you compose with", "role": "ACE-Step XL SFT — slower, more faithful" },
+    { "modelId": "sa3-medium", "minRelease": 1, "defaultVariant": "q8", "optional": true, "section": "Music models", "sectionHint": "install the ones you compose with", "role": "Stable Audio 3 — instrumentals and sound" },
+    { "modelId": "heartmula-3b", "minRelease": 2, "defaultVariant": "q8", "optional": true, "section": "Music models", "sectionHint": "install the ones you compose with", "group": "HeartMuLa", "role": "HeartMuLa 3B — songs with vocals" },
+    { "modelId": "heartmula-tokenizer", "minRelease": 1, "defaultVariant": "native", "optional": true, "section": "Music models", "sectionHint": "install the ones you compose with", "group": "HeartMuLa", "role": "HeartMuLa 3B — songs with vocals" },
+    { "modelId": "minimax-music3-gguf", "minRelease": 1, "defaultVariant": "native", "optional": true, "section": "Music models", "sectionHint": "install the ones you compose with", "role": "MiniMax Music 3 — songs with vocals" },
+    { "modelId": "gemma-4-e4b-it", "minRelease": 2, "defaultVariant": "q8", "optional": true, "section": "Enhance", "role": "rewrites your description before composing" }
+  ]
+}

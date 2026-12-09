@@ -11,6 +11,22 @@ final class ScriptedRunner: EngineRunner, @unchecked Sendable {
     func cancel(id: String) {}
 }
 
+/// Store models of a fixed shape for the queue tests (no store: `ModelSourceTests` runs the real one).
+struct FixedModels: JobModels {
+    var weights = JobWeights(models: [JobModel(modelId: "acestep-15-xl-turbo", variant: "q8", bits: 8, groupSize: 64, files: ["dit/config.json": "/store/blobs/aa"])])
+    var fail: Error?
+    final class Handle: JobModelsHandle, @unchecked Sendable {
+        let weights: JobWeights
+        let ended = Box<GenerateOutcome>()
+        init(_ w: JobWeights) { weights = w }
+        func end(_ outcome: GenerateOutcome) async { ended.append(outcome) }
+    }
+    func begin(family: Family, variant: String?) async throws -> JobModelsHandle {
+        if let fail { throw fail }
+        return Handle(weights)
+    }
+}
+
 final class QueueTests: XCTestCase {
     private struct Rig {
         var store: Store
@@ -20,14 +36,14 @@ final class QueueTests: XCTestCase {
         var dir: URL
     }
 
-    private func rig(_ env: [String: String] = [:], weights: (@Sendable (ComposeRequest) throws -> [String: String])? = nil,
+    private func rig(_ env: [String: String] = [:], models: JobModels? = FixedModels(),
                      store existing: Store? = nil) throws -> Rig {
         let (store, root) = try existing.map { ($0, $0.paths.root) } ?? Support.makeStore()
         var e = env
         e["STUB_LOG"] = root.appendingPathComponent("commands.log").path
         let host = EngineHost(config: .init(executable: try Support.stubURL(for: self), environment: e,
                                             logURL: store.paths.engineLogURL, readyTimeout: 20, idleCheckInterval: 0.2))
-        let q = try Queue(store: store, runner: host, weights: weights ?? { _ in ["converted": "/models/stub", "shared": "/models/stub-shared"] })
+        let q = try Queue(store: store, runner: host, models: models)
         let p = try store.project(id: "p1") ?? store.createProject(title: "Project", id: "p1")
         return Rig(store: store, host: host, queue: q, project: p, dir: root)
     }
@@ -73,7 +89,8 @@ final class QueueTests: XCTestCase {
         let sentTakes = try XCTUnwrap(sent[0]["takes"] as? [[String: Any]])
         XCTAssertEqual(sentTakes.compactMap { ($0["seed"] as? NSNumber)?.uint64Value }, takes.map(\.seed))
         XCTAssertEqual(sentTakes.map { URL(fileURLWithPath: $0["out"] as! String).lastPathComponent }, takes.map { "\($0.id).wav" })
-        XCTAssertEqual((sent[0]["weights"] as? [String: String]), ["converted": "/models/stub", "shared": "/models/stub-shared"])
+        XCTAssertEqual((sent[0]["weights"] as? NSDictionary), ["models": [["modelId": "acestep-15-xl-turbo", "variant": "q8", "bits": 8, "groupSize": 64,
+                                                                           "files": ["dit/config.json": "/store/blobs/aa"]]]] as NSDictionary)
         XCTAssertEqual(try r.store.queuedRequestIDs(), [])
     }
 
@@ -220,7 +237,7 @@ final class QueueTests: XCTestCase {
 
     func testMissingWeightsFailTheRequestWithoutStartingTheEngine() async throws {
         struct NotInstalled: LocalizedError { var errorDescription: String? { "Download ACE-Step XL Turbo first" } }
-        let r = try rig(weights: { _ in throw NotInstalled() })
+        let r = try rig(models: FixedModels(fail: NotInstalled()))
         let req = try r.queue.enqueue(projectID: r.project.id, draft: Support.draft(takes: 2))
         _ = await r.queue.waitUntilIdle()
         XCTAssertEqual(try r.store.request(id: req.id)?.status, .failed)
@@ -239,7 +256,7 @@ final class QueueTests: XCTestCase {
         XCTAssertEqual(try r.store.counts().requests, 0, "nothing was stored for refused drafts")
 
         let scripted = ScriptedRunner()
-        let q = try Queue(store: r.store, runner: scripted, weights: { _ in [:] })
+        let q = try Queue(store: r.store, runner: scripted)
         let req = try q.enqueue(projectID: r.project.id, draft: Support.draft(takes: 2))
         _ = await q.waitUntilIdle()
         XCTAssertEqual(scripted.log.all, [req.id])

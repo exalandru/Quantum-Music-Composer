@@ -45,7 +45,7 @@
       {
         "bits": 0,
         "files": {
-          "tokenizer.json": "/Volumes/QuantumStore/blobs/sha256/22/224931eb13f8d2471acd38a4a0d7417d20e8ea340160a467ceaa359d25197b87"
+          "tokenizer/tokenizer.json": "/Volumes/QuantumStore/blobs/sha256/22/224931eb13f8d2471acd38a4a0d7417d20e8ea340160a467ceaa359d25197b87"
         },
         "groupSize": 0,
         "modelId": "heartmula-tokenizer",

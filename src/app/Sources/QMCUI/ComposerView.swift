@@ -348,7 +348,7 @@ struct ModelPickerPopover: View {
                     .padding(Theme.s2)
                 }
                 .frame(maxHeight: 600)
-                Text("Models download and convert the first time you generate with them. The row menu removes one.")
+                Text("Models are installed from Models in the toolbar. The row menu opens it on this one.")
                     .font(Theme.fontXS()).foregroundStyle(Theme.faint)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Theme.s3).padding(.vertical, Theme.s2)
@@ -397,10 +397,7 @@ private struct ModelRow: View {
 
             if hover {
                 Menu {
-                    if family != .minimax3 { Button("Change precision…") { app.changePrecision(family, variant.id) } }
-                    Button("Show in Finder") { app.showModelInFinder(family, variant.id) }
-                    Divider()
-                    Button("Remove…", role: .destructive) { app.removeModel(family, variant.id) }
+                    Button("Manage in Models…") { app.openModels(forMusic: family, variant.id) }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: Theme.iconSm)).frame(width: Theme.controlSm, height: Theme.controlSm)
                 }

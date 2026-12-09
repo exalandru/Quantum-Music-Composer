@@ -59,7 +59,7 @@ public struct HeartWeightLayout: Equatable {
     var resolvedLM: [URL] { lmFiles.isEmpty ? ((try? validateSafetensors(in: mula!)) ?? []) : lmFiles }
     var resolvedCodec: [URL] { codecFiles.isEmpty ? ((try? validateSafetensors(in: codecDir!)) ?? []) : codecFiles }
 
-    /// The store form: `heartmula-3b` (`lm/…`, `codec/…`) and `heartmula-tokenizer` (`tokenizer.json`).
+    /// The store form: `heartmula-3b` (`lm/…`, `codec/…`) and `heartmula-tokenizer` (`tokenizer/tokenizer.json`).
     public static let modelId = "heartmula-3b"
     public static let tokenizerModelId = "heartmula-tokenizer"
 
@@ -79,7 +79,7 @@ public struct HeartWeightLayout: Equatable {
         return HeartWeightLayout(
             lmFiles: try m.files.requiredURLs(under: "lm/", suffix: ".safetensors"), lmConfig: try m.files.url("lm/config.json"),
             codecFiles: try m.files.requiredURLs(under: "codec/", suffix: ".safetensors"), codecConfig: try m.files.url("codec/config.json"),
-            tokenizer: ModelFiles(["tokenizer.json": try t.files.url("tokenizer.json")]), lmWeightDType: .bfloat16, codecWeightDType: codecDType,
+            tokenizer: ModelFiles(["tokenizer.json": try t.files.url("tokenizer/tokenizer.json")]), lmWeightDType: .bfloat16, codecWeightDType: codecDType,
             bits: m.bits, groupSize: m.groupSize)
     }
 }

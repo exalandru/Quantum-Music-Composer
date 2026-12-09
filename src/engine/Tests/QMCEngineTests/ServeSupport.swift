@@ -41,7 +41,7 @@ enum JobFixtures {
         let tok = f.removeValue(forKey: "lm/tokenizer.json")
         f.removeValue(forKey: "lm/gen_config.json")
         f.merge(try files(codec, prefix: "codec/")) { $1 }
-        return models([entry("heartmula-3b", bits: bits, files: f), entry("heartmula-tokenizer", bits: 0, variant: "native", files: tok.map { ["tokenizer.json": $0] } ?? [:])])
+        return models([entry("heartmula-3b", bits: bits, files: f), entry("heartmula-tokenizer", bits: 0, variant: "native", files: tok.map { ["tokenizer/tokenizer.json": $0] } ?? [:])])
     }
 
     /// gemma: a flat snapshot directory (`config.json`, `*.safetensors`, `model.safetensors.index.json`, `tokenizer*.json`, …).

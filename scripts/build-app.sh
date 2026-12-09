@@ -2,7 +2,7 @@
 #
 # Assemble `dist/Quantum Music Composer.app` around the SwiftPM `QMC` executable (the native SwiftUI app).
 # Bundle id com.exalandru.qmc, the existing icon from assets/, `qmc-engine` + its MLX metallib, its SwiftPM resource bundle (genres_vocab.txt) and
-# `mm-synth` (the MiniMax Music 3 runtime, interim, built by scripts/build-mm.sh) in Contents/Helpers/, ad-hoc signed. The dev-only QMCVerify and the test stub
+# `mm-synth` (the MiniMax Music 3 runtime, interim, built by scripts/build-mm.sh) in Contents/Helpers/, ad-hoc signed. The test stub
 # are never copied into the bundle.
 set -euo pipefail
 
@@ -53,6 +53,14 @@ cp -R "$ENGINE_RES_BUNDLE" "$APP/Contents/Helpers/$ENGINE_RES_NAME"
 [ -f "$APP/Contents/Helpers/$ENGINE_RES_NAME/$ENGINE_RES_FILE" ] || { echo "the app's Helpers/ lacks $ENGINE_RES_NAME/$ENGINE_RES_FILE (next to qmc-engine)"; exit 1; }
 cp "$ROOT/assets/icons/icon.icns" "$APP/Contents/Resources/icon.icns"
 cp "$ROOT/THIRD-PARTY-NOTICES.md" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.md"
+# The model requirements the Models sheet shows (store spec §3.3), and the QuantumKit packages' resources (QuantumModels: the suite icons;
+# QuantumUI) that are read through their SwiftPM resource bundles. No model weights are bundled: the app installs them from the shared store.
+REQ="$PKG/Sources/QMCCore/Resources/quantum-requirements.json"
+[ -f "$REQ" ] || { echo "quantum-requirements.json is missing at $REQ"; exit 1; }
+cp "$REQ" "$APP/Contents/Resources/quantum-requirements.json"
+KIT_BUNDLES=("$(dirname "$BIN")"/QuantumKit_*.bundle)
+[ -e "${KIT_BUNDLES[0]}" ] || { echo "the QuantumKit resource bundles are missing next to $BIN"; exit 1; }
+cp -R "${KIT_BUNDLES[@]}" "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

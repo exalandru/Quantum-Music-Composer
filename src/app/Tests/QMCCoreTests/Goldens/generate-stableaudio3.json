@@ -1,0 +1,40 @@
+{
+  "cmd" : "generate",
+  "duration" : 30,
+  "family" : "stableaudio3",
+  "format" : "wav",
+  "id" : "<REQUEST>",
+  "instrumental" : false,
+  "lyrics" : "[Verse]\nla",
+  "params" : {
+    "steps" : 8
+  },
+  "prompt" : "synthwave",
+  "takes" : [
+    {
+      "out" : "<AUDIO>/<TAKE>.wav",
+      "seed" : 7
+    }
+  ],
+  "variant" : "medium",
+  "weights" : {
+    "models" : [
+      {
+        "bits" : 6,
+        "files" : {
+          "decoder/model-00001.safetensors" : "<STORE>/blobs/sha256/e8/e840e1849aa29ef34a80f418e3dd7a9d76e850aeeda69a904a7e3ed7d46605b5",
+          "dit/model_config.json" : "<STORE>/blobs/sha256/16/1682b0bf8d3b606d2ac1dd705c5f6a11e5f6cc8e1c495a05e786d41c498e8a4b",
+          "dit/model-00001.safetensors" : "<STORE>/blobs/sha256/98/98dcf2acb78da7832b9c14ce40363615a26ea3784ce01c2addd66b0d0c1e18f4",
+          "dit/qmc-model.json" : "<STORE>/blobs/sha256/48/48d2e989b21a3ff48ecdfd27029995fe4d0b2cab1f38da1b6c32adb5e66399eb",
+          "shared/qmc-model.json" : "<STORE>/blobs/sha256/08/08c78da4e6d0e1ad7f99a287bae0732085064bf9cc237b2d17375f36da5e8077",
+          "text_encoder/model-00001.safetensors" : "<STORE>/blobs/sha256/3d/3d834544c8c7ad294d42b3f363a008c61984a5e6552119adcbb3ce84fa48ff3d",
+          "text_encoder/tokenizer_config.json" : "<STORE>/blobs/sha256/f7/f7a4de5893d95dd530546e8723faf374ad39505b3691a2b8dc646fb76023536b",
+          "text_encoder/tokenizer.json" : "<STORE>/blobs/sha256/86/866960a4ad2fbdc4868820531426e8e47d819cdc97dfa6c15573a8e3067e36d6"
+        },
+        "groupSize" : 64,
+        "modelId" : "sa3-medium",
+        "variant" : "q6"
+      }
+    ]
+  }
+}

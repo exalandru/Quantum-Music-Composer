@@ -145,49 +145,6 @@ func generate(_ cmd: [String: Any]) {
     if q { exit(0) }
 }
 
-/// `convert`: writes `<out>.partial/{weights.safetensors,qmc-model.json}` then renames it, like the real engine (no weights read).
-func convert(_ cmd: [String: Any]) {
-    let id = cmd["id"] as? String ?? ""
-    let out = cmd["out"] as? String ?? ""
-    let part = cmd["part"] as? String ?? "dit"
-    let bits = (cmd["bits"] as? NSNumber)?.intValue ?? 8
-    let variant = cmd["variant"] as? String ?? "turbo"
-    let sa3 = (cmd["family"] as? String) == "stableaudio3"
-    if sa3 && (((cmd["weights"] as? [String: Any])?["snapshot"] as? String) ?? "").isEmpty {
-        emit(["event": "error", "id": id, "code": "invalid", "message": "convert stableaudio3 needs weights.snapshot", "completed": []]); stateLock.lock(); busy = false; stateLock.unlock(); return
-    }
-    let fm = FileManager.default
-    let partial = out + ".partial"
-    func idle() { stateLock.lock(); busy = false; cancelRequested = false; let q = quitRequested; stateLock.unlock(); if q { exit(0) } }
-    if fm.fileExists(atPath: out) {
-        emit(["event": "error", "id": id, "code": "invalid", "message": "out exists: \(out)", "completed": []]); idle(); return
-    }
-    let total = envInt("STUB_CONVERT_TENSORS", 6)
-    let started = Date()
-    try? fm.createDirectory(atPath: partial, withIntermediateDirectories: true)
-    var written: Int64 = 0
-    for t in 1...total {
-        usleep(UInt32(stepMs * 1000))
-        if shouldStop() {
-            try? fm.removeItem(atPath: partial)
-            emit(["event": "cancelled", "id": id, "completed": []]); idle(); return
-        }
-        written += 1000
-        emit(["event": "convert_progress", "id": id, "component": part == "shared" ? (sa3 ? "text_encoder" : "planner") : "dit", "tensor": t,
-              "tensors": total, "bytesWritten": written])
-    }
-    let bytes = 1000 * total
-    fm.createFile(atPath: partial + "/weights.safetensors", contents: Data(count: bytes))
-    var m: [String: Any] = ["format": 1, "family": sa3 ? "stableaudio3" : "acestep", "part": part, "bits": bits, "group": 64,
-                            "files": [["name": "weights.safetensors", "bytes": bytes]], "sourceRevision": cmd["revision"] ?? [:]]
-    if part == "dit" && !sa3 { m["variant"] = variant }
-    try? JSONSerialization.data(withJSONObject: m).write(to: URL(fileURLWithPath: partial + "/qmc-model.json"))
-    try? fm.moveItem(atPath: partial, toPath: out)
-    emit(["event": "converted", "id": id, "out": out, "bytes": bytes, "seconds": Date().timeIntervalSince(started),
-          "peakMemoryGB": 0.1, "peakFootprintGB": 0.2])
-    idle()
-}
-
 /// `enhance`: answers `done` with the description rewritten as "<prompt> [enhanced for <target>]". The prompt steers it: containing
 /// "FAILURE" the answer is a refusal, "UNCHANGED" the description is left as it was, "SLOW" it takes 1.5 s (progress events, cancellable),
 /// "NOWEIGHTS" a `weights` error. `STUB_ENHANCE_LOG` appends one line per request (id, target, hasLyrics, instrumental).
@@ -246,12 +203,6 @@ while let line = readLine(strippingNewline: true) {
         busy = true; cancelRequested = false
         stateLock.unlock()
         Thread.detachNewThread { generate(o) }
-    case "convert":
-        stateLock.lock()
-        if busy { stateLock.unlock(); emit(["event": "error", "id": o["id"] ?? "", "code": "busy", "message": "busy", "completed": []]); continue }
-        busy = true; cancelRequested = false
-        stateLock.unlock()
-        Thread.detachNewThread { convert(o) }
     case "enhance":
         stateLock.lock()
         if busy { stateLock.unlock(); emit(["event": "error", "id": o["id"] ?? "", "code": "busy", "message": "busy", "completed": []]); continue }

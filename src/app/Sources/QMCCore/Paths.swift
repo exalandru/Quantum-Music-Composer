@@ -25,7 +25,6 @@ public struct Paths: Sendable, Equatable {
     public var databaseURL: URL { root.appendingPathComponent("library.sqlite") }
     public var audioDir: URL { root.appendingPathComponent("audio", isDirectory: true) }
     public var peaksDir: URL { root.appendingPathComponent("peaks", isDirectory: true) }
-    public var modelsDir: URL { root.appendingPathComponent("models", isDirectory: true) }
     public var logsDir: URL { root.appendingPathComponent("logs", isDirectory: true) }
     public var settingsURL: URL { root.appendingPathComponent("settings.json") }
     public var engineLogURL: URL { logsDir.appendingPathComponent("engine.log") }
@@ -40,7 +39,7 @@ public struct Paths: Sendable, Equatable {
 
     public func ensureDirectories() throws {
         let fm = FileManager.default
-        for dir in [root, audioDir, peaksDir, modelsDir, logsDir] {
+        for dir in [root, audioDir, peaksDir, logsDir] {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
     }

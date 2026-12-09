@@ -144,49 +144,6 @@ public struct UIPrefs: Codable, Equatable {
     }
 }
 
-// MARK: - Hugging Face token
-
-public protocol TokenStore: AnyObject {
-    func read() -> String?
-    func write(_ token: String) -> Bool
-    func clear()
-}
-
-/// The login Keychain, generic password `com.exalandru.qmc.hf` / `huggingface-token`. Tests pass their own service name.
-public final class KeychainTokenStore: TokenStore {
-    public static let defaultService = Paths.bundleIdentifier + ".hf"
-    private let service: String
-    private let account = "huggingface-token"
-    public init(service: String = KeychainTokenStore.defaultService) { self.service = service }
-
-    private var base: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
-    }
-    public func read() -> String? {
-        var q = base
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(data: d, encoding: .utf8)
-    }
-    public func write(_ token: String) -> Bool {
-        clear()
-        var q = base
-        q[kSecValueData as String] = Data(token.utf8)
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
-    }
-    public func clear() { SecItemDelete(base as CFDictionary) }
-}
-
-public final class MemoryTokenStore: TokenStore {
-    public var token: String?
-    public init(token: String? = nil) { self.token = token }
-    public func read() -> String? { token }
-    public func write(_ t: String) -> Bool { token = t; return true }
-    public func clear() { token = nil }
-}
-
 // MARK: - Misc
 
 public final class LockedBox<T>: @unchecked Sendable {
@@ -197,17 +154,8 @@ public final class LockedBox<T>: @unchecked Sendable {
     public func set(_ v: T) { lock.lock(); value = v; lock.unlock() }
 }
 
-/// Disk sizes of the models folder.
+/// Free space of the volume that holds the store.
 public enum ModelFiles {
-    public static func directorySize(_ url: URL) -> Int64 {
-        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey]) else { return 0 }
-        var n: Int64 = 0
-        for case let u as URL in e {
-            let v = try? u.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey])
-            if v?.isRegularFile == true { n += Int64(v?.totalFileAllocatedSize ?? 0) }
-        }
-        return n
-    }
     public static func freeBytes(at url: URL) -> Int64 {
         var probe = url
         while !FileManager.default.fileExists(atPath: probe.path), probe.path != "/" { probe.deleteLastPathComponent() }

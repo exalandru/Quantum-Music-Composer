@@ -126,10 +126,19 @@ final class MiniMaxServeTests: XCTestCase {
         return e
     }
 
+    static let ggufNames = ["MiniMax-Music3-language_model-Q8_0.gguf", "MiniMax-Music3-rvq_depth_decoder-Q8_0.gguf",
+                            "MiniMax-Music3-transformer-Q8_0.gguf", "MiniMax-Music3-condition_encoder-F32.gguf", "MiniMax-Music3-vocoder-F32.gguf"]
+
+    /// The store form: model `minimax-music3-gguf`, logical paths `gguf/<name>`, the files where the store keeps them (here: `gguf/`).
+    func weights() -> [String: Any] {
+        let files = Dictionary(uniqueKeysWithValues: Self.ggufNames.map { ("gguf/" + $0, gguf.appendingPathComponent($0).path) })
+        return ["models": [["modelId": "minimax-music3-gguf", "variant": "native", "bits": 0, "groupSize": 0, "files": files] as [String: Any]]]
+    }
+
     func request(_ id: String, takes: Int = 1, format: String = "wav", duration: Double = 30, params: [String: Any] = [:],
                  extra: [String: Any] = [:]) -> [String: Any] {
         var r: [String: Any] = [
-            "cmd": "generate", "id": id, "family": "minimax3", "weights": ["gguf": gguf.path],
+            "cmd": "generate", "id": id, "family": "minimax3", "weights": weights(),
             "prompt": "Synthwave, driving", "lyrics": "[Verse]\nA light in the rain", "duration": duration, "format": format, "params": params,
             "takes": (0 ..< takes).map { ["seed": 100 + $0, "out": scratch.appendingPathComponent("\(id)-\($0).\(format)").path] as [String: Any] },
         ]
@@ -212,23 +221,21 @@ final class MiniMaxServeTests: XCTestCase {
         expect("v9", "invalid", "params.lmCfg", request("v9", params: ["lmCfg": 4.5]))
         expect("v10", "invalid", "params.topK", request("v10", params: ["topK": 0]))
         expect("v11", "invalid", "params.steps", request("v11", params: ["steps": 30.5]))
-        expect("v12", "invalid", "absolute", request("v12", extra: ["weights": ["gguf": "relative"]]))
-        expect("v13", "weights", "weights needs {gguf}", request("v13", extra: ["weights": ["converted": "/x"]]))
+        expect("v12", "invalid", "absolute path", request("v12", extra: ["weights": ["models": [["modelId": "minimax-music3-gguf", "variant": "native", "bits": 0, "groupSize": 0, "files": ["gguf/x.gguf": "relative"]]]]]))
+        expect("v13", "invalid", "no longer accepted", request("v13", extra: ["weights": ["converted": "/x", "shared": "/y"]]))
+        expect("v13b", "invalid", "weights needs {models", request("v13b", extra: ["weights": ["gguf": gguf.path]]))
+        expect("v13c", "weights", "no entry for minimax-music3-gguf", request("v13c", extra: ["weights": ["models": [["modelId": "other", "variant": "native", "bits": 0, "groupSize": 0, "files": ["a": "/x"]]]]]))
         expect("v14", "invalid", "1000", request("v14", extra: ["prompt": String(repeating: "a", count: 1001)]))
         expect("v15", "invalid", "format", request("v15", format: "mp3"))
         try FileManager.default.removeItem(at: gguf.appendingPathComponent("MiniMax-Music3-vocoder-F32.gguf"))
-        expect("w1", "weights", "MiniMax-Music3-vocoder-F32.gguf is missing", request("w1"))
+        expect("w1", "weights", "gguf/MiniMax-Music3-vocoder-F32.gguf", request("w1"))
         XCTAssertEqual(pids(), [], "the runtime must not start for a request that is refused")
-        e.send(["cmd": "convert", "id": "cv", "family": "minimax3", "weights": ["gguf": gguf.path], "bits": 8, "out": scratch.appendingPathComponent("cv").path, "part": "all"])
+        e.send(["cmd": "convert", "id": "cv", "family": "minimax3", "weights": weights(), "bits": 8, "out": scratch.appendingPathComponent("cv").path, "part": "all"])
         let cv = terminal(e, id: "cv")
         XCTAssertEqual(cv?["code"] as? String, "invalid", "minimax3 has no convert step: \(String(describing: cv))")
         try Data("not gguf at all, but long enough to look like a file".utf8).write(to: gguf.appendingPathComponent("MiniMax-Music3-vocoder-F32.gguf"))
         expect("w2", "weights", "not a GGUF file", request("w2"))
-        // A manifest the installer wrote: a file cut short is refused, naming it and its sizes.
-        try Self.ggufStub.write(to: gguf.appendingPathComponent("MiniMax-Music3-vocoder-F32.gguf"))
-        let manifest: [String: Any] = ["family": "minimax3", "files": [["name": "MiniMax-Music3-vocoder-F32.gguf", "bytes": 1_000_000]]]
-        try JSONSerialization.data(withJSONObject: manifest).write(to: gguf.appendingPathComponent("qmc-model.json"))
-        expect("w3", "weights", "MiniMax-Music3-vocoder-F32.gguf has 68 bytes, 1000000 expected", request("w3"))
+        // The store verified every blob's sha256: no manifest of ours is read any more.
         XCTAssertEqual(pids(), [])
         // Every refusal ended its request: the engine is idle and answers.
         e.send(["cmd": "unload"])
@@ -273,7 +280,7 @@ final class MiniMaxServeTests: XCTestCase {
         }
         // What mm-synth was asked: 0.3's job file. The seed of the take feeds both stages; tempo and key are in the caption.
         let argv = try String(contentsOf: stubDir.appendingPathComponent("argv"), encoding: .utf8)
-        XCTAssertTrue(argv.contains("--models \(gguf.path) --request "), argv)
+        XCTAssertTrue(argv.contains("/views/minimax3-") && argv.contains(" --request "), "mm-synth gets the view directory of the job's files: \(argv)")
         for (n, seed) in [(1, 100), (2, 101)] {
             let job = try JSONSerialization.jsonObject(with: Data(contentsOf: stubDir.appendingPathComponent("request-\(n).json"))) as! [String: Any]
             XCTAssertEqual(job["caption"] as? String, "Synthwave, driving bpm is 92. key is D, and scale is minor.")

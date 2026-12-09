@@ -45,7 +45,7 @@ public final class Queue: @unchecked Sendable {
 
     private let store: Store
     private let runner: EngineRunner
-    private let weights: @Sendable (ComposeRequest) throws -> [String: String]
+    private let models: JobModels?
     private let lock = NSLock()
     private var pumping = false
     private var paused: Bool
@@ -55,13 +55,12 @@ public final class Queue: @unchecked Sendable {
     private var holds = 0
     public var onEvent: (@Sendable (QueueEvent) -> Void)?
 
-    /// - Parameter weights: the weights directories of a request's model (`{"converted": …, "shared": …}`); throws
-    ///   when the model is not installed (the request then fails with that message).
-    public init(store: Store, runner: EngineRunner,
-                weights: @escaping @Sendable (ComposeRequest) throws -> [String: String] = { _ in [:] }) throws {
+    /// - Parameter models: resolves the model files of a request under store leases (`StoreJobModels`); throws when the model is not
+    ///   installed (the request then fails with that message). `nil` = a development engine that needs no weights (the stub).
+    public init(store: Store, runner: EngineRunner, models: JobModels? = nil) throws {
         self.store = store
         self.runner = runner
-        self.weights = weights
+        self.models = models
         paused = (try store.metaValue(Self.pausedKey)) == "1"
         try store.recoverInterrupted()
     }
@@ -230,15 +229,18 @@ public final class Queue: @unchecked Sendable {
             try? store.setRequestStatus(id: r.id, Store.settledStatus(of: all))
             return
         }
-        let weightDirs: [String: String]
-        do { weightDirs = try weights(r) } catch {
-            fail(r, takes: todo, message: error.localizedDescription)
-            return
+        // The store lease of the request's models is held from here until the job has ended, whatever way it ends.
+        var handle: JobModelsHandle?
+        if let models {
+            do { handle = try await models.begin(family: r.family, variant: r.variant) } catch {
+                fail(r, takes: todo, message: error.localizedDescription)
+                return
+            }
         }
         let ext = r.format.rawValue
         let outs = todo.map { store.paths.audioURL(takeID: $0.id, ext: ext) }
         let cmd = GenerateCommand(
-            id: r.id, family: r.family, variant: r.variant, weights: weightDirs, prompt: r.prompt, lyrics: r.lyrics,
+            id: r.id, family: r.family, variant: r.variant, weights: handle?.weights ?? .empty, prompt: r.prompt, lyrics: r.lyrics,
             instrumental: r.instrumental, bpm: r.bpm, key: r.key, timeSignature: r.timeSignature, duration: r.duration,
             language: r.language, takes: zip(todo, outs).map { .init(seed: $0.seed, out: $1.path) }, params: r.params,
             format: r.format)
@@ -251,6 +253,7 @@ public final class Queue: @unchecked Sendable {
 
         let tracker = RunTracker(store: store, runner: runner, request: r, takes: todo, ext: ext, queue: self)
         let outcome = await runner.generate(cmd, onEvent: { tracker.handle($0) })
+        await handle?.end(outcome)
 
         for o in outs { try? FileManager.default.removeItem(atPath: o.path + ".part") }
         let cancelled = lock.withLock { userCancelled }
@@ -266,7 +269,7 @@ public final class Queue: @unchecked Sendable {
             }
         }
         switch outcome {
-        case .done, .converted:
+        case .done:
             markRemaining(.failed, "the engine finished without writing this take")
             let all = (try? store.takes(requestID: r.id)) ?? takes
             let s = Store.settledStatus(of: all)

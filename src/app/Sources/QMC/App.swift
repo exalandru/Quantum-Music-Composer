@@ -7,22 +7,22 @@ import SwiftUI
 enum Boot {
     /// `QMC_DATA_ROOT` redirects the library. The engine is the `qmc-engine` bundled in `Contents/Helpers/` (with its MLX
     /// metallib and `mm-synth` next to it); `QMC_ENGINE_PATH` overrides it for development (a stub then needs no weights).
-    /// `QMC_KEYCHAIN_SERVICE` names another Keychain service for the Hugging Face token (scratch runs; the default is the product's).
+    /// `QP_STORE_ROOT` names another model store (scratch runs; the default is the suite's store, `$QUANTUM_DEV_DATA/QuantumStore` in development).
     static let model: AppModel = {
         let env = ProcessInfo.processInfo.environment
-        let tokens = KeychainTokenStore(service: env["QMC_KEYCHAIN_SERVICE"].flatMap { $0.isEmpty ? nil : $0 } ?? KeychainTokenStore.defaultService)
+        let source = ModelSource.standard(env: env)
         if let o = env["QMC_ENGINE_PATH"], !o.isEmpty {
-            return AppModel(paths: .standard(), engineURL: URL(fileURLWithPath: o), tokens: tokens)
+            return AppModel(paths: .standard(), engineURL: URL(fileURLWithPath: o), modelSource: source)
         }
         let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
         let engine = helpers.appendingPathComponent("qmc-engine")
-        guard FileManager.default.isExecutableFile(atPath: engine.path) else { return AppModel(paths: .standard(), tokens: tokens) }
+        guard FileManager.default.isExecutableFile(atPath: engine.path) else { return AppModel(paths: .standard(), modelSource: source) }
         let metallib = helpers.appendingPathComponent("mlx.metallib")
         var environment = ["QMC_MLX_METALLIB": metallib.path]
         // MiniMax Music 3 (interim): the engine runs the bundled `mm-synth` as a child; the app only says where it is.
         let synth = helpers.appendingPathComponent("mm-synth")
         if FileManager.default.isExecutableFile(atPath: synth.path) { environment["QMC_MM_SYNTH"] = synth.path }
-        return AppModel(paths: .standard(), engineURL: engine, tokens: tokens, requireInstalledModels: true, engineEnvironment: environment)
+        return AppModel(paths: .standard(), engineURL: engine, modelSource: source, requireInstalledModels: true, engineEnvironment: environment)
     }()
 }
 

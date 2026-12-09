@@ -1,6 +1,7 @@
 import Foundation
 
-/// Measured sizes and memory of one converted variant at one precision. Sources: `tools/bench/footprints-acestep.json`
+/// Measured sizes and memory of one converted variant at one precision (keyed by the store's model id and variant through
+/// `StoreModels.footprintVariant`; the recommendation of the Models sheet reads the peaks). Sources: `tools/bench/footprints-acestep.json`
 /// (qmc-engine, release build, M3 Ultra 96 GB, 30 s with the planner, fresh process): `convertedBytes.{dit,shared}` and
 /// `generate30s.peakFootprintGB` (kernel lifetime peak of `phys_footprint`); `tools/bench/footprints-stableaudio3.json`:
 /// `convertedBytes.{dit,shared}` and `generate180s.peakFootprintGB` (the longest duration measured).
@@ -48,9 +49,11 @@ public enum ModelFootprints {
 
     /// MiniMax Music 3 (interim runtime): the Q8 GGUF files as downloaded (nothing is converted), and the child process's peak
     /// `phys_footprint` of the real 30 s run (P8: `done.peakFootprintGB`, M3 Ultra 96 GB, `tools/bench/footprints-minimax.json`). One precision only.
+    /// The five Q8 / F32 GGUF files of `minimax-music3-gguf` (sizes of the files at the revision QMC 0.3 pinned, `d4f7a64`).
+    public static let miniMaxQ8Bytes: Int64 = 12_822_947_200
     public static let miniMaxPeakGB = 13.58
     public static let minimax: [String: [Int: AceFootprint]] = [
-        "music-3": [8: AceFootprint(bits: 8, ditBytes: ModelSources.miniMaxQ8.totalBytes, sharedBytes: 0, peakGB: miniMaxPeakGB)],
+        "music-3": [8: AceFootprint(bits: 8, ditBytes: miniMaxQ8Bytes, sharedBytes: 0, peakGB: miniMaxPeakGB)],
     ]
 
     static func table(_ variant: String) -> [Int: AceFootprint]? { acestep[variant] ?? stableaudio3[variant] ?? heartmula[variant] ?? minimax[variant] }

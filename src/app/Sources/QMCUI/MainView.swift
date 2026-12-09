@@ -143,7 +143,7 @@ public struct MainView: View {
                 Rectangle().fill(Theme.line).frame(height: 1)
                 StatusBarView(app: app)
             }
-            .blur(radius: app.installSheet != nil ? 6 : 0)
+            .blur(radius: ModelsOverlay.blur(open: app.showModels))
 
             if app.popup != .none {
                 Color.black.opacity(0.001)
@@ -171,7 +171,7 @@ public struct MainView: View {
                 .zIndex(30)
             }
 
-            if app.installSheet != nil { InstallSheet(app: app).zIndex(50) }
+            if app.showModels { ModelsOverlay(app: app).zIndex(50) }
         }
         .coordinateSpace(name: "qmc-root")
         .background(Theme.bg)
@@ -194,15 +194,6 @@ public struct MainView: View {
             Button("Cancel", role: .cancel) { app.pendingDeleteRequest = nil }
         } message: { e in
             Text("Delete this request and its \(e.takes.count) take\(e.takes.count == 1 ? "" : "s")? The audio files are removed.")
-        }
-        .alert("Remove model?", isPresented: Binding(get: { app.pendingRemoveModel != nil },
-                                                    set: { if !$0 { app.pendingRemoveModel = nil } })) {
-            Button("Remove", role: .destructive) { app.confirmRemoveModel() }
-            Button("Cancel", role: .cancel) { app.pendingRemoveModel = nil }
-        } message: {
-            if let m = app.pendingRemoveModel {
-                Text("Remove \(ModelNames.name(family: m.family, variant: m.variant)) from this Mac? Parts shared with another model stay. Installing it again downloads the weights again.")
-            }
         }
         .alert("Delete take?", isPresented: Binding(get: { app.pendingDeleteTake != nil },
                                                    set: { if !$0 { app.pendingDeleteTake = nil } }),
@@ -247,6 +238,15 @@ struct ToolbarView: View {
                 .buttonStyle(QMCButtonStyle(label: "pause"))
                 .help(app.queuePaused ? "Resume the queue" : "Pause the queue after the current take")
             }
+            Button { app.openModels() } label: {
+                HStack(spacing: Theme.s1) {
+                    Image(systemName: "shippingbox").font(.system(size: Theme.iconSm))
+                    Text("Models")
+                }
+            }
+            .buttonStyle(QMCButtonStyle(label: "models"))
+            .help("Models: install, switch or remove the models of the shared store")
+            .accessibilityIdentifier("toolbar.models")
             Button { openSettings() } label: {
                 Image(systemName: "gearshape").font(.system(size: Theme.icon))
             }
