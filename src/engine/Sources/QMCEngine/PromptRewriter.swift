@@ -45,7 +45,7 @@ public final class PromptRewriter: @unchecked Sendable {
         try validate(files)
         let weights = try files.requiredURLs(under: "model/", suffix: ".safetensors")
         try verifyQuantizationHeaders(weights, bits: bits, groupSize: groupSize)
-        let links = try viewLinks(files)
+        let links = try withoutDraftHead(try viewLinks(files))
         let view = try ViewDirectory(key: viewName, links: links, root: viewRoot)
         do {
             let t0 = Date()
@@ -68,6 +68,27 @@ public final class PromptRewriter: @unchecked Sendable {
             }
         }
         return links
+    }
+
+    /// The checkpoint prefix of an MTP draft head (oMLX oQ `-mtp` builds: `language_model.mtp.*` in `model-mtp.safetensors`).
+    static let draftHeadPrefix = "language_model.mtp."
+
+    /// The rewriter decodes without speculation, and mlx-swift-lm's Gemma 4 refuses `mtp` keys, so draft-head shards are dropped. The
+    /// safetensors index then names a missing file, so it goes too: the loader falls back to the `model*` shards. A shard mixing draft-head
+    /// and backbone tensors is refused rather than half-loaded. Headers only, no tensor is loaded.
+    static func withoutDraftHead(_ links: [String: URL]) throws -> [String: URL] {
+        var kept = links
+        var dropped = false
+        for (name, url) in links where name.hasSuffix(".safetensors") {
+            let names = try SafetensorsHeader.read(url).entries.map(\.name)
+            let head = names.filter { $0.hasPrefix(draftHeadPrefix) }.count
+            if head == 0 { continue }
+            guard head == names.count else { throw QMCError.weights("rewriter: \(name) mixes MTP draft-head and backbone tensors") }
+            kept[name] = nil
+            dropped = true
+        }
+        if dropped { kept["model.safetensors.index.json"] = nil }
+        return kept
     }
 
     /// One `.scales` tensor and its `.weight` sibling, read from the safetensors headers only (no tensor is loaded).
