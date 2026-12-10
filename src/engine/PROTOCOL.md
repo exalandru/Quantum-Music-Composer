@@ -27,7 +27,7 @@ Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium
 | `unload` | Release every resident model (`Memory.clearCache()`), answer `unloaded`. While a request runs: `error` `busy` without `id`, nothing released. |
 | `quit` | Exit after the current boundary; a running request ends `cancelled`. |
 
-A line that is not a JSON object with a `cmd` → `error` `invalid` without `id`; an unknown `cmd` (`convert` included: it is not a serve request) → `error` `invalid` with the line's `id` if any.
+A line that is not a JSON object with a `cmd` → `error` `invalid` without `id`; an unknown `cmd` (`convert` included: it is not a serve request) → `error` `invalid` with the line's `id` (an empty string `""` when the line has none; `Server.swift:115`).
 
 ### `generate`
 
@@ -130,12 +130,12 @@ Errors: `invalid`, `weights`, `busy` (another request is running), `runtime` wit
 | `event` | Fields | When |
 |---|---|---|
 | `ready` | `protocol: 1`, `pid`, `families` (`["acestep", "stableaudio3", "heartmula"]`, plus `"minimax3"` when the `mm-synth` runtime is configured, item 12) | once |
-| `loading` / `loaded` | `id`, `component` (`planner` \| `text_encoder` \| `condition` \| `dit` \| `vae`; stableaudio3: `text_encoder` \| `dit` \| `decoder`; later `rewriter`, `runtime`), `seconds` (loaded) | component not resident |
-| `stage` | `id`, `stage` (`plan` \| `encode` \| `diffuse` \| `decode`), `take` (0-based; only `diffuse` and `decode`) | phase change |
+| `loading` / `loaded` | `id`, `component` (`planner` \| `text_encoder` \| `condition` \| `dit` \| `vae`; stableaudio3: `text_encoder` \| `dit` \| `decoder`; heartmula: `lm` \| `codec`; enhance: `rewriter`; minimax3: none), `seconds` (loaded) | component not resident |
+| `stage` | `id`, `stage` (`plan` \| `encode` \| `diffuse` \| `decode`; heartmula: `encode` \| `generate` \| `decode`; enhance: `rewrite`), `take` (0-based; only `diffuse`, `generate` and `decode`; every stage of minimax3 carries it) | phase change |
 | `progress` | `id`, `stage`, `step`, `steps`, `take` (diffuse/decode) | `plan`: every 8 planner tokens, `step` = tokens so far in the phase, `steps` = 0 in phase 1 (unknown) and the number of codes (5 × duration) in phase 2. `diffuse`: after each step, 1-based, `steps` total. `decode`: before each VAE chunk, `step` = chunk index (0-based), `steps` = chunk count |
 | `planned` | `id`, `meta` (`bpm`, `key`, `timeSignature` (int), `duration`, `language`, `caption`, `lyrics`, `plannedOnce: true`) | after the planner (only when it ran). `lyrics` are the lyrics sent to the DiT (the planner does not rewrite them) |
 | `take` | `id`, `take`, `seed`, `out`, `seconds`, `duration` (audio s), `sampleRate` | one take written |
-| `done` | `id`, `seconds`, `peakMemoryGB` (MLX), `peakFootprintGB` (kernel lifetime peak of `phys_footprint` of the process) | all takes written |
+| `done` | `id`, `seconds`, `peakMemoryGB` (MLX), `peakFootprintGB` (kernel lifetime peak of `phys_footprint` of the process) | all takes written. minimax3: no `peakMemoryGB`. An `enhance` answered without reading the weights (description already full) carries neither peak |
 | `convert_progress` / `converted` | only of the offline CLI (`qmc-engine convert …`), never on `--serve` | see § Offline conversion |
 | `cancelled` | `id`, `completed` (take indices written) | cancel / quit honoured; finished takes stay, `.part` removed |
 | `error` | `id`?, `code` (`busy` \| `invalid` \| `weights` \| `runtime` \| `internal`), `message`, `completed` | failure, same cleanup |

@@ -13,7 +13,7 @@ It brings four music models under one composer, so you pick the one that suits t
   its lyrics, when you leave them empty) before the music is made.
 - **MiniMax Music 3** writes complete songs up to 6 minutes from a structured description and lyrics. It is slow: about
   six times real time.
-- **Stable Audio 3 Medium** makes instrumentals up to 6 minutes from a description written like a catalogue entry.
+- **Stable Audio 3 Medium** makes instrumentals up to 6 minutes 20 seconds (380 s) from a description written like a catalogue entry.
 - **HeartMuLa 3B** sings your lyrics over a style you give as comma-separated tags.
 
 ## What you can do
@@ -21,7 +21,9 @@ It brings four music models under one composer, so you pick the one that suits t
 - **Compose**: a description of up to 900 (ACE-Step), 1250 (Stable Audio 3), 400 (HeartMuLa) or 4600 (MiniMax Music 3) characters, tempo, key, length, vocal language, lyrics or an Instrumental
   switch, and the number of takes to make. Fields a model cannot use are greyed out and keep their value for the next one.
 - **Enhance a description**: the wand rewrites your idea in the format the chosen model understands best, keeps what you
-  asked for and fills in what you left open. Undo puts your own words back.
+  asked for and fills in what you left open. Undo puts your own words back. **Settings → Use custom rewriter** swaps the
+  store's Gemma for a local MLX text-model folder (a folder with a `stylus.json` marker, such as the Stylus weights, is
+  written to in Stylus's prompt format).
 - **Tune each model** in its generation settings (steps, guidance, the planner, the seed, WAV or FLAC). Every value is
   saved with the track.
 - **Browse your takes**: each request keeps its prompt, settings, lyrics and takes together, with a waveform, the seed
@@ -40,9 +42,10 @@ It brings four music models under one composer, so you pick the one that suits t
 ## Requirements
 
 - A Mac with Apple Silicon (M1 or later) running macOS 14 or newer.
-- **Memory**: QMC measures this Mac, recommends a precision per model and warns before a model would not fit. The table
-  gives the smallest Mac memory each model needs (its peak memory while generating, plus 8 GB kept free for the rest of
-  the Mac).
+- **Memory**: QMC reads this Mac's memory and marks the precision it recommends in the Models sheet (8 bits when the
+  measured peak plus 8 GB kept free fits, else 6; ACE-Step, Stable Audio 3 and HeartMuLa only, MiniMax has one precision).
+  It does not warn or refuse a generation that would not fit, so check the table: it gives the smallest Mac memory each
+  model needs (its peak memory while generating, plus 8 GB kept free for the rest of the Mac).
 - **Disk**: room for the models you install (what you download is what is stored: nothing is converted on your Mac) and
   for your tracks. The Models sheet shows the exact numbers for the precision you pick.
 
@@ -86,7 +89,10 @@ Everything is under `~/Library/Application Support/com.exalandru.qmc/`:
 |---|---|
 | Your tracks | `audio/` |
 | Projects, prompts and the settings of every track | `library.sqlite` |
+| Waveform peaks of your tracks | `peaks/` |
 | Preferences | `settings.json` |
+| Window layout, filters and the unsent draft | `ui.json` |
+| The engine's log | `logs/engine.log` |
 
 **Settings → Show in Finder** opens it. The models are not in that folder: they are in the shared Quantum Suite model
 store (the Models sheet shows where, and removes them). To remove QMC completely, delete the app and that folder, and

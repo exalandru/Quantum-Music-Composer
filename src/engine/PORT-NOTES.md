@@ -193,7 +193,7 @@ covers/repaint/extend, batched/padded conditions, GPU-tier dependent
 
 # P4 — `qmc-engine --serve` (protocol v1, `PROTOCOL.md`) and the on-device converter
 
-Executable `qmc-engine` (target `QMCEngineServer`): `--serve` and `convert`. The library keeps the P1 API; `ACEPipeline` now splits a request into
+Executable `qmc-engine` (target `QMCEngineServer`): `--serve`, `--self-check` and `convert` (today `convert` is the offline publishing CLI only, no `--serve` request and no on-device converter in the app: `main.swift:6-17`, `Server.swift:114-115`; the title below is the P4 state). The library keeps the P1 API; `ACEPipeline` now splits a request into
 `prepare` (planner, text encoder, condition modules: once) and `render` (DiT + VAE: once per take) and reports through `ACEHooks` (events, cancel).
 
 ## Conversion rules (per module; `QuantRules`, `QMCConverter`)
@@ -246,7 +246,7 @@ Residency is in PROTOCOL.md. Measured on the 8-bit fixtures (debug test build, 1
 FLAC: `AVAudioFile` picks the container from the extension (a `.part` name came out as CAF holding FLAC; a symlink alias failed with -54), so the FLAC is written as `<tmp>.flac` and moved to `<out>.part`.
 `JSONSerialization` bridges the number 1 to `Bool` (`1 is Bool` is true): the request parser checks `CFBooleanGetTypeID`.
 
-## Footprints (install sheet; `tools/bench/footprints.sh` -> `tools/bench/footprints-acestep.json`)
+## Footprints (feed `ModelFootprints` / the Models sheet recommendation; `tools/bench/footprints.sh` -> `tools/bench/footprints-acestep.json`)
 
 M3 Ultra 96 GB, release build, one GPU job at a time, fresh engine process per measurement, weights just written (page cache warm). Generation: 30 s, planner on (bits of the planner = bits of the DiT),
 1 take, the variant's defaults (turbo 8 steps; SFT 32 steps, guidance 4), French lyrics, bpm 115, C major. Footprint = kernel lifetime peak of `phys_footprint` (engine `done.peakFootprintGB`; `/usr/bin/time -l` of the whole process agrees to 0.01 GB); MLX peak is the allocator's active peak.
@@ -261,7 +261,7 @@ M3 Ultra 96 GB, release build, one GPU job at a time, fresh engine process per m
 (The shared part is the same for both variants up to the source snapshot it was built from.) The conversion reads 20 GB of fp32 per variant from a warm cache: the times say nothing about a cold disk.
 **MLX buffer cache.** Without a limit the engine reached a 33.9 GB footprint at an 11.9 GB MLX peak (30 s, planner, turbo 8) in 10.8 s; `Memory.cacheLimit` 512 MB gives 13.0 GB in 8.3 s (256 MB: 12.8 GB, 1 GB: 13.2 GB, 2 GB: 14.6 GB, all 8.2 s).
 `qmc-engine` therefore sets 512 MB at start (`QMC_MLX_CACHE_MB` overrides). The stage where the peak falls was not measured per stage (the 6-bit rows are 1.0 GB below the 8-bit ones, which both the DiT and the planner explain).
-The app's placeholder `memoryGB: [8: 9, 6: 7]` in `Catalogue.swift` is below these measurements (12.0-13.0 GB at 30 s with the planner).
+The app's placeholder `memoryGB: [8: 9, 6: 7]` in `Catalogue.swift` was below these measurements (12.0-13.0 GB at 30 s with the planner); it is gone: `Catalogue.swift:144,149` now carry the measured 11.99 / 11.98 and 12.99 / 11.98.
 
 # Stable Audio 3 Medium (P6a)
 
@@ -455,4 +455,4 @@ Fix: the codec manifest carries `bits: 0` + `estimatorDType`; the layout takes t
 The mutation `codecWeightDType: ml.bits > 0 ? .bfloat16 : codecDType` fails the first (numbers above); the literal old rule `mc.bits > 0 ? ...` is inert now, since the manifest stamps 0.
 Footprints re-measured with the fixed loader (`tools/bench/footprints.sh --family heartmula`; old = 0.6.0 numbers with the bf16-loaded codec, in brackets): the codec is the same 6.29 GB on disk, but resident as fp32 its stage peaks at
 13.83 / 13.84 GB at 30 s and 13.68 / 13.86 GB at 120 s (8 / 6 bit) [10.77 / 10.92 and 10.92 / 10.89]; 30 s resident together (8 bit) 18.77 GB [15.64]; 30 s wall 15.7 s / 16.6 s [18.0 / 17.1]; convert and disk sizes unchanged.
-The app's install sheet / recommendation use the new peaks (a 24 GB Mac still gets 8 bit: 13.68 + 8 headroom; 16 GB does not fit). The PORT-NOTES P7a footprint table above is the 0.6.0 measurement and is superseded by these numbers.
+The app's recommendation (`ModelSource.recommendedVariant`, `Footprints.swift`; the install sheet this was written for is gone) uses the new peaks (a 24 GB Mac still gets 8 bit: 13.68 + 8 headroom; 16 GB does not fit). The PORT-NOTES P7a footprint table above is the 0.6.0 measurement and is superseded by these numbers.
