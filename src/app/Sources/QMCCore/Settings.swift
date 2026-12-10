@@ -7,9 +7,15 @@ public struct Settings: Codable, Equatable, Sendable {
     public var defaultFormat: AudioFormat
     /// Seconds without work before the host sends `unload` (0 = never).
     public var idleUnloadSeconds: Int
-    public init(defaultFormat: AudioFormat = .wav, idleUnloadSeconds: Int = 600) {
+    /// Enhance rewrites with the custom rewriter folder (Settings → "Use custom rewriter") instead of the store's Gemma 4 E4B.
+    public var customRewriterEnabled: Bool
+    /// The custom rewriter folder: any local MLX model folder. Kept while the toggle is off.
+    public var customRewriterFolder: String?
+    public init(defaultFormat: AudioFormat = .wav, idleUnloadSeconds: Int = 600, customRewriterEnabled: Bool = false, customRewriterFolder: String? = nil) {
         self.defaultFormat = defaultFormat
         self.idleUnloadSeconds = idleUnloadSeconds
+        self.customRewriterEnabled = customRewriterEnabled
+        self.customRewriterFolder = customRewriterFolder
     }
 
     public init(from decoder: Decoder) throws {
@@ -17,6 +23,8 @@ public struct Settings: Codable, Equatable, Sendable {
         let d = Settings()
         defaultFormat = (try? c.decodeIfPresent(AudioFormat.self, forKey: .defaultFormat)) ?? d.defaultFormat
         idleUnloadSeconds = max(0, try c.decodeIfPresent(Int.self, forKey: .idleUnloadSeconds) ?? d.idleUnloadSeconds)
+        customRewriterEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .customRewriterEnabled)) ?? d.customRewriterEnabled
+        customRewriterFolder = (try? c.decodeIfPresent(String.self, forKey: .customRewriterFolder)) ?? nil
     }
 
     /// A missing or damaged file gives the defaults (a damaged one is left in place until the next `save`).

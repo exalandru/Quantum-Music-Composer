@@ -22,6 +22,33 @@ public struct SettingsView: View {
                     idleStepper
                 }
             }
+            group("Enhance") {
+                row("Use custom rewriter", sub: "Enhance rewrites with a local MLX model folder instead of the store's Gemma 4 E4B") {
+                    Toggle("", isOn: Binding(get: { app.settings.customRewriterEnabled }, set: { app.setCustomRewriterEnabled($0) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.customRewriter.toggle")
+                }
+                if app.settings.customRewriterEnabled {
+                    row("Rewriter folder", sub: app.settings.customRewriterFolder ?? "No folder chosen") {
+                        HStack(spacing: Theme.s2) {
+                            Button { app.chooseCustomRewriterFolder() } label: { Text("Choose…") }
+                                .buttonStyle(QMCButtonStyle(label: "choose rewriter folder"))
+                                .accessibilityIdentifier("settings.customRewriter.choose")
+                            Button { app.setCustomRewriterFolder(nil) } label: { Text("Clear") }
+                                .buttonStyle(QMCButtonStyle(label: "clear rewriter folder"))
+                                .disabled(app.settings.customRewriterFolder == nil)
+                                .accessibilityIdentifier("settings.customRewriter.clear")
+                        }
+                    }
+                    if let error = app.customRewriterError {
+                        Text(error).font(Theme.fontXS()).foregroundStyle(Theme.down)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Theme.s3).padding(.bottom, Theme.s2)
+                            .accessibilityIdentifier("settings.customRewriter.error")
+                    }
+                }
+            }
         }
         .padding(Theme.s4)
         .frame(width: 680, alignment: .topLeading)

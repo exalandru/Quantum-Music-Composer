@@ -456,7 +456,22 @@ public final class AppModel {
     }
 
     public var enhanceBusy: Bool { enhanceState != .idle }
-    public var rewriterInstalled: Bool { installedIds.contains(StoreModels.rewriter) }
+    public var rewriterInstalled: Bool { customRewriter != nil || installedIds.contains(StoreModels.rewriter) }
+
+    /// The custom rewriter (Settings → "Use custom rewriter" with a folder): the folder's job, or why the folder cannot be used. Nil when
+    /// the toggle is off or no folder is set: Enhance uses the store's Gemma.
+    var customRewriter: Result<JobWeights, CustomRewriterFolderError>? {
+        guard settings.customRewriterEnabled, let path = settings.customRewriterFolder, !path.isEmpty else { return nil }
+        do { return .success(try CustomRewriterFolder.engineWeights(folder: URL(fileURLWithPath: path))) }
+        catch let error as CustomRewriterFolderError { return .failure(error) }
+        catch { return .failure(.notAFolder(path)) }
+    }
+
+    /// The custom rewriter folder's problem, for Settings; nil when it is off, unset or usable.
+    public var customRewriterError: String? {
+        if case .failure(let error)? = customRewriter { return error.localizedDescription }
+        return nil
+    }
 
     private func setEnhanceNote(_ text: String?, error: Bool = false) { enhanceNote = text; enhanceNoteIsError = error }
 
@@ -475,6 +490,15 @@ public final class AppModel {
             openModels(forEnhance: true)
             return
         }
+        // The custom folder's job is built before anything starts: a bad folder is said in place, the text is untouched.
+        let folderJob: JobWeights?
+        switch customRewriter {
+        case .failure(let error)?:
+            setEnhanceNote(error.localizedDescription, error: true)
+            return
+        case .success(let weights)?: folderJob = weights
+        case nil: folderJob = nil
+        }
         guard let host else { setEnhanceNote("No engine is attached: the bundled qmc-engine is missing.", error: true); return }
         let family = draft.family
         let id = "enhance-" + UUID().uuidString.prefix(8)
@@ -492,14 +516,19 @@ public final class AppModel {
             }
             await MainActor.run { [weak self] in if self?.enhanceState == .waiting { self?.enhanceState = .running; self?.setEnhanceNote("Rewriting…") } }
             // The rewriter's files are leased for the rewrite; a warm engine that keeps the rewriter loaded holds the lease on.
+            // A custom folder has no store lease: its job is the folder's files.
             let handle: JobModelsHandle?
-            do { handle = try await self?.jobModels?.beginRewriter() } catch {
-                queue.releaseEngine()
-                await MainActor.run { [weak self] in self?.enhanceEnded(); self?.setEnhanceNote(error.localizedDescription, error: true) }
-                return
+            if folderJob == nil {
+                do { handle = try await self?.jobModels?.beginRewriter() } catch {
+                    queue.releaseEngine()
+                    await MainActor.run { [weak self] in self?.enhanceEnded(); self?.setEnhanceNote(error.localizedDescription, error: true) }
+                    return
+                }
+            } else {
+                handle = nil
             }
             let cmd = EnhanceCommand(
-                id: id, weights: handle?.weights ?? .empty, target: family, prompt: original,
+                id: id, weights: folderJob ?? handle?.weights ?? .empty, target: family, prompt: original,
                 instrumental: instrumental, hasLyrics: hasLyrics, language: language)
             let box = LockedBox<EngineEvent?>(nil)
             let outcome = await host.enhance(cmd) { ev in
@@ -817,6 +846,29 @@ public final class AppModel {
         settings.idleUnloadSeconds = max(0, m) * 60
         idleSeconds.set(settings.idleUnloadSeconds)
         saveSettings()
+    }
+
+    /// Settings → "Use custom rewriter": Enhance uses the folder instead of the store's Gemma while on.
+    public func setCustomRewriterEnabled(_ on: Bool) {
+        settings.customRewriterEnabled = on
+        saveSettings()
+    }
+
+    /// Sets the custom rewriter folder (nil clears it). The folder is kept while the toggle is off.
+    public func setCustomRewriterFolder(_ path: String?) {
+        settings.customRewriterFolder = path
+        saveSettings()
+    }
+
+    /// Picks the custom rewriter folder with the system panel.
+    public func chooseCustomRewriterFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Choose an MLX model folder for the Enhance rewriter"
+        if panel.runModal() == .OK, let url = panel.url { setCustomRewriterFolder(url.path) }
     }
 
     public func showLibraryInFinder() { NSWorkspace.shared.activateFileViewerSelecting([paths.root]) }

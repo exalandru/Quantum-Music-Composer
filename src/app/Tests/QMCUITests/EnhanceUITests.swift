@@ -78,6 +78,60 @@ final class EnhanceUITests: XCTestCase {
         m.shutdown()
     }
 
+    /// A local MLX folder with what the job needs (a Stylus-shaped folder; the stub does not read the weights).
+    private func makeRewriterFolder() throws -> URL {
+        let d = root.appendingPathComponent("stylus-folder", isDirectory: true)
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        try Data(#"{"quantization": {"bits": 8, "group_size": 64}}"#.utf8).write(to: d.appendingPathComponent("config.json"))
+        try Data("SHARD".utf8).write(to: d.appendingPathComponent("model-00001-of-00001.safetensors"))
+        try Data(#"{"model":"stylus-4b","version":"1.5","promptFormat":1}"#.utf8).write(to: d.appendingPathComponent("stylus.json"))
+        try Data("{}".utf8).write(to: d.appendingPathComponent("tokenizer.json"))
+        try Data("{}".utf8).write(to: d.appendingPathComponent("tokenizer_config.json"))
+        return d
+    }
+
+    /// Settings → "Use custom rewriter" with a folder: Enhance runs on the folder with the store's Gemma not installed, and the folder is kept in settings.json.
+    func testACustomRewriterFolderEnhancesWithoutTheStoreGemma() async throws {
+        let m = try await makeModel(installed: false)
+        let folder = try makeRewriterFolder()
+        m.setCustomRewriterFolder(folder.path)
+        m.setCustomRewriterEnabled(true)
+        XCTAssertTrue(m.rewriterInstalled, "the folder is the rewriter")
+        XCTAssertNil(m.customRewriterError)
+        let original = "lofi rain"
+        m.draft.family = .acestep; m.draft.variant = "sft"; m.draft.instrumental = true
+        m.draft.prompt = original
+        m.enhance()
+        XCTAssertTrue(m.enhanceBusy)
+        let done = await settle(m)
+        XCTAssertTrue(done)
+        XCTAssertNotEqual(m.draft.prompt, original, "the stub rewrote the description")
+        XCTAssertEqual(m.draft.undoPrompt, original)
+        XCTAssertNil(m.enhanceNote)
+        let saved = QMCCore.Settings.load(from: m.paths.settingsURL)
+        XCTAssertTrue(saved.customRewriterEnabled)
+        XCTAssertEqual(saved.customRewriterFolder, folder.path)
+        m.shutdown()
+    }
+
+    /// A folder that is not there: Settings says why, Enhance says it in place and never asks the engine; the text is untouched.
+    func testABadCustomRewriterFolderIsSaidInPlaceAndTheTextIsUntouched() async throws {
+        let m = try await makeModel(installed: false, log: true)
+        m.setCustomRewriterFolder(root.appendingPathComponent("missing-folder").path)
+        m.setCustomRewriterEnabled(true)
+        XCTAssertTrue(m.customRewriterError?.contains("is not a folder") ?? false, m.customRewriterError ?? "no error")
+        let original = "lofi rain"
+        m.draft.prompt = original
+        m.enhance()
+        XCTAssertFalse(m.enhanceBusy)
+        XCTAssertEqual(m.draft.prompt, original)
+        XCTAssertNil(m.draft.undoPrompt)
+        XCTAssertTrue(m.enhanceNoteIsError)
+        XCTAssertTrue(m.enhanceNote?.contains("is not a folder") ?? false, m.enhanceNote ?? "no note")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("enhance.log").path), "the engine was not asked")
+        m.shutdown()
+    }
+
     func testAnEditForgetsTheUndoAndAnotherModelToo() async throws {
         let m = try await makeModel()
         m.draft.prompt = "synthwave"
