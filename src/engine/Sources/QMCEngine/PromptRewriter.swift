@@ -19,11 +19,13 @@ public final class PromptRewriter: @unchecked Sendable {
     /// Identity of what is loaded (the job's files and facts).
     public let key: String
     public let loadSeconds: Double
+    /// The prompt format this rewriter serves, detected from the job's `model/stylus.json` marker at load time.
+    public let format: PromptFormat
     private let container: ModelContainer
     private let view: ViewDirectory?
 
-    private init(key: String, container: ModelContainer, loadSeconds: Double, view: ViewDirectory?) {
-        self.key = key; self.container = container; self.loadSeconds = loadSeconds; self.view = view
+    private init(key: String, container: ModelContainer, loadSeconds: Double, format: PromptFormat, view: ViewDirectory?) {
+        self.key = key; self.container = container; self.loadSeconds = loadSeconds; self.format = format; self.view = view
     }
 
     /// Removes the view directory of a store job (unload / engine exit). The model stays usable until released.
@@ -31,6 +33,11 @@ public final class PromptRewriter: @unchecked Sendable {
 
     /// The logical paths the Gemma model needs (`gemma-4-e4b-it`: `model/…` weights and config, `tokenizer/…`).
     public static let modelId = "gemma-4-e4b-it"
+    /// The model id of a developer's custom rewriter folder (Settings → "Use custom rewriter"). The id is not what picks the format:
+    /// the files do (`stylus.json`).
+    public static let customModelId = "custom-rewriter"
+    /// The model ids a rewriter job accepts.
+    public static let acceptedModelIds = [modelId, customModelId]
 
     /// What the files of a store job must hold.
     public static func validate(_ files: ModelFiles) throws {
@@ -43,6 +50,10 @@ public final class PromptRewriter: @unchecked Sendable {
     /// The job's `bits` / `groupSize` are checked against the headers of the shards (one quantized Linear) before anything loads.
     public static func load(files: ModelFiles, bits: Int, groupSize: Int, key: String, viewName: String, viewRoot: URL = ViewDirectory.defaultRoot) async throws -> PromptRewriter {
         try validate(files)
+        let format: PromptFormat
+        do { format = try PromptFormat.detect(markerURL: files.map[StylusMarker.logicalPath]) } catch {
+            throw QMCError.weights("rewriter: \(error.localizedDescription)")
+        }
         let weights = try files.requiredURLs(under: "model/", suffix: ".safetensors")
         try verifyQuantizationHeaders(weights, bits: bits, groupSize: groupSize)
         let links = try withoutDraftHead(try viewLinks(files))
@@ -50,7 +61,7 @@ public final class PromptRewriter: @unchecked Sendable {
         do {
             let t0 = Date()
             let container = try await LLMModelFactory.shared.loadContainer(from: view.url, using: #huggingFaceTokenizerLoader())
-            return PromptRewriter(key: key, container: container, loadSeconds: Date().timeIntervalSince(t0), view: view)
+            return PromptRewriter(key: key, container: container, loadSeconds: Date().timeIntervalSince(t0), format: format, view: view)
         } catch {
             view.remove()
             throw error
@@ -158,17 +169,25 @@ public final class PromptRewriter: @unchecked Sendable {
                          peakMemoryGB: Double(Memory.peakMemory) / 1e9)
     }
 
-    /// The whole 0.3 procedure (up to three attempts, refusals named to the next one) for a description.
+    /// The new-token budget of one attempt: Gemma's 450, Stylus's per target (HF-USAGE, `StylusPrompts.maxTokens`).
+    public func maxTokens(_ ctx: EnhanceContext) -> Int {
+        format == .stylus ? StylusPrompts.maxTokens(for: ctx) : PromptRewriter.maxNewTokens
+    }
+
+    /// The whole 0.3 procedure (up to three attempts, refusals named to the next one) for a description. Stylus is greedy whatever the
+    /// caller asks: its evaluation is at temperature 0 (HF-USAGE), and a retry differs by its messages, not by a sampled seed.
     public func enhance(
         _ text: String, _ ctx: EnhanceContext, greedy: Bool = false, seed: UInt64 = 0,
         shouldCancel: @escaping @Sendable () -> Bool = { false }, onAttempt: ((Int) -> Void)? = nil, onToken: (@Sendable (Int, Int) -> Void)? = nil
     ) async throws -> EnhanceResult {
         var attempt = 0
-        return try await EnhanceLoop.enhance(text, ctx) { messages in
+        let greedy = greedy || format == .stylus
+        let budget = maxTokens(ctx)
+        return try await EnhanceLoop.enhance(text, ctx, format: format) { messages in
             attempt += 1
             onAttempt?(attempt)
             let n = attempt
-            return try await self.generate(messages, greedy: greedy, seed: seed &+ UInt64(n - 1), shouldCancel: shouldCancel) { onToken?(n, $0) }.text
+            return try await self.generate(messages, maxTokens: budget, greedy: greedy, seed: seed &+ UInt64(n - 1), shouldCancel: shouldCancel) { onToken?(n, $0) }.text
         }
     }
 

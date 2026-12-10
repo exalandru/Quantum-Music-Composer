@@ -222,12 +222,16 @@ public enum EnhanceRules {
 
     /// Zero-shot: the system prompt and the idea. A retry adds the failed reply and what was wrong with it.
     public static func buildMessages(_ ctx: EnhanceContext, _ prompt: String, failed: String? = nil, broken: [String] = []) -> [EnhanceMessage] {
-        var m = [EnhanceMessage("system", systemPrompt(ctx)), EnhanceMessage("user", prompt.enhStrip)]
-        if let failed {
-            m.append(EnhanceMessage("assistant", failed))
-            m.append(EnhanceMessage("user", "That reply breaks these rules: " + broken.joined(separator: "; ")
-                + ". Write the description again, fixing them, and return only the description."))
-        }
+        appendRetry([EnhanceMessage("system", systemPrompt(ctx)), EnhanceMessage("user", prompt.enhStrip)], failed: failed, broken: broken)
+    }
+
+    /// The retry of every format: the failed reply, then the broken rules named to the model.
+    static func appendRetry(_ messages: [EnhanceMessage], failed: String?, broken: [String]) -> [EnhanceMessage] {
+        guard let failed else { return messages }
+        var m = messages
+        m.append(EnhanceMessage("assistant", failed))
+        m.append(EnhanceMessage("user", "That reply breaks these rules: " + broken.joined(separator: "; ")
+            + ". Write the description again, fixing them, and return only the description."))
         return m
     }
 
@@ -412,7 +416,9 @@ public struct EnhanceFailed: Error, Equatable, CustomStringConvertible {
 
 public enum EnhanceLoop {
     /// `run` takes the messages and returns the model's raw reply. Up to `attempts` tries; a refusal names the broken rules to the next one.
-    public static func enhance(_ rawText: String, _ ctx: EnhanceContext, run: ([EnhanceMessage]) async throws -> String) async throws -> EnhanceResult {
+    /// `format` picks the first attempt's messages (Gemma: the family's system prompt; Stylus: its verbatim system prompt and `Target:` turn).
+    public static func enhance(_ rawText: String, _ ctx: EnhanceContext, format: PromptFormat = .gemma,
+                               run: ([EnhanceMessage]) async throws -> String) async throws -> EnhanceResult {
         let text = rawText.enhStrip
         if text.enhLength >= EnhanceRules.full {
             return EnhanceResult(prompt: text, changed: false, note: "The description is already as full as the limit allows.")
@@ -420,7 +426,9 @@ public enum EnhanceLoop {
         var failed: String?
         var broken: [String] = []
         for attempt in 0 ..< EnhanceRules.attempts {
-            let messages = EnhanceRules.buildMessages(ctx, text, failed: failed, broken: broken)
+            let messages = format == .stylus
+                ? StylusPrompts.buildMessages(ctx, text, failed: failed, broken: broken)
+                : EnhanceRules.buildMessages(ctx, text, failed: failed, broken: broken)
             var reply: String
             do {
                 reply = EnhanceRules.repair(try EnhanceRules.clean(try await run(messages)), ctx.profile)

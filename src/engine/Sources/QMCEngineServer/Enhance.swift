@@ -23,8 +23,9 @@ struct EnhanceRequest {
             throw bad("unknown family \(target)")
         }
         guard let w = o["weights"] as? [String: Any] else { throw bad("enhance needs weights") }
-        guard case .models(let jw) = try parseWeights(w), let model = jw.models.first(where: { $0.modelId == PromptRewriter.modelId }) else {
-            throw bad("enhance needs weights.models with an entry for \(PromptRewriter.modelId)")
+        // The rewriter's files decide its prompt format (the stylus.json marker), not the id: the id only names the job's model.
+        guard case .models(let jw) = try parseWeights(w), let model = jw.models.first(where: { PromptRewriter.acceptedModelIds.contains($0.modelId) }) else {
+            throw bad("enhance needs weights.models with an entry for \(PromptRewriter.modelId) or \(PromptRewriter.customModelId)")
         }
         guard let prompt = o["prompt"] as? String else { throw bad("enhance needs a prompt") }
         if prompt.enhLength > EnhanceRules.limit { throw bad("prompt is longer than \(EnhanceRules.limit) characters") }
@@ -102,7 +103,7 @@ extension Server {
                 text, ctx, greedy: req.greedy, seed: req.seed ?? UInt64.random(in: 0 ... UInt64(Int32.max)),
                 shouldCancel: { self.shouldStop }, onAttempt: { attempts = $0 },
                 onToken: { attempt, n in
-                    if n % 8 == 0 { Out.emit(["event": "progress", "id": id, "stage": "rewrite", "step": n, "steps": PromptRewriter.maxNewTokens, "attempt": attempt]) }
+                    if n % 8 == 0 { Out.emit(["event": "progress", "id": id, "stage": "rewrite", "step": n, "steps": r.maxTokens(ctx), "attempt": attempt]) }
                 })
             let peak = Double(MLX.Memory.peakMemory) / 1e9
             if !together { rewriter.unload() }

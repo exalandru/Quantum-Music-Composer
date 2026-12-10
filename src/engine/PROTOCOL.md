@@ -67,7 +67,7 @@ The planner runs once per request (same lyrics/metadata, different diffusion see
 | `generate` acestep (`variant` `turbo` \| `sft`) | exactly one: `acestep-15-xl-sft` or `acestep-15-xl-turbo` | `dit/config.json`, `dit/model-*.safetensors`, `dit/qmc-model.json`, `condition/model-*.safetensors`, `text_encoder/{model-*.safetensors, tokenizer.json, tokenizer_config.json}`, `vae/{config.json, diffusion_pytorch_model-*.safetensors}`, `silence_latent/silence_latent.safetensors`, `shared/qmc-model.json`; with the planner: `planner/{config.json, model-*.safetensors, tokenizer.json, tokenizer_config.json}` |
 | `generate` stableaudio3 | exactly one: `sa3-medium` | `dit/{model_config.json, qmc-model.json, model-*.safetensors}`, `decoder/model-*.safetensors`, `text_encoder/{model-*.safetensors, tokenizer.json, tokenizer_config.json}`, `shared/qmc-model.json` |
 | `generate` heartmula | `heartmula-3b` and `heartmula-tokenizer` | `lm/{config.json, qmc-model.json, model-*.safetensors}`, `codec/{config.json, qmc-model.json, model-*.safetensors}` of `heartmula-3b`; `tokenizer/tokenizer.json` of `heartmula-tokenizer` (its `files` is `{"tokenizer/tokenizer.json": …}`) |
-| `enhance` | `gemma-4-e4b-it` | `model/{config.json, model-*.safetensors, model.safetensors.index.json}`, `tokenizer/{tokenizer.json, tokenizer_config.json, …}` |
+| `enhance` | `gemma-4-e4b-it` or `custom-rewriter` | `model/{config.json, model-*.safetensors, model.safetensors.index.json, stylus.json (Stylus only)}`, `tokenizer/{tokenizer.json, tokenizer_config.json, …}` |
 
 - Facts checked from the map (not file sizes: the store verified the sha256 of every blob): acestep `dit/qmc-model.json` family / part / `variant` equal to the request's, `shared/qmc-model.json` family / part, both `bits` equal to the job's; stableaudio3 family / part / `bits`; heartmula `lm` and `codec` family / part, the LM's `bits`, and for the codec `bits` 0 plus `estimatorDType` (the dtype its weights are stored in). A mismatch → `error` `weights`.
 - **Group size.** The job's `groupSize` is used by every quantized Linear of the model. After the weights of a quantized part are loaded the engine checks `bits` and `groupSize` against the `.scales` and packed `.weight` shapes of one quantized Linear (`packed.last × 32 / bits == scales.last × groupSize`); a mismatch → `error` `weights`. For the Gemma rewriter the same check reads the safetensors headers.
@@ -100,7 +100,7 @@ Lyrics are never sent and never touched; the engine learns only whether there ar
 | Field | Type | Req. | Notes |
 |---|---|---|---|
 | `id` | string | yes | echoed on every event |
-| `weights` | `{"models": [{modelId: "gemma-4-e4b-it", …}]}` | yes | the store form, § `weights` (`model/…` and `tokenizer/…` logical paths). A missing file → `error` `weights` naming its logical path. The engine never downloads |
+| `weights` | `{"models": [{modelId: "gemma-4-e4b-it" \| "custom-rewriter", …}]}` | yes | the store form, § `weights` (`model/…` and `tokenizer/…` logical paths); `custom-rewriter` is a developer's local folder (the app's Settings toggle), built the same way. A missing file → `error` `weights` naming its logical path. The engine never downloads |
 | `target` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` | yes | picks the profile (what the model wants its description to look like); any other value → `invalid` "unknown family" |
 | `prompt` | string | yes | ≤ 1000 characters, not blank (`invalid` "Write a few words first…") |
 | `instrumental` | bool | no | the toggle |
@@ -112,12 +112,14 @@ Procedure = 0.3's: a description of 850 characters or more is answered unchanged
 system prompt (per-family profile, tempo / key / voice / negation rules) + the idea, each reply cleaned (`<think>`, fences, labels, quotes), repaired (structured captions),
 and checked (`check`: length, chatter, markdown, placeholders, section tags, durations and timestamps, tempo and key where the family has a field, vocals in an instrumental piece,
 negation where the family cannot read it, headings and fields of a structured caption, the tag-list shape, and that the user's words were not dropped); a refusal is sent back to the model with the broken
-rules named; on the last attempt a reply that is over the limit and nothing else is cut at its last whole line or sentence. 450 new tokens at most per attempt. All of it is Swift (`EnhanceRules.swift`),
+rules named; on the last attempt a reply that is over the limit and nothing else is cut at its last whole line or sentence. 450 new tokens at most per attempt (Stylus: see below). All of it is Swift (`EnhanceRules.swift`),
 tested differentially against 0.3's Python (`Tests/QMCEngineTests/Fixtures`).
 
-Events: `loading` / `loaded` `component: "rewriter"` (when it is not resident), `stage` `rewrite`, `progress` `stage: "rewrite"` (`step` = tokens of this attempt so far, every 8; `steps` 450; `attempt`), and the terminal
+Events: `loading` / `loaded` `component: "rewriter"` (when it is not resident), `stage` `rewrite`, `progress` `stage: "rewrite"` (`step` = tokens of this attempt so far, every 8; `steps` = the attempt's budget: 450, or 1,400 / 1,500 for Stylus; `attempt`), and the terminal
 `done` with **`prompt`** (the description to use; the request's own when nothing changed), **`changed`**, **`note`** (why it was left as it was, else ""), `attempts`, `seconds`, `peakMemoryGB`, `peakFootprintGB`,
-`rewriterResident` (whether the rewriter stayed loaded). Errors: `invalid`, `weights`, `busy` (another request is running), `runtime` with 0.3's words when every attempt was refused
+`rewriterResident` (whether the rewriter stayed loaded). **Prompt format.** The format is detected from the rewriter's files, never from the model id: a `model/stylus.json` marker with `promptFormat` 1 (the Stylus weights) selects Stylus; no marker is the Gemma format above, unchanged; any other `promptFormat` is `error` `weights`. Stylus (QuantumStylus `docs/HF-USAGE.md`): the verbatim system prompt, the user turn `Target: <ace-step-1.5 | stable-audio-3 | heartmula | minimax-music-3>, <sung | instrumental>` + one blank line + the idea, thinking off, greedy (temperature 0) on every attempt, 1,400 new tokens (1,500 for `minimax3`). A retry in either format appends the failed reply and the broken rules (the same wording). `check`, `repair` and the cut are the same.
+
+Errors: `invalid`, `weights`, `busy` (another request is running), `runtime` with 0.3's words when every attempt was refused
 ("The enhancer could not write a valid description this time: <the broken rules>."). `cancel` is honoured before every token (`cancelled`); nothing is written anywhere.
 
 ## Events (stdout)
