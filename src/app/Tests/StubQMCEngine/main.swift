@@ -13,6 +13,9 @@ import Foundation
 //   STUB_IGNORE_QUIT      "quit": ignore `quit` and stdin EOF (the host must send SIGTERM);
 //                         "all": also ignore SIGTERM (the host must escalate to SIGKILL)
 //   STUB_EXIT_BEFORE_READY  exit(42) before printing `ready`
+//   STUB_IGNORE_CANCEL    "cancel" is ignored: the request runs to its end
+//   STUB_CANCEL_DELAY_MS  "cancel" takes effect only after this many ms
+//   STUB_UNLOAD_BUSY      "unload" is answered with an id-less `error` `busy` as soon as a request runs (nothing released)
 
 signal(SIGPIPE, SIG_IGN)
 let env = ProcessInfo.processInfo.environment
@@ -74,8 +77,9 @@ func generate(_ cmd: [String: Any]) {
 
     func finishCancelled() {
         if let p = currentPart { try? FileManager.default.removeItem(atPath: p) }
-        emit(["event": "cancelled", "id": id, "completed": completed])
+        // Idle again before the terminal event is visible: a command sent on seeing it must not meet `busy`.
         stateLock.lock(); busy = false; cancelRequested = false; let q = quitRequested; stateLock.unlock()
+        emit(["event": "cancelled", "id": id, "completed": completed])
         if q { exit(0) }
     }
 
@@ -140,8 +144,8 @@ func generate(_ cmd: [String: Any]) {
         emit(["event": "take", "id": id, "take": i, "seed": seed, "out": out,
               "seconds": Date().timeIntervalSince(takeStart), "duration": min(dur, 2), "sampleRate": 8000])
     }
-    emit(["event": "done", "id": id, "seconds": Date().timeIntervalSince(started), "peakMemoryGB": 0.1, "peakFootprintGB": 1.5])
     stateLock.lock(); busy = false; let q = quitRequested; stateLock.unlock()
+    emit(["event": "done", "id": id, "seconds": Date().timeIntervalSince(started), "peakMemoryGB": 0.1, "peakFootprintGB": 1.5])
     if q { exit(0) }
 }
 
@@ -210,8 +214,22 @@ while let line = readLine(strippingNewline: true) {
         stateLock.unlock()
         Thread.detachNewThread { enhance(o) }
     case "cancel":
-        stateLock.lock(); if busy { cancelRequested = true }; stateLock.unlock()
+        if env["STUB_IGNORE_CANCEL"] != nil { continue }
+        let delay = envInt("STUB_CANCEL_DELAY_MS", 0)
+        let apply = { stateLock.lock(); if busy { cancelRequested = true }; stateLock.unlock() }
+        if delay > 0 { Thread.detachNewThread { usleep(UInt32(delay * 1000)); apply() } } else { apply() }
     case "unload":
+        if env["STUB_UNLOAD_BUSY"] != nil {
+            Thread.detachNewThread {
+                while true {
+                    stateLock.lock(); let b = busy; stateLock.unlock()
+                    if b { break }
+                    usleep(5000)
+                }
+                emit(["event": "error", "code": "busy", "message": "busy", "completed": []])
+            }
+            continue
+        }
         stateLock.lock(); let b = busy; stateLock.unlock()
         if b { emit(["event": "error", "code": "busy", "message": "busy", "completed": []]) }
         else { warm = false; emit(["event": "unloaded"]) }

@@ -193,6 +193,11 @@ public enum EngineHostError: Error, LocalizedError, Equatable {
 /// lines, maps the process's death to a reason, stops it with quit → SIGTERM (group) → SIGKILL (group), and respawns it
 /// lazily on the next request. One request at a time.
 public final class EngineHost: @unchecked Sendable {
+    /// Seconds a cancelled request may take to end before the engine is terminated.
+    public static let defaultCancelGrace: TimeInterval = 10
+    /// Seconds between the SIGTERM of a cancel escalation and the SIGKILL.
+    public static let defaultCancelKillAfter: TimeInterval = 2
+
     public struct Config: Sendable {
         public var executable: URL
         public var arguments: [String]
@@ -204,13 +209,19 @@ public final class EngineHost: @unchecked Sendable {
         /// …and SIGKILL after this long (both counted from `quit`).
         public var killAfter: TimeInterval
         public var idleCheckInterval: TimeInterval
+        /// After a `cancel` was sent: the engine is terminated when the request has not ended after this long.
+        public var cancelGrace: TimeInterval
+        /// …SIGKILL after this long more when the terminated engine is still there.
+        public var cancelKillAfter: TimeInterval
 
         public init(executable: URL, arguments: [String] = ["--serve"], environment: [String: String] = [:],
                     logURL: URL? = nil, readyTimeout: TimeInterval = 30, termAfter: TimeInterval = 3,
-                    killAfter: TimeInterval = 10, idleCheckInterval: TimeInterval = 5) {
+                    killAfter: TimeInterval = 10, idleCheckInterval: TimeInterval = 5,
+                    cancelGrace: TimeInterval = EngineHost.defaultCancelGrace, cancelKillAfter: TimeInterval = EngineHost.defaultCancelKillAfter) {
             self.executable = executable; self.arguments = arguments; self.environment = environment
             self.logURL = logURL; self.readyTimeout = readyTimeout; self.termAfter = termAfter
             self.killAfter = killAfter; self.idleCheckInterval = idleCheckInterval
+            self.cancelGrace = cancelGrace; self.cancelKillAfter = cancelKillAfter
         }
     }
 
@@ -240,13 +251,22 @@ public final class EngineHost: @unchecked Sendable {
         let id: String
         let onEvent: @Sendable (EngineEvent) -> Void
         let cont: CheckedContinuation<GenerateOutcome, Never>
+        /// Take indices the engine reported finished for this request.
+        var completed: [Int] = []
+        /// A `cancel` was written and its escalation timer is armed.
+        var cancelSent = false
     }
 
     public let config: Config
     private let lock = NSLock()
     private var session: Session?
     private var active: Active?
-    private var unloadWaiter: CheckedContinuation<Void, Error>?
+    /// Callers of `unload()` still waiting for the engine's answer.
+    private var unloadWaiters: [CheckedContinuation<Void, Error>] = []
+    /// An `unload` line is on the pipe and unanswered.
+    private var unloadSent = false
+    /// An `unload` was asked for while a request ran; it is written when that request ends.
+    private var unloadPending = false
     private var lastUse = Date()
     private var idleTimer: DispatchSourceTimer?
     public private(set) var spawnCount = 0
@@ -303,31 +323,68 @@ public final class EngineHost: @unchecked Sendable {
         }
     }
 
+    /// Writes `cancel` for the active request `id`. When the request has not ended `config.cancelGrace` seconds later, the engine
+    /// process is terminated and the request ends `cancelled` (see `escalateCancel`).
     public func cancel(id: String) {
-        lock.lock(); let fd = session?.stdinFD ?? -1; let match = active?.id == id; lock.unlock()
-        if match, fd >= 0 { _ = writeLine(Data("{\"cmd\":\"cancel\",\"id\":\"\(id)\"}".utf8), to: fd) }
+        lock.lock()
+        let s = session, fd = session?.stdinFD ?? -1
+        let match = active?.id == id
+        let arm = match && active?.cancelSent == false
+        if arm { active?.cancelSent = true }
+        lock.unlock()
+        guard match, fd >= 0 else { return }
+        _ = writeLine(Data("{\"cmd\":\"cancel\",\"id\":\"\(id)\"}".utf8), to: fd)
+        if arm, let s {
+            DispatchQueue.global().asyncAfter(deadline: .now() + config.cancelGrace) { [weak self] in self?.escalateCancel(id: id, session: s) }
+        }
     }
 
-    private func prepareUnload() throws -> Int32? {
-        lock.lock(); defer { lock.unlock() }
-        guard let s = session, s.isReady else { return nil }
-        if active != nil { throw EngineHostError.busy }
-        return s.stdinFD
+    /// The grace period of a cancel is over: when `id` is still the active request on this very process, ends it `cancelled` with the
+    /// takes seen so far and terminates the process (SIGTERM to the group, SIGKILL after `cancelKillAfter`). The process is marked as
+    /// stopped, so the next request waits for its exit and respawns through the same path as after a crash.
+    private func escalateCancel(id: String, session s: Session) {
+        lock.lock()
+        guard session === s, !s.stopRequested, let a = active, a.id == id else { lock.unlock(); return }
+        active = nil
+        lastUse = Date()
+        s.stopRequested = true
+        s.stopReason = .died
+        let completed = Array(Set(a.completed)).sorted()
+        lock.unlock()
+        a.onEvent(.cancelled(id: id, completed: completed))
+        a.cont.resume(returning: .cancelled(completed: completed))
+        DispatchQueue.global().async { [config] in
+            if s.waitForExit(timeout: 0) { return }
+            _ = killpg(s.pid, SIGTERM)
+            if s.waitForExit(timeout: config.cancelKillAfter) { return }
+            _ = killpg(s.pid, SIGKILL)
+            _ = s.waitForExit(timeout: nil)
+        }
     }
 
-    private func setUnloadWaiter(_ c: CheckedContinuation<Void, Error>?) { lock.withLock { unloadWaiter = c } }
-    private func takeUnloadWaiter() -> CheckedContinuation<Void, Error>? {
-        lock.withLock { let w = unloadWaiter; unloadWaiter = nil; return w }
-    }
-
-    /// Asks the engine to release every resident model. Throws `busy` while a request runs.
-    public func unload() async throws {
-        guard let fd = try prepareUnload() else { return }
+    /// Asks the engine to release every resident model and returns when it answered. While a request runs the `unload` is not sent:
+    /// with `deferWhenBusy` it is written when that request has ended, without it this throws `busy`. Always returns or throws once
+    /// the engine answered, refused or went away.
+    public func unload(deferWhenBusy: Bool = true) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            setUnloadWaiter(cont)
-            if !writeLine(Data("{\"cmd\":\"unload\"}".utf8), to: fd) {
-                takeUnloadWaiter()?.resume(throwing: EngineHostError.writeFailed)
+            lock.lock()
+            guard let s = session, s.isReady, !s.stopRequested else { lock.unlock(); cont.resume(); return }
+            if active != nil {
+                guard deferWhenBusy else { lock.unlock(); cont.resume(throwing: EngineHostError.busy); return }
+                unloadWaiters.append(cont)
+                unloadPending = true
+                lock.unlock()
+                return
             }
+            unloadWaiters.append(cont)
+            var failed: [CheckedContinuation<Void, Error>] = []
+            if !unloadSent {
+                // Written under the lock that saw no active request: a request started later writes its `generate` after this line.
+                unloadSent = true
+                if !writeLine(Data("{\"cmd\":\"unload\"}".utf8), to: s.stdinFD) { unloadSent = false; failed = unloadWaiters; unloadWaiters = [] }
+            }
+            lock.unlock()
+            failed.forEach { $0.resume(throwing: EngineHostError.writeFailed) }
         }
     }
 
@@ -377,7 +434,7 @@ public final class EngineHost: @unchecked Sendable {
         let due = session?.isReady == true && active == nil && Date().timeIntervalSince(lastUse) >= Double(limit)
         if due { lastUse = Date() }
         lock.unlock()
-        if due { Task { try? await self.unload() } }
+        if due { Task { try? await self.unload(deferWhenBusy: false) } }
     }
 
     // MARK: Spawning
@@ -541,28 +598,58 @@ public final class EngineHost: @unchecked Sendable {
             lock.unlock()
             w.forEach { $0.resume() }
         case .unloaded:
-            lock.lock(); let w = unloadWaiter; unloadWaiter = nil; lastUse = Date(); lock.unlock()
-            w?.resume()
+            lock.lock(); let w = unloadWaiters; unloadWaiters = []; unloadSent = false; lastUse = Date(); lock.unlock()
+            w.forEach { $0.resume() }
             onUnloaded?()
         default:
-            lock.lock(); let a = active; lock.unlock()
+            lock.lock()
+            // An id-less `busy` while an `unload` is unanswered is the engine's refusal of that `unload`: it ends no request.
+            if case .error(nil, "busy", _, _) = ev, unloadSent {
+                let w = unloadWaiters; unloadWaiters = []; unloadSent = false
+                lock.unlock()
+                w.forEach { $0.resume(throwing: EngineHostError.busy) }
+                return
+            }
+            // Only the current process speaks for the active request (a terminated engine's late lines are dropped).
+            let a = session === s ? active : nil
+            if let a, case .take(let id, let n, _, _, _, _, _) = ev, id == a.id { active?.completed.append(n) }
+            lock.unlock()
             guard let a, ev.id == a.id || (ev.id == nil && ev.isTerminal) else { return }
             a.onEvent(ev)
             if ev.isTerminal {
                 switch ev {
-                case .done(_, let sec, let mem, let foot): finishActive(.done(seconds: sec, peakMemoryGB: mem, peakFootprintGB: foot))
-                case .enhanced(_, _, _, _, _, let sec): finishActive(.done(seconds: sec, peakMemoryGB: nil, peakFootprintGB: nil))
-                case .cancelled(_, let c): finishActive(.cancelled(completed: c))
-                case .error(_, let code, let msg, let c): finishActive(.failed(code: code, message: msg, completed: c))
+                case .done(_, let sec, let mem, let foot): finishActive(.done(seconds: sec, peakMemoryGB: mem, peakFootprintGB: foot), ifID: a.id)
+                case .enhanced(_, _, _, _, _, let sec): finishActive(.done(seconds: sec, peakMemoryGB: nil, peakFootprintGB: nil), ifID: a.id)
+                case .cancelled(_, let c): finishActive(.cancelled(completed: c), ifID: a.id)
+                case .error(_, let code, let msg, let c): finishActive(.failed(code: code, message: msg, completed: c), ifID: a.id)
                 default: break
                 }
             }
         }
     }
 
-    private func finishActive(_ outcome: GenerateOutcome) {
-        lock.lock(); let a = active; active = nil; lastUse = Date(); lock.unlock()
-        a?.cont.resume(returning: outcome)
+    /// Ends the active request (only when it is `ifID`, if given). An `unload` deferred meanwhile is written in the same lock section
+    /// that clears `active`, so it reaches the engine before the `generate` of any later request.
+    private func finishActive(_ outcome: GenerateOutcome, ifID: String? = nil) {
+        lock.lock()
+        guard let a = active, ifID == nil || a.id == ifID else { lock.unlock(); return }
+        active = nil; lastUse = Date()
+        var failed: [CheckedContinuation<Void, Error>] = []
+        var failure: Error = EngineHostError.notRunning
+        if unloadPending {
+            unloadPending = false
+            if let s = session, s.isReady, !s.stopRequested {
+                if !unloadSent {
+                    unloadSent = true
+                    if !writeLine(Data("{\"cmd\":\"unload\"}".utf8), to: s.stdinFD) {
+                        unloadSent = false; failed = unloadWaiters; unloadWaiters = []; failure = EngineHostError.writeFailed
+                    }
+                }
+            } else { failed = unloadWaiters; unloadWaiters = [] }
+        }
+        lock.unlock()
+        a.cont.resume(returning: outcome)
+        failed.forEach { $0.resume(throwing: failure) }
     }
 
     private func handleExit(_ s: Session, status: Int32) {
@@ -573,18 +660,18 @@ public final class EngineHost: @unchecked Sendable {
         if current && !s.stopRequested { lastDeath = reason }
         let stopReason = s.stopReason
         var waiters: [CheckedContinuation<Void, Error>] = []
-        var unload: CheckedContinuation<Void, Error>?
+        var unload: [CheckedContinuation<Void, Error>] = []
         if current {
             session = nil
             waiters = s.readyWaiters; s.readyWaiters.removeAll()
-            unload = unloadWaiter; unloadWaiter = nil
+            unload = unloadWaiters; unloadWaiters = []; unloadSent = false; unloadPending = false
             idleTimer?.cancel(); idleTimer = nil
             if s.stdinFD >= 0 { Darwin.close(s.stdinFD); s.stdinFD = -1 }
         }
         lock.unlock()
         guard current else { return }
         waiters.forEach { $0.resume(throwing: EngineHostError.exitedBeforeReady(reason)) }
-        unload?.resume(throwing: EngineHostError.notRunning)
+        unload.forEach { $0.resume(throwing: EngineHostError.notRunning) }
         finishActive(.died(reason: reason, exitCode: d.exitCode, signal: d.signal))
         onStop?(s.stopRequested ? (stopReason ?? .requested) : .died)
     }

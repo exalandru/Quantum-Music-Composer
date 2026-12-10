@@ -3,14 +3,14 @@ import XCTest
 
 final class EngineHostTests: XCTestCase {
     private func makeHost(_ env: [String: String] = [:], termAfter: Double = 3, killAfter: Double = 10,
-                          readyTimeout: Double = 20) throws -> (EngineHost, URL) {
+                          readyTimeout: Double = 20, cancelGrace: Double = 600) throws -> (EngineHost, URL) {
         let dir = try Support.tempDir("qmc-host")
         var e = env
         e["STUB_LOG"] = dir.appendingPathComponent("commands.log").path
         let host = EngineHost(config: .init(executable: try Support.stubURL(for: self), environment: e,
                                             logURL: dir.appendingPathComponent("logs/engine.log"),
                                             readyTimeout: readyTimeout, termAfter: termAfter, killAfter: killAfter,
-                                            idleCheckInterval: 0.2))
+                                            idleCheckInterval: 0.2, cancelGrace: cancelGrace, cancelKillAfter: 2))
         return (host, dir)
     }
 
@@ -257,7 +257,7 @@ final class EngineHostTests: XCTestCase {
         let started = expectation(description: "running"); started.assertForOverFulfill = false
         let run = Task { await busyHost.generate(self.command(d2, id: "z")) { if case .stage = $0 { started.fulfill() } } }
         await fulfillment(of: [started], timeout: 10)
-        do { try await busyHost.unload(); XCTFail("should throw") } catch { XCTAssertEqual(error as? EngineHostError, .busy) }
+        do { try await busyHost.unload(deferWhenBusy: false); XCTFail("should throw") } catch { XCTAssertEqual(error as? EngineHostError, .busy) }
         busyHost.cancel(id: "z"); _ = await run.value
         await busyHost.stopAndWait()
     }
@@ -270,5 +270,108 @@ final class EngineHostTests: XCTestCase {
         let events = Box<EngineEvent>()
         _ = await host.generate(command(dir, id: "again", takes: 1)) { events.append($0) }
         XCTAssertTrue(events.all.contains { if case .loading = $0 { return true }; return false }, "models were released")
+    }
+
+    // MARK: unload while a request runs
+
+    private func unloadLineCount(_ dir: URL) -> Int { logLines(dir).filter { $0["cmd"] as? String == "unload" }.count }
+
+    func testUnloadAskedMidRequestWaitsForTheRequestEnd() async throws {
+        let (host, dir) = try makeHost(["STUB_STEP_MS": "60"])
+        defer { Task { await host.stopAndWait() } }
+        let events = Box<EngineEvent>()
+        let unloadSentBeforeTerminal = Box<Bool>()
+        let unloadTask = Box<Task<Void, Error>>()
+        let outcome = await host.generate(command(dir)) { ev in
+            events.append(ev)
+            if case .stage(_, "diffuse", 0) = ev { unloadTask.append(Task { try await host.unload() }) }
+            if ev.isTerminal { unloadSentBeforeTerminal.append(self.unloadLineCount(dir) > 0) }
+        }
+        guard case .done = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(events.all.filter(\.isTerminal).count, 1)
+        XCTAssertEqual(events.all.filter { if case .take = $0 { return true }; return false }.count, 3, "the request ran to its end")
+        XCTAssertEqual(unloadSentBeforeTerminal.all, [false], "no `unload` reached the engine while the request ran")
+        let waiter = try XCTUnwrap(unloadTask.all.first)
+        try await waiter.value  // the waiter resumes once the engine answered
+        let cmds = logLines(dir).compactMap { $0["cmd"] as? String }
+        XCTAssertEqual(cmds, ["generate", "unload"], "unload written after the request ended, once")
+        let again = Box<EngineEvent>()
+        _ = await host.generate(command(dir, id: "again", takes: 1)) { again.append($0) }
+        XCTAssertTrue(again.all.contains { if case .loading = $0 { return true }; return false }, "models were released")
+        XCTAssertEqual(host.spawnCount, 1)
+    }
+
+    func testIdLessBusyDuringARequestWithAnUnloadInFlightEndsNoRequest() async throws {
+        let (host, dir) = try makeHost(["STUB_STEP_MS": "80", "STUB_UNLOAD_BUSY": "1"])
+        defer { Task { await host.stopAndWait() } }
+        _ = await host.generate(command(dir, id: "warm", takes: 1)) { _ in }  // the engine is up and idle
+        let unloadTask = Task { try await host.unload() }
+        let sent = await Support.eventually(10) { self.unloadLineCount(dir) > 0 }
+        XCTAssertTrue(sent)
+        // The request starts after the `unload` line; the engine answers that `unload` with an id-less `busy` while it runs.
+        let events = Box<EngineEvent>()
+        let outcome = await host.generate(command(dir, id: "running", takes: 3)) { events.append($0) }
+        guard case .done = outcome else { return XCTFail("the request must end with its own terminal event, got \(outcome)") }
+        XCTAssertEqual(events.all.filter(\.isTerminal).count, 1)
+        XCTAssertEqual(events.all.filter { if case .take = $0 { return true }; return false }.count, 3)
+        do { try await unloadTask.value; XCTFail("the engine refused the unload") }
+        catch { XCTAssertEqual(error as? EngineHostError, .busy, "the waiter resumed with the refusal") }
+    }
+
+    // MARK: cancel escalation
+
+    func testCancelHonouredInTimeKillsNothing() async throws {
+        let (host, dir) = try makeHost(["STUB_STEP_MS": "80"], cancelGrace: 30)
+        defer { Task { await host.stopAndWait() } }
+        let events = Box<EngineEvent>()
+        let out = await host.generate(command(dir)) { ev in
+            events.append(ev)
+            if case .progress(let id, 1, _, 2, _) = ev { host.cancel(id: id) }
+        }
+        XCTAssertEqual(out, .cancelled(completed: [0]))
+        XCTAssertEqual(events.all.filter(\.isTerminal).count, 1)
+        let pid = try XCTUnwrap(host.processID)
+        let again = await host.generate(command(dir, id: "next", takes: 1)) { _ in }
+        guard case .done = again else { return XCTFail("\(again)") }
+        XCTAssertEqual(host.spawnCount, 1)
+        XCTAssertEqual(host.processID, pid)
+    }
+
+    func testCancelIgnoredByTheEngineKillsItAndTheNextRequestRespawns() async throws {
+        let (host, dir) = try makeHost(["STUB_STEP_MS": "400", "STUB_IGNORE_CANCEL": "1"], cancelGrace: 0.3)
+        defer { Task { await host.stopAndWait() } }
+        let events = Box<EngineEvent>()
+        let pids = Box<Int32>()
+        let out = await host.generate(command(dir, id: "stuck")) { ev in
+            events.append(ev)
+            if case .take(_, 0, _, _, _, _, _) = ev { pids.append(host.processID ?? 0); host.cancel(id: "stuck") }
+        }
+        XCTAssertEqual(out, .cancelled(completed: [0]), "ends cancelled with the take that was finished")
+        XCTAssertEqual(events.all.filter(\.isTerminal).count, 1)
+        guard case .cancelled(_, let c) = events.all.last else { return XCTFail("last event \(String(describing: events.all.last))") }
+        XCTAssertEqual(c, [0])
+        let oldPid = try XCTUnwrap(pids.all.first)
+        let gone = await Support.eventually(10) { kill(oldPid, 0) == -1 && errno == ESRCH }
+        XCTAssertTrue(gone, "the engine process was terminated")
+        let next = await host.generate(command(dir, id: "next", takes: 1)) { _ in }
+        guard case .done = next else { return XCTFail("\(next)") }
+        XCTAssertEqual(host.spawnCount, 2, "a fresh engine served the next request")
+        XCTAssertNotEqual(host.processID, oldPid)
+    }
+
+    func testTerminalEventBeforeTheGraceEndsCancelsTheEscalation() async throws {
+        let (host, dir) = try makeHost(["STUB_STEP_MS": "100", "STUB_CANCEL_DELAY_MS": "500"], cancelGrace: 1.5)
+        defer { Task { await host.stopAndWait() } }
+        let out = await host.generate(command(dir, id: "late", takes: 3)) { ev in
+            if case .stage(_, "diffuse", 0) = ev { host.cancel(id: "late") }
+        }
+        guard case .cancelled = out else { return XCTFail("\(out)") }
+        let pid = try XCTUnwrap(host.processID)
+        // A newer request is running when the old grace period ends: it must not be touched.
+        let next = await host.generate(command(dir, id: "newer", takes: 8)) { _ in }
+        guard case .done = next else { return XCTFail("\(next)") }
+        XCTAssertEqual(host.spawnCount, 1)
+        XCTAssertEqual(host.processID, pid)
+        XCTAssertEqual(kill(pid, 0), 0, "the engine is alive")
     }
 }
