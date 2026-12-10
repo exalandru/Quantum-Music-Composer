@@ -66,9 +66,9 @@ struct ComposerView: View {
             HStack {
                 Text(app.family.promptLabel).font(Theme.fontSM()).foregroundStyle(Theme.muted)
                 Spacer()
-                Text(verbatim: "\(app.draft.prompt.count) / \(Catalogue.maxPrompt)")
+                Text(verbatim: "\(app.draft.prompt.count) / \(app.family.maxPrompt)")
                     .font(Theme.mono)
-                    .foregroundStyle(app.draft.prompt.count > Catalogue.maxPrompt ? Theme.down : Theme.faint)
+                    .foregroundStyle(app.draft.prompt.count > app.family.maxPrompt ? Theme.down : Theme.faint)
             }
             TextField(app.family.promptPlaceholder, text: $app.draft.prompt, axis: .vertical)
                 .textFieldStyle(.plain)

@@ -56,6 +56,8 @@ public struct FamilyInfo: Equatable, Sendable, Identifiable {
     /// `true` when the family cannot sing (no lyrics, no instrumental switch): lyrics are kept but unused.
     public var instrumentalOnly: Bool { !fields.contains(.lyrics) }
     public var defaultVariant: Variant { variants.first { $0.id == defaultVariantID } ?? variants[0] }
+    /// The description's limit in characters, per family (`Catalogue.promptLimits`; the engine's `PromptLimits` table has the same numbers).
+    public var maxPrompt: Int { Catalogue.promptLimits[family]! }
 }
 
 public struct DraftRequest: Equatable, Sendable {
@@ -94,7 +96,8 @@ public struct Problem: Equatable, Sendable {
 }
 
 public enum Catalogue {
-    public static let maxPrompt = 1000
+    /// The description limit of each family, in characters (the engine's `PromptLimits`, pinned by both test suites).
+    public static let promptLimits: [Family: Int] = [.acestep: 900, .stableaudio3: 1250, .heartmula: 400, .minimax3: 4600]
     public static let maxLyrics = 4096
     public static let minDuration = 10.0
     public static let takesRange = 1...8
@@ -151,7 +154,7 @@ public enum Catalogue {
             promptLabel: "Description",
             promptPlaceholder: "Global Metadata\nBasic Attributes: bpm is 100. key is D, and scale is minor. "
                 + "Synthwave, instrumental.\nGlobal Emotional Progression: …\nArrangement\nPrimary: …",
-            promptHelp: "A description of the song, 1000 characters at most. The trained format is a structured "
+            promptHelp: "A description of the song, 4600 characters at most. The trained format is a structured "
                 + "caption; tempo and key come from their fields. Lyrics take section tags like [Verse].",
             interimNote: "MiniMax Music 3 runs on its own bundled runtime until our engine supports it: the weights are used as published "
                 + "(8 bits), no conversion. About 6× real time on this Mac: a 3-minute song takes ~18 minutes.",
@@ -235,7 +238,7 @@ public enum Catalogue {
         if prompt.isEmpty && !promptOptional {
             add(.emptyPrompt, "prompt", d.family == .heartmula ? "Write some tags first" : "Write a description first")
         }
-        if prompt.count > maxPrompt { add(.promptTooLong, "prompt", "The description is limited to \(maxPrompt) characters.") }
+        if prompt.count > info.maxPrompt { add(.promptTooLong, "prompt", "The description is limited to \(info.maxPrompt) characters.") }
         if lyricsUsed && d.lyrics.count > maxLyrics {
             add(.lyricsTooLong, "lyrics", "Lyrics are limited to \(maxLyrics) characters.")
         }
