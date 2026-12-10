@@ -182,7 +182,6 @@ public final class SA3Pipeline {
     }
 
     static func now() -> Double { Date().timeIntervalSinceReferenceDate }
-    public var hasResidentDiT: Bool { dit != nil }
 
     public func reconfigure(layout new: SA3WeightLayout) {
         if new.ditFiles != layout.ditFiles || new.bits != layout.bits || new.groupSize != layout.groupSize { dit = nil }

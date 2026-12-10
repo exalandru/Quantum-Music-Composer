@@ -100,7 +100,6 @@ final class FootprintTests: XCTestCase {
         XCTAssertEqual(rec("turbo", 20), .bits(8), "11.99 + 8 = 19.99 fits 20 GB")
         XCTAssertEqual(rec("sft", 20), .bits(6), "12.99 + 8 does not fit 20 GB, 11.98 + 8 does")
         XCTAssertEqual(rec("turbo", 16), .doesNotFit(peakGB: 11.98))
-        XCTAssertEqual(ModelFootprints.doesNotFitSentence(peakGB: 11.98, ramBytes: 16 << 30), "needs ~12 GB plus 8 GB kept free; this Mac has 16 GB")
         XCTAssertNil(ModelFootprints.recommendation(variant: "nope", ramBytes: 96 << 30))
         // the figures are the measured file's
         let u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

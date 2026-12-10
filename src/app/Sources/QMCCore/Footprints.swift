@@ -76,10 +76,4 @@ public enum ModelFootprints {
         if p6.peakGB + headroomGB <= ram { return .bits(6) }
         return .doesNotFit(peakGB: p6.peakGB)
     }
-
-    /// "needs ~12 GB plus 8 GB kept free; this Mac has 16 GB".
-    public static func doesNotFitSentence(peakGB: Double, ramBytes: UInt64) -> String {
-        let ram = Int((Double(ramBytes) / 1_073_741_824).rounded())
-        return "needs ~\(Int(peakGB.rounded())) GB plus \(Int(headroomGB)) GB kept free; this Mac has \(ram) GB"
-    }
 }

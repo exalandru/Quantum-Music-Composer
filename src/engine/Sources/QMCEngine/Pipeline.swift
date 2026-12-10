@@ -220,9 +220,6 @@ public final class ACEPipeline {
 
     static func now() -> Double { Date().timeIntervalSinceReferenceDate }
 
-    public var hasResidentDiT: Bool { dit != nil }
-    public var hasResidentVAE: Bool { vae != nil }
-
     /// Points the pipeline at other weights. The DiT is dropped when its directory or variant changed (turbo <-> sft), the
     /// VAE when its directory changed; nothing else is resident between requests.
     public func reconfigure(layout new: ACEWeightLayout, variant newVariant: ACEVariant) {
