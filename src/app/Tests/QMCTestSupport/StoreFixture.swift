@@ -106,7 +106,7 @@ public struct StoreFixture {
                     modelId: m.id, displayName: m.name, variant: variant, release: m.release, origin: .published,
                     engine: Engine(family: "fake", formatVersion: 1, predicateVersion: 1),
                     quantization: bits.map { Quantization(recipe: "r", bits: $0, groupSize: 64, componentPrecision: [:]) },
-                    provenance: Provenance(sourceRepo: "org/upstream", sourceRevision: revision, createdAt: "2026-12-01T00:00:00Z"),
+                    provenance: Provenance(sources: [ProvenanceSource(repo: "org/upstream", revision: revision)], createdAt: "2026-12-01T00:00:00Z"),
                     license: License(id: m.license.id, name: m.license.name, acceptance: m.license.accept, contentFilter: .none),
                     source: SourcePin(repo: repo, revision: revision), requires: Requires(storeClient: 1),
                     components: comps, files: [:], totalBytes: total)
