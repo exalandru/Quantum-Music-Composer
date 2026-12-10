@@ -15,8 +15,12 @@ final class RealStoreTests: XCTestCase {
 
     private func requireOptIn() throws {
         try XCTSkipUnless(env["QMC_REAL_STORE"] == "1", "set QMC_REAL_STORE=1 (real downloads and GPU)")
-        let root = try XCTUnwrap(env["QP_STORE_ROOT"], "QP_STORE_ROOT must name the scratch store")
-        XCTAssertNotEqual(URL(fileURLWithPath: root).standardized.path, "$QUANTUM_DEV_DATA/QuantumStore", "never the dev store")
+        let root = try XCTUnwrap(env[StoreLocation.environmentKey], "QP_STORE_ROOT must name the scratch store")
+        let path = URL(fileURLWithPath: root).standardized.path
+        // Safety guard: the legacy development store literal stays here on purpose; the scratch root must never be it,
+        // nor the resolved per-user default.
+        XCTAssertNotEqual(path, "$QUANTUM_DEV_DATA/QuantumStore", "never the dev store")
+        XCTAssertNotEqual(path, StoreLocation.resolve(environment: [:]).standardized.path, "never the per-user store")
     }
 
     private var outDir: URL {

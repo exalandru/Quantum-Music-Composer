@@ -7,7 +7,7 @@ import SwiftUI
 enum Boot {
     /// `QMC_DATA_ROOT` redirects the library. The engine is the `qmc-engine` bundled in `Contents/Helpers/` (with its MLX
     /// metallib and `mm-synth` next to it); `QMC_ENGINE_PATH` overrides it for development (a stub then needs no weights).
-    /// `QP_STORE_ROOT` names another model store (scratch runs; the default is the suite's store, `$QUANTUM_DEV_DATA/QuantumStore` in development).
+    /// The model store root is `QP_STORE_ROOT`, else the per-user location decided by QuantumKit (`StoreLocation`).
     static let model: AppModel = {
         let env = ProcessInfo.processInfo.environment
         let source = ModelSource.standard(env: env)

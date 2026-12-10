@@ -378,6 +378,20 @@ final class ModelSourceTests: XCTestCase {
         }
         XCTAssertEqual(hits, [], "licence pages and model files come from the catalogue and the manifest; no listed exception is needed")
     }
+
+    /// The app's store root is `StoreLocation`'s answer for the same environment and home (variable set, variable absent).
+    @MainActor
+    func testStoreRootFollowsStoreLocation() {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("qmc-home-\(UUID().uuidString)", isDirectory: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("qmc-scratch-\(UUID().uuidString)", isDirectory: true).path
+        let set = [StoreLocation.environmentKey: scratch]
+        let withVariable = ModelSource.standard(env: set, home: home).storeRoot
+        let withoutVariable = ModelSource.standard(env: [:], home: home).storeRoot
+        XCTAssertEqual(withVariable, StoreLocation.resolve(environment: set, home: home))
+        XCTAssertEqual(withVariable.path, scratch)
+        XCTAssertEqual(withoutVariable, StoreLocation.resolve(environment: [:], home: home))
+        XCTAssertEqual(withoutVariable.path, home.appendingPathComponent(StoreLocation.defaultRelativePath).path)
+    }
 }
 
 /// Polling helper of this file (the suite's `Support.eventually` is not main-actor).
@@ -391,4 +405,5 @@ enum UISupport2 {
         }
         return condition()
     }
+
 }
