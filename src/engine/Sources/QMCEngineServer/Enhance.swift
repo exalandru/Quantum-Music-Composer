@@ -28,7 +28,7 @@ struct EnhanceRequest {
             throw bad("enhance needs weights.models with an entry for \(PromptRewriter.modelId) or \(PromptRewriter.customModelId)")
         }
         guard let prompt = o["prompt"] as? String else { throw bad("enhance needs a prompt") }
-        if prompt.enhLength > EnhanceRules.limit { throw bad("prompt is longer than \(EnhanceRules.limit) characters") }
+        if prompt.enhLength > PromptLimits.limit(target) { throw bad("prompt is longer than \(PromptLimits.limit(target)) characters") }
         if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw bad("Write a few words first: there is nothing to build on") }
         func flag(_ k: String) throws -> Bool {
             guard let v = o[k], !(v is NSNull) else { return false }
@@ -85,7 +85,7 @@ extension Server {
             }
             // 0.3: a description at the limit is not sent to the model (and the weights are not even read).
             let text = req.prompt.enhStrip
-            if text.enhLength >= EnhanceRules.full {
+            if text.enhLength >= PromptLimits.full(ctx.family) {
                 return ["event": "done", "id": id, "seconds": Date().timeIntervalSince(t0), "prompt": text, "changed": false,
                         "note": "The description is already as full as the limit allows.", "attempts": 0, "rewriterResident": rewriter.isResident]
             }

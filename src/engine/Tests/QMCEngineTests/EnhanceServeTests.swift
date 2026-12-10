@@ -56,7 +56,7 @@ final class EnhanceServeTests: XCTestCase {
         }
         expectInvalid(request("x", weights: w, target: "nope"), "unknown family")
         expectInvalid(request("x", weights: w, prompt: "   "), "nothing to build on")
-        expectInvalid(request("x", weights: w, prompt: String(repeating: "x", count: 1001)), "1000")
+        expectInvalid(request("x", weights: w, prompt: String(repeating: "x", count: 901)), "900")
         expectInvalid(request("x", weights: JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: ["model/config.json": "relative/config.json"])])), "absolute")
         expectInvalid(request("x", weights: [:]), "weights.models")
         expectInvalid(request("x", weights: ["rewriter": scratch.path]), "weights.models")

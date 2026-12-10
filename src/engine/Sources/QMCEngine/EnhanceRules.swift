@@ -121,10 +121,6 @@ private struct Rx {
 // MARK: - The rules
 
 public enum EnhanceRules {
-    /// The page's limit for a description, for every engine.
-    public static let limit = 1000
-    /// Above this a description is already as full as the limit allows: the model is not called.
-    public static let full = 850
     public static let attempts = 3
     /// Below this share of the idea's words left in the description, it was rewritten into something else.
     public static let keep = 0.6
@@ -290,7 +286,7 @@ public enum EnhanceRules {
     }
 
     /// Cut an over-long reply back to its last complete line or sentence under `limit`.
-    public static func trim(_ text: String, _ limit: Int = EnhanceRules.limit) -> String {
+    public static func trim(_ text: String, _ limit: Int) -> String {
         let s = text.enhScalars
         if s.count <= limit { return text }
         let cut = Array(s[0 ..< limit])
@@ -343,9 +339,12 @@ public enum EnhanceRules {
         return Double(words.count - lost.count) < keep * Double(words.count) ? lost : []
     }
 
-    /// Everything wrong with `text` as the description of `source`, or an empty list.
-    public static func check(_ text: String, _ source: String, _ ctx: EnhanceContext) -> [String] {
+    /// Everything wrong with `text` as the description of `source`, or an empty list. `format` is the prompt format the reply was asked
+    /// in: the Stylus minimax3 caption has its own shape (`StylusPrompts.miniMaxShapeBroken`), the rest keep the family's rules.
+    public static func check(_ text: String, _ source: String, _ ctx: EnhanceContext, format: PromptFormat = .gemma) -> [String] {
         let profile = ctx.profile
+        let limit = PromptLimits.limit(ctx.family)
+        let shaped = format == .stylus && ctx.family == "minimax3"
         var broken: [String] = []
         if text.enhStrip.isEmpty { return ["it is empty"] }
         if text.enhLength > limit { broken.append("it is \(text.enhLength) characters, over the \(limit) limit") }
@@ -358,28 +357,35 @@ public enum EnhanceRules {
         }
         if ctx.tempoField, let f = rxTempo.search(text) { broken.append("it states the tempo or BPM (\(enhRepr(f))), which is set separately") }
         if ctx.keyField, let f = rxKey.search(text) { broken.append("it states a key or scale (\(enhRepr(f))), which is set separately") }
-        if ctx.instrumental && !profile.understandsNegation, let f = rxVoice.search(text) {
-            broken.append("it mentions vocals (\(enhRepr(f))), but the piece is instrumental")
-        }
-        if !profile.understandsNegation, let f = rxNegation.search(text) { broken.append("it says what the music lacks (\(enhRepr(f))); say what it has") }
-        let missing = profile.headings.filter { h in
-            !Rx("^\\s*\(NSRegularExpression.escapedPattern(for: h))\\s*:?\\s*$", [.anchorsMatchLines]).test(text)
-        }
-        if !missing.isEmpty { broken.append("it lacks the heading " + missing.map(enhRepr).joined(separator: ", ")) }
-        if profile.tags {
-            let tags = text.components(separatedBy: ",").map { $0.enhStrip }
-            if text.contains("\n") || text.contains(".") || !(3 ... 16).contains(tags.count) || tags.contains(where: { $0.isEmpty || $0.enhWords.count > 4 }) {
-                broken.append("it is not a plain comma-separated list of short tags")
+        if shaped {
+            broken += StylusPrompts.miniMaxShapeBroken(text, instrumental: ctx.instrumental)
+            if ctx.instrumental, let f = rxVoice.search(StylusPrompts.miniMaxBody(text)) {
+                broken.append("it mentions vocals (\(enhRepr(f))), but the piece is instrumental")
             }
-        }
-        for label in profile.fields {
-            if !Rx("^\\s*\(NSRegularExpression.escapedPattern(for: label))\\s*:\\s*\\S", [.anchorsMatchLines]).test(text) {
-                broken.append("the field \(enhRepr(label)) is missing or empty")
+        } else {
+            if ctx.instrumental && !profile.understandsNegation, let f = rxVoice.search(text) {
+                broken.append("it mentions vocals (\(enhRepr(f))), but the piece is instrumental")
             }
-        }
-        if ctx.instrumental && profile.understandsNegation && !profile.fields.isEmpty
-            && !Rx("^\\s*Vocal Gender & Timbre\\s*:\\s*None\\b", [.anchorsMatchLines]).test(text) {
-            broken.append("the piece is instrumental, so 'Vocal Gender & Timbre' must say None")
+            if !profile.understandsNegation, let f = rxNegation.search(text) { broken.append("it says what the music lacks (\(enhRepr(f))); say what it has") }
+            let missing = profile.headings.filter { h in
+                !Rx("^\\s*\(NSRegularExpression.escapedPattern(for: h))\\s*:?\\s*$", [.anchorsMatchLines]).test(text)
+            }
+            if !missing.isEmpty { broken.append("it lacks the heading " + missing.map(enhRepr).joined(separator: ", ")) }
+            if profile.tags {
+                let tags = text.components(separatedBy: ",").map { $0.enhStrip }
+                if text.contains("\n") || text.contains(".") || !(3 ... 16).contains(tags.count) || tags.contains(where: { $0.isEmpty || $0.enhWords.count > 4 }) {
+                    broken.append("it is not a plain comma-separated list of short tags")
+                }
+            }
+            for label in profile.fields {
+                if !Rx("^\\s*\(NSRegularExpression.escapedPattern(for: label))\\s*:\\s*\\S", [.anchorsMatchLines]).test(text) {
+                    broken.append("the field \(enhRepr(label)) is missing or empty")
+                }
+            }
+            if ctx.instrumental && profile.understandsNegation && !profile.fields.isEmpty
+                && !Rx("^\\s*Vocal Gender & Timbre\\s*:\\s*None\\b", [.anchorsMatchLines]).test(text) {
+                broken.append("the piece is instrumental, so 'Vocal Gender & Timbre' must say None")
+            }
         }
         let lost = dropped(source, text, sings: !ctx.instrumental || profile.understandsNegation)
         if !lost.isEmpty { broken.append("it dropped what the user asked for (" + lost.prefix(6).joined(separator: ", ") + ")") }
@@ -420,7 +426,8 @@ public enum EnhanceLoop {
     public static func enhance(_ rawText: String, _ ctx: EnhanceContext, format: PromptFormat = .gemma,
                                run: ([EnhanceMessage]) async throws -> String) async throws -> EnhanceResult {
         let text = rawText.enhStrip
-        if text.enhLength >= EnhanceRules.full {
+        let limit = PromptLimits.limit(ctx.family)
+        if text.enhLength >= PromptLimits.full(ctx.family) {
             return EnhanceResult(prompt: text, changed: false, note: "The description is already as full as the limit allows.")
         }
         var failed: String?
@@ -431,18 +438,20 @@ public enum EnhanceLoop {
                 : EnhanceRules.buildMessages(ctx, text, failed: failed, broken: broken)
             var reply: String
             do {
-                reply = EnhanceRules.repair(try EnhanceRules.clean(try await run(messages)), ctx.profile)
+                let cleaned = try EnhanceRules.clean(try await run(messages))
+                // Stylus writes its own shape: the family's repair (which rebuilds the Gemma layout) does not apply to it.
+                reply = format == .stylus ? cleaned : EnhanceRules.repair(cleaned, ctx.profile)
             } catch let e as EnhanceRejected {
                 failed = ""; broken = [e.message]
                 continue
             }
-            broken = EnhanceRules.check(reply, text, ctx)
+            broken = EnhanceRules.check(reply, text, ctx, format: format)
             if broken.isEmpty { return EnhanceResult(prompt: reply, changed: reply != text, attempts: attempt + 1) }
             failed = reply
             // Cut back only when that is the sole fault and what is left is whole.
             if attempt == EnhanceRules.attempts - 1 && broken.allSatisfy({ $0.hasPrefix("it is ") && $0.contains("limit") }) {
-                let cut = EnhanceRules.trim(reply)
-                if EnhanceRules.check(cut, text, ctx).isEmpty { return EnhanceResult(prompt: cut, changed: cut != text, attempts: attempt + 1) }
+                let cut = EnhanceRules.trim(reply, limit)
+                if EnhanceRules.check(cut, text, ctx, format: format).isEmpty { return EnhanceResult(prompt: cut, changed: cut != text, attempts: attempt + 1) }
             }
         }
         throw EnhanceFailed(message: "The enhancer could not write a valid description this time: " + broken.joined(separator: "; ") + ".", reply: failed ?? "")

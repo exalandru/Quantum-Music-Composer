@@ -18,7 +18,7 @@ It brings four music models under one composer, so you pick the one that suits t
 
 ## What you can do
 
-- **Compose**: a description of up to 1000 characters, tempo, key, length, vocal language, lyrics or an Instrumental
+- **Compose**: a description of up to 900 (ACE-Step), 1250 (Stable Audio 3), 400 (HeartMuLa) or 4600 (MiniMax Music 3) characters, tempo, key, length, vocal language, lyrics or an Instrumental
   switch, and the number of takes to make. Fields a model cannot use are greyed out and keep their value for the next one.
 - **Enhance a description**: the wand rewrites your idea in the format the chosen model understands best, keeps what you
   asked for and fills in what you left open. Undo puts your own words back.

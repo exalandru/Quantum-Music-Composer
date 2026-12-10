@@ -1,0 +1,16 @@
+Global Metadata
+Basic Attributes: Solo Piano Ballad / Cinematic Instrumental Ballad — a slow, intimate solo piano piece built on sparse, melancholic phrasing and sustained resonance, evoking quiet grief and solitude.
+Global Emotional Progression: The piece opens in near-silence with a single sustained low note, then a sparse, hesitant melody emerges with restrained dynamics. Gradually the harmonic language deepens as richer chords and subtle pedal resonance fill the space, building a fragile emotional intensity before receding into a bare, fading conclusion that mirrors the opening stillness.
+Application Scenarios & Imagery: Suited to film soundtracks depicting loss, memory, or quiet introspection; evokes rain on a windowpane, an empty room at dusk, or the weight of unspoken words. Fits as background music for contemplative scenes, memorial tributes, or moments of solitary reflection.
+Sonics & Production Profile: Narrow, close-miked soundstage with the natural room reverb of a small concert hall; the piano occupies the center of the stereo field with minimal width. Frequency balance emphasizes the mid-low register for warmth and body, with the upper register used sparingly for delicate high notes. Dynamics are controlled and gradual, with no sudden peaks. The mix is dry and intimate, preserving the natural decay of each note.
+Vocal Details
+Vocal Gender & Timbre: None
+Vocal Style: None
+Harmony/Backing Vocals: None
+Vocal FX: None
+Arrangement
+Instrument Lifecycle Description (Primary/Secondary Layering):
+Primary: A grand piano with felt hammers and a close-miked sound captures the entire melodic and harmonic content. The left hand plays slow, descending bass lines with heavy pedal sustain, while the right hand delivers a lyrical, rubato melody with expressive rubato and occasional grace notes. The piano's natural resonance and string noise are left audible.
+Secondary: No secondary instruments are used. The piano's own harmonics and pedal noise serve as the only textural accompaniment, creating a self-contained, chamber-like acoustic space.
+Groove & Foundation Progression: The piece has no rhythmic groove in the traditional sense; the left-hand bass notes establish a slow, free-tempo pulse that shifts subtly in tempo to match the melodic phrasing. The foundation is built entirely from the piano's harmonic bass notes, which descend and ascend in slow, deliberate patterns that create a sense of gravitational pull and release.
+Embellishments, Textures & Spatial FX: The natural sustain pedal creates a continuous wash of overtones that blurs the boundaries between notes. The room reverb is short and natural, suggesting a small, unamplified space. Occasional string noise and key noise are left in the mix to enhance the tactile, physical presence of the instrument. No artificial effects are added; the spatial character comes entirely from the acoustic environment.

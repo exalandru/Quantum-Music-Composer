@@ -62,7 +62,7 @@ struct GenerateRequest {
         let weights = try parseWeights(w)
         let prompt = (o["prompt"] as? String) ?? ""
         let lyrics = (o["lyrics"] as? String) ?? ""
-        if prompt.count > 1000 { throw bad("prompt is longer than 1000 characters") }
+        if prompt.count > PromptLimits.limit(family) { throw bad("prompt is longer than \(PromptLimits.limit(family)) characters") }
         if lyrics.count > 4096 { throw bad("lyrics are longer than 4096 characters") }
         if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             throw bad("prompt and lyrics are both empty")
@@ -153,7 +153,7 @@ struct SA3GenerateRequest {
         guard let w = o["weights"] as? [String: Any] else { throw bad("generate needs weights") }
         let weights = try parseWeights(w)
         let prompt = ((o["prompt"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if prompt.count > 1000 { throw bad("prompt is longer than 1000 characters") }
+        if prompt.count > PromptLimits.limit("stableaudio3") { throw bad("prompt is longer than \(PromptLimits.limit("stableaudio3")) characters") }
         if prompt.isEmpty { throw bad("prompt is empty") }
         // lyrics and `instrumental` are ignored (the model is instrumental only); timeSignature / language do not apply
         for k in ["timeSignature", "language"] where !(o[k] == nil || o[k] is NSNull) { throw bad("\(k) does not apply to stableaudio3") }
@@ -218,7 +218,7 @@ struct HeartGenerateRequest {
         let weights = try parseWeights(w)
         let prompt = (o["prompt"] as? String) ?? ""
         let lyrics = (o["lyrics"] as? String) ?? ""
-        if prompt.count > 1000 { throw bad("prompt is longer than 1000 characters") }
+        if prompt.count > PromptLimits.limit("heartmula") { throw bad("prompt is longer than \(PromptLimits.limit("heartmula")) characters") }
         if lyrics.count > 4096 { throw bad("lyrics are longer than 4096 characters") }
         // HeartMuLa is conditioned on tags and lyrics only
         for k in ["bpm", "key", "timeSignature", "language"] where !(o[k] == nil || o[k] is NSNull) { throw bad("\(k) does not apply to heartmula") }

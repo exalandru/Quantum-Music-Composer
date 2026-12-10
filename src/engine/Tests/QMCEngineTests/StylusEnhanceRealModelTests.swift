@@ -6,7 +6,8 @@ import XCTest
 
 /// Stylus 4B (q8) as the Enhance rewriter, through the job path: the files of a job built from the model folder (the app's
 /// custom-rewriter job: `model/…` config, weights, index and `stylus.json`; `tokenizer/…`), loaded with the job's bits and group size,
-/// one sung and one instrumental family, each reply passing `EnhanceRules.check`. Skips without the folder.
+/// every family (MiniMax Music 3 sung and instrumental, ACE-Step sung, Stable Audio 3 and HeartMuLa instrumental), each reply passing
+/// `EnhanceRules.check` in the Stylus format. Skips without the folder.
 final class StylusEnhanceRealModelTests: XCTestCase {
     static let folder = URL(fileURLWithPath: "$QUANTUM_DEV_DATA/QuantumStylus/quants/Stylus-4B-q8", isDirectory: true)
 
@@ -37,7 +38,10 @@ final class StylusEnhanceRealModelTests: XCTestCase {
         XCTAssertEqual(rewriter.format, .stylus, "the marker in the job's model/stylus.json selects the Stylus format")
 
         let cases: [(family: String, instrumental: Bool, hasLyrics: Bool, idea: String)] = [
+            ("minimax3", false, true, "melancholic piano ballad with a soft female voice, slow and intimate"),
+            ("minimax3", true, false, "melancholic piano ballad, slow and intimate, solo grand piano"),
             ("acestep", false, true, "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"),
+            ("stableaudio3", true, false, "cinematic orchestral swell, taiko drums and brass, epic and rising"),
             ("heartmula", true, false, "lo-fi study beat with rain sounds, warm vinyl crackle, soft piano"),
         ]
         for c in cases {
@@ -45,7 +49,8 @@ final class StylusEnhanceRealModelTests: XCTestCase {
             let result = try await rewriter.enhance(c.idea, ctx, greedy: true)
             print("STYLUS SAMPLE \(c.family) (\(c.instrumental ? "instrumental" : "sung"), \(result.attempts) attempt(s)): \(result.prompt)")
             XCTAssertFalse(result.prompt.isEmpty)
-            XCTAssertTrue(EnhanceRules.check(result.prompt, c.idea, ctx).isEmpty, "\(c.family): \(EnhanceRules.check(result.prompt, c.idea, ctx))")
+            let broken = EnhanceRules.check(result.prompt, c.idea, ctx, format: .stylus)
+            XCTAssertTrue(broken.isEmpty, "\(c.family): \(broken)")
         }
         rewriter.close()
         PromptRewriter.releaseMemory()

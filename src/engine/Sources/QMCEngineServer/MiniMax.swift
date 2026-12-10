@@ -105,7 +105,7 @@ struct MiniMaxGenerateRequest {
         for name in MiniMax.files { ggufFiles[name] = try model.files.url(MiniMax.logicalPrefix + name) }
         let prompt = ((o["prompt"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let lyrics = (o["lyrics"] as? String) ?? ""
-        if (o["prompt"] as? String ?? "").count > 1000 { throw bad("prompt is longer than 1000 characters") }
+        if (o["prompt"] as? String ?? "").count > PromptLimits.limit("minimax3") { throw bad("prompt is longer than \(PromptLimits.limit("minimax3")) characters") }
         if lyrics.count > 4096 { throw bad("lyrics are longer than 4096 characters") }
         if prompt.isEmpty { throw bad("MiniMax Music 3 needs a description") }
         for k in ["timeSignature", "language"] where !(o[k] == nil || o[k] is NSNull) { throw bad("\(k) does not apply to minimax3") }

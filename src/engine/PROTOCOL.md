@@ -37,7 +37,7 @@ A line that is not a JSON object with a `cmd` → `error` `invalid` without `id`
 | `family` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` | yes | any other family → `error` `invalid` |
 | `variant` | `turbo` \| `sft` (acestep) | acestep | |
 | `weights` | object | yes | The files of the models the job needs: the store form `{"models": [...]}` (§ `weights`), or one of the raw parity forms (§ `weights`, raw forms). MiniMax: the store form with model `minimax-music3-gguf` (§ `weights`, MiniMax). A file the job does not name, or that is not on disk → `error` `weights` naming its logical path; a malformed object, or the retired `{converted, shared}` form and the retired MiniMax `{gguf: <dir>}` form → `error` `invalid`. The engine never downloads |
-| `prompt` | string | yes* | description / tags / style; ≤ 1000 chars (`*` may be empty for acestep when lyrics are given; both empty → `invalid`) |
+| `prompt` | string | yes* | description / tags / style; ≤ the family's limit (`*` may be empty for acestep when lyrics are given; both empty → `invalid`). Limits, § Description limits |
 | `lyrics` | string | no | ≤ 4096; ignored by instrumental-only families. `instrumental` with empty lyrics sends `[Instrumental]` as the lyrics (as QMC 0.3) |
 | `instrumental` | bool | no | default false |
 | `bpm` | int 30–300 | no | absent = auto (planner). stableaudio3: appended to the prompt as `, <bpm> BPM` (as QMC 0.3) |
@@ -102,13 +102,13 @@ Lyrics are never sent and never touched; the engine learns only whether there ar
 | `id` | string | yes | echoed on every event |
 | `weights` | `{"models": [{modelId: "gemma-4-e4b-it" \| "custom-rewriter", …}]}` | yes | the store form, § `weights` (`model/…` and `tokenizer/…` logical paths); `custom-rewriter` is a developer's local folder (the app's Settings toggle), built the same way. A missing file → `error` `weights` naming its logical path. The engine never downloads |
 | `target` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` | yes | picks the profile (what the model wants its description to look like); any other value → `invalid` "unknown family" |
-| `prompt` | string | yes | ≤ 1000 characters, not blank (`invalid` "Write a few words first…") |
+| `prompt` | string | yes | ≤ the target family's limit (§ Description limits), not blank (`invalid` "Write a few words first…") |
 | `instrumental` | bool | no | the toggle |
 | `hasLyrics` | bool | no | whether there are lyrics (not the lyrics). The piece counts as instrumental when `instrumental`, when the family does not sing (Stable Audio) or when there are no lyrics (0.3 `context_for`) |
 | `language` | string | no | informational (as 0.3) |
 | `greedy`, `seed` | bool, uint | no | the deterministic test mode: temperature 0 and a seeded sampler. The product samples at 0.3's temperature 0.6 / top-p 0.9 with a fresh seed |
 
-Procedure = 0.3's: a description of 850 characters or more is answered unchanged without reading the weights (`changed: false`, `note`); otherwise up to 3 attempts of
+Procedure = 0.3's: a description of 85 % of its family's limit or more (§ Description limits) is answered unchanged without reading the weights (`changed: false`, `note`); otherwise up to 3 attempts of
 system prompt (per-family profile, tempo / key / voice / negation rules) + the idea, each reply cleaned (`<think>`, fences, labels, quotes), repaired (structured captions),
 and checked (`check`: length, chatter, markdown, placeholders, section tags, durations and timestamps, tempo and key where the family has a field, vocals in an instrumental piece,
 negation where the family cannot read it, headings and fields of a structured caption, the tag-list shape, and that the user's words were not dropped); a refusal is sent back to the model with the broken
@@ -117,7 +117,10 @@ tested differentially against 0.3's Python (`Tests/QMCEngineTests/Fixtures`).
 
 Events: `loading` / `loaded` `component: "rewriter"` (when it is not resident), `stage` `rewrite`, `progress` `stage: "rewrite"` (`step` = tokens of this attempt so far, every 8; `steps` = the attempt's budget: 450, or 1,400 / 1,500 for Stylus; `attempt`), and the terminal
 `done` with **`prompt`** (the description to use; the request's own when nothing changed), **`changed`**, **`note`** (why it was left as it was, else ""), `attempts`, `seconds`, `peakMemoryGB`, `peakFootprintGB`,
-`rewriterResident` (whether the rewriter stayed loaded). **Prompt format.** The format is detected from the rewriter's files, never from the model id: a `model/stylus.json` marker with `promptFormat` 1 (the Stylus weights) selects Stylus; no marker is the Gemma format above, unchanged; any other `promptFormat` is `error` `weights`. Stylus (QuantumStylus `docs/HF-USAGE.md`): the verbatim system prompt, the user turn `Target: <ace-step-1.5 | stable-audio-3 | heartmula | minimax-music-3>, <sung | instrumental>` + one blank line + the idea, thinking off, greedy (temperature 0) on every attempt, 1,400 new tokens (1,500 for `minimax3`). A retry in either format appends the failed reply and the broken rules (the same wording). `check`, `repair` and the cut are the same.
+`rewriterResident` (whether the rewriter stayed loaded). **Prompt format.** The format is detected from the rewriter's files, never from the model id: a `model/stylus.json` marker with `promptFormat` 1 (the Stylus weights) selects Stylus; no marker is the Gemma format above, unchanged; any other `promptFormat` is `error` `weights`. Stylus (QuantumStylus `docs/HF-USAGE.md`): the verbatim system prompt, the user turn `Target: <ace-step-1.5 | stable-audio-3 | heartmula | minimax-music-3>, <sung | instrumental>` + one blank line + the idea, thinking off, greedy (temperature 0) on every attempt, 1,400 new tokens (1,500 for `minimax3`). A retry in either format appends the failed reply and the broken rules (the same wording). `check` and the cut are the same; `repair` is Gemma's (a Stylus caption is kept as written).
+For `minimax3` the Stylus caption must have the official MiniMax Music 3 shape (`StylusPrompts.miniMaxShape`): exactly sixteen non-empty lines, in this order, each starting with its label (`Global Metadata`, `Basic Attributes:`, … `Embellishments, Textures & Spatial FX:`), every labelled field non-empty; an instrumental piece says None on the `Vocal…` and `Harmony/…` lines, and its other lines name no voice. The Gemma format keeps its own short shape.
+
+**Description limits.** One table per engine (`PromptLimits.swift`, pinned by `PromptLimitsTests`; the app pins the same four numbers): acestep 900, stableaudio3 1250, heartmula 400, minimax3 4600 characters (Python `len`). Every prompt the engine takes (`generate`, `enhance`) is refused over its family's limit with `invalid` naming it. The Enhance "already as full" threshold is 85 % of the family's limit (765, 1062, 340, 3910).
 
 Errors: `invalid`, `weights`, `busy` (another request is running), `runtime` with 0.3's words when every attempt was refused
 ("The enhancer could not write a valid description this time: <the broken rules>."). `cancel` is honoured before every token (`cancelled`); nothing is written anywhere.
@@ -168,7 +171,7 @@ See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the bun
 10. P7a: family `heartmula` (HeartMuLa 3B happy-new-year + HeartCodec-oss-20260123). Additions only; nothing was removed or renamed.
     - `ready.families` gains `heartmula`. `error` `invalid` "family heartmula is not built yet" is gone.
     - `generate`, `family: "heartmula"`. `weights`: the store form (`heartmula-3b` + `heartmula-tokenizer`, § `weights`); raw (parity tests): § `weights`, raw forms.
-      `prompt` = the **tags** (≤ 1000 chars; comma- or newline-separated, normalised as QMC 0.3 `normalize_tags`: stripped, empty entries dropped; at least one tag, else `invalid`).
+      `prompt` = the **tags** (≤ 400 chars, the heartmula limit; comma- or newline-separated, normalised as QMC 0.3 `normalize_tags`: stripped, empty entries dropped; at least one tag, else `invalid`).
       `lyrics` (≤ 4096): sung text with section markers. `instrumental: true`, or empty / blank lyrics, sends QMC 0.3's `[Intro]\n\n[Interlude]\n\n[Interlude]\n\n[Outro]` as the lyrics
       and appends the tag `instrumental` (QMC 0.3: `instrumental or not lyrics.strip()`). `bpm`, `key`, `timeSignature`, `language` → `invalid` "does not apply to heartmula"
       (the model has no such control). `duration`: seconds, 1–360, default 120 (QMC 0.3 cap 360, default 120; above 360 → `invalid`, where 0.3 silently clamped); it is an upper bound:
@@ -198,7 +201,7 @@ See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the bun
     - **No conversion.** The weights are the Q8 GGUF set 0.3 used, as downloaded (`Serveurperso/MiniMax-Music3-GGUF` at `d4f7a6402a4ca10c8b3ca2f648c8a46c103558bc`): `weights: {"models": [{modelId: "minimax-music3-gguf", variant: "native", bits: 0, groupSize: 0, files: {"gguf/<file name>": <abs path>, …}}]}` (A1b), the five logical paths `gguf/` +
       `MiniMax-Music3-language_model-Q8_0.gguf`, `…rvq_depth_decoder-Q8_0.gguf`, `…transformer-Q8_0.gguf`, `…condition_encoder-F32.gguf`, `…vocoder-F32.gguf`. A missing file, or one that does not start
       with `GGUF`, → `error` `weights` naming it. The engine builds a *view directory* `<temp>/qmc-engine-<pid>/views/minimax3-<id>/` of symlinks with the five names `mm-synth --models` expects (D9), removed when the request ends. There is no conversion for this family.
-    - `generate` fields. `prompt` = the description (1..1000 chars, required: `invalid` when blank). `lyrics` ≤ 4096; `instrumental`, or blank lyrics, sends QMC 0.3's `[Intro]…[Outro]` structure
+    - `generate` fields. `prompt` = the description (1..4600 chars for minimax3, the family limit otherwise; required: `invalid` when blank). `lyrics` ≤ 4096; `instrumental`, or blank lyrics, sends QMC 0.3's `[Intro]…[Outro]` structure
       tags as the lyrics and appends `Instrumental, no vocals.` to the caption. `bpm` (30–300) and `key` (`"D minor"`) are put into the caption as QMC 0.3 did (`bpm is 92.`, `key is D, and scale is minor.`),
       on the `Basic Attributes:` line of a structured caption, and not at all when the caption already says `bpm` / `key`. `timeSignature`, `language` → `invalid` "does not apply to minimax3". `duration`
       10–360 s, default 120 (above 360 → `invalid`; 0.3 clamped silently). `takes` 1..8, `format` `wav` | `flac` as the other families (44.1 kHz stereo 24-bit; `mm-synth` writes the 24-bit WAV, which is

@@ -225,7 +225,7 @@ final class MiniMaxServeTests: XCTestCase {
         expect("v13", "invalid", "no longer accepted", request("v13", extra: ["weights": ["converted": "/x", "shared": "/y"]]))
         expect("v13b", "invalid", "weights needs {models", request("v13b", extra: ["weights": ["gguf": gguf.path]]))
         expect("v13c", "weights", "no entry for minimax-music3-gguf", request("v13c", extra: ["weights": ["models": [["modelId": "other", "variant": "native", "bits": 0, "groupSize": 0, "files": ["a": "/x"]]]]]))
-        expect("v14", "invalid", "1000", request("v14", extra: ["prompt": String(repeating: "a", count: 1001)]))
+        expect("v14", "invalid", "4600", request("v14", extra: ["prompt": String(repeating: "a", count: 4601)]))
         expect("v15", "invalid", "format", request("v15", format: "mp3"))
         try FileManager.default.removeItem(at: gguf.appendingPathComponent("MiniMax-Music3-vocoder-F32.gguf"))
         expect("w1", "weights", "gguf/MiniMax-Music3-vocoder-F32.gguf", request("w1"))

@@ -26,6 +26,15 @@ final class EnhanceRulesTests: XCTestCase {
         EnhanceContext(family: family, instrumental: instrumental, tempoField: tempo, keyField: key)
     }
 
+    /// The fixtures are 0.3's answers, whose limit was 1000 for every family. The limit is per family now (`PromptLimits`): the length
+    /// message is the family's own rule, so the golden's length message (if any) is replaced by the one that rule gives for this text
+    /// (first in the list, as `check` puts it). Every other message of the goldens is unchanged.
+    static func perFamilyLimit(_ want: [String], family: String, length: Int) -> [String] {
+        let limit = PromptLimits.limit(family)
+        let rest = want.filter { !$0.contains("over the 1000 limit") }
+        return length > limit ? ["it is \(length) characters, over the \(limit) limit"] + rest : rest
+    }
+
     func broken(_ text: String, _ source: String = EnhanceRulesTests.idea, _ c: EnhanceContext? = nil) -> String {
         EnhanceRules.check(text, source, c ?? ctx()).joined(separator: " | ")
     }
@@ -45,7 +54,7 @@ final class EnhanceRulesTests: XCTestCase {
             switch fn {
             case "check":
                 let x = EnhanceContext(family: c["family"] as! String, instrumental: c["instrumental"] as! Bool, tempoField: c["tempo"] as! Bool, keyField: c["key"] as! Bool)
-                let got = EnhanceRules.check(text, c["source"] as! String, x), want = c["expect"] as! [String]
+                let got = EnhanceRules.check(text, c["source"] as! String, x), want = Self.perFamilyLimit(c["expect"] as! [String], family: x.family, length: text.enhLength)
                 if got != want { failures.append("check \(x.family) inst=\(x.instrumental) \(text.prefix(50).debugDescription): \(got) != \(want)") }
             case "clean":
                 let want = c["expect"] as! [String: String]
@@ -123,7 +132,7 @@ final class EnhanceRulesTests: XCTestCase {
         XCTAssertTrue(broken("juno pads and linndrum, without vocals, saxophone solo", Self.idea, ace).contains("lacks"))
         XCTAssertTrue(broken("synthwave with soaring vocals, juno pads, linndrum, saxophone solo", Self.idea, ace).contains("vocals"))
         XCTAssertFalse(broken("synthwave with soaring vocals, juno pads, linndrum, saxophone solo", Self.idea, ctx("acestep", instrumental: false)).contains("vocals"))
-        XCTAssertTrue(broken(Self.minimax + "\n" + String(repeating: "x ", count: 400)).contains("limit"))
+        XCTAssertTrue(broken(Self.minimax + "\n" + String(repeating: "x ", count: 2400)).contains("over the 4600 limit"))
         XCTAssertTrue(broken(Self.minimax + "\nA mandolin joins at 10 seconds.").contains("'10 seconds'"), "a refusal quotes what was wrong")
         XCTAssertTrue(broken(Self.minimax + "\nIt runs at 100 BPM.").contains("'100 BPM'"))
     }
@@ -220,17 +229,17 @@ final class EnhanceRulesTests: XCTestCase {
     }
 
     func testAReplyOverTheLimitIsCutOnlyWhenWhatIsLeftIsWhole() async throws {
-        let over = Self.minimax + "\nEmbellishments: " + String(repeating: "reverb tails. ", count: 40)
+        let over = Self.minimax + "\nEmbellishments: " + String(repeating: "reverb tails. ", count: 400)
         let cut = try await EnhanceLoop.enhance(Self.idea, ctx(), run: Script([over]).run).prompt
-        XCTAssertTrue(cut.enhLength <= EnhanceRules.limit && cut.hasPrefix("Global Metadata") && cut.hasSuffix("."))
-        let filler = "Embellishments: " + String(repeating: "reverb tails. ", count: 70) + "\n"
+        XCTAssertTrue(cut.enhLength <= PromptLimits.limit("minimax3") && cut.hasPrefix("Global Metadata") && cut.hasSuffix("."))
+        let filler = "Embellishments: " + String(repeating: "reverb tails. ", count: 340) + "\n"
         let cutShort = Self.minimax.replacingOccurrences(of: "Groove & Foundation Progression:", with: filler + "Groove & Foundation Progression:")
         do { _ = try await EnhanceLoop.enhance(Self.idea, ctx(), run: Script([cutShort]).run); XCTFail("refused, not cut") } catch is EnhanceFailed {}
     }
 
     func testADescriptionAtTheLimitIsNotSentToTheModel() async throws {
         let s = Script([Self.minimax])
-        let full = String(repeating: "synthwave ", count: 90)
+        let full = String(repeating: "synthwave ", count: 400)  // 4000 characters: at or above 85 % of the minimax3 limit
         let r = try await EnhanceLoop.enhance(full, ctx(), run: s.run)
         XCTAssertEqual(r.prompt, full.enhStrip)
         XCTAssertFalse(r.changed)
