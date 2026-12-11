@@ -11,6 +11,9 @@ PKG="$ROOT/src/app"
 APP="$ROOT/dist/Quantum Music Composer.app"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 [ -n "$VERSION" ] || { echo "VERSION is empty"; exit 1; }
+# CFBundleVersion: one integer, the repo's commit count (monotonic on this branch). Override with BUILD=<n>.
+BUILD="${BUILD:-$(git -C "$ROOT" rev-list --count HEAD)}"
+[ -n "$BUILD" ] || { echo "BUILD is empty (git rev-list --count HEAD failed)"; exit 1; }
 ENGINE_PKG="$ROOT/src/engine"
 
 echo "==> building QMC (release)"
@@ -74,7 +77,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>CFBundleVersion</key><string>$VERSION-rc.1</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>NSHighResolutionCapable</key><true/>
