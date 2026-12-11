@@ -1,5 +1,6 @@
 import AppKit
 import QMCCore
+import QuantumUpdates
 import SwiftUI
 
 /// Frames of popover anchors, in window coordinates (read when a popover opens).
@@ -143,6 +144,7 @@ public struct MainView: View {
                 Rectangle().fill(Theme.line).frame(height: 1)
                 StatusBarView(app: app)
             }
+            .onAppear { app.updates.start() }
             .blur(radius: ModelsOverlay.blur(open: app.showModels))
 
             if app.popup != .none {
@@ -313,6 +315,7 @@ struct StatusBarView: View {
             }
             .lineLimit(1)
             Spacer(minLength: 0)
+            if let update = app.updates.available { UpdateNotice(notifier: app.updates, update: update) }
             Text("Library · \(Fmt.gb(app.libraryBytes)) · \(Fmt.gb(app.freeBytes)) free")
                 .font(Theme.fontXS()).foregroundStyle(Theme.muted)
         }
@@ -526,5 +529,35 @@ private struct CollapsedProjectRow: View {
             .pointerCursor()
             .onTapGesture { app.selectProject(summary.id) }
             .help(summary.project.title)
+    }
+}
+
+/// "Update available": one small accent item in the status bar, no window. Click opens Quantum Portal when installed, else the
+/// app's download page; right-click hides this release's notice.
+struct UpdateNotice: View {
+    let notifier: UpdateNotifier
+    let update: AvailableUpdate
+
+    var body: some View {
+        Button {
+            switch notifier.destination {
+            case .portal:
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: QuantumPortal.bundleId) {
+                    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                }
+            case .downloadPage(let url): NSWorkspace.shared.open(url)
+            }
+        } label: {
+            HStack(spacing: Theme.s1) {
+                Image(systemName: "arrow.down.circle").font(.system(size: 11))
+                Text("Update available · \(update.version)").font(Theme.fontXS())
+            }
+            .foregroundStyle(Theme.accent)
+        }
+        .buttonStyle(.qmcPlain)
+        .help("Quantum Music Composer \(update.version) is available. Opens \(notifier.destination == .portal ? "Quantum Portal" : "the download page").")
+        .contextMenu { Button("Hide this notice") { notifier.dismiss() } }
+        .fixedSize().layoutPriority(2)   // never the part that gets truncated
+        .accessibilityIdentifier("status.update")
     }
 }

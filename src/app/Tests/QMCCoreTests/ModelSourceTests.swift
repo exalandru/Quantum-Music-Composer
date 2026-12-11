@@ -335,6 +335,26 @@ final class ModelSourceTests: XCTestCase {
         let none = await fx.store.currentLease(); XCTAssertNil(none, "the weights were gone: no lease kept for them")
     }
 
+    /// Quit: `releaseAll` runs while the engine's stop callback calls `engineGone` from another thread. Whichever takes the hold first,
+    /// nothing may be left under lease when `releaseAll` returns (the flake of testTheWarmEngineHoldsTheLeaseUntilItUnloadsOrQuits).
+    func testReleaseAllRacingEngineGoneLeavesNothingUnderLease() async throws {
+        let fx = try await StoreFixture.make(); defer { fx.cleanUp() }
+        try await fx.install(StoreModels.aceStepTurbo, .q8)
+        let jobs = StoreJobModels(fx.source)
+        let warm = fx.source.warm
+        for round in 0..<150 {
+            let h = try await jobs.begin(family: .acestep, variant: "turbo")
+            await h.end(.done(seconds: 1, peakMemoryGB: nil, peakFootprintGB: nil))
+            XCTAssertEqual(warm.heldCount, 1)
+            async let gone: Void = Task.detached { warm.engineGone() }.value
+            async let all: Void = Task.detached { await warm.releaseAll() }.value
+            _ = await (gone, all)
+            let left = await fx.store.currentLease()
+            XCTAssertNil(left, "round \(round): a release started by engineGone was still running when releaseAll returned")
+            if left != nil { break }
+        }
+    }
+
     func testRemovingAModelFirstLetsTheWarmEngineGoThenCollects() async throws {
         let fx = try await StoreFixture.make(); defer { fx.cleanUp() }
         try await fx.install(StoreModels.aceStepTurbo, .q8)

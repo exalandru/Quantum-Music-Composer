@@ -29,7 +29,7 @@ final class StoreUITests: XCTestCase {
         var env: [String: String] = [:]
         if let log { env["STUB_LOG"] = log.path }
         let m = AppModel(paths: Paths(root: root), engineURL: try UISupport.stubURL(for: self), modelSource: fixture.source, startTimers: false,
-                         requireInstalledModels: true, engineEnvironment: env)
+                         requireInstalledModels: true, engineEnvironment: env, updates: .off)
         m.ensureProject()
         m.refreshStatus()
         return (m, root)

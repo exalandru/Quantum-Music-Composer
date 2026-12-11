@@ -8,7 +8,7 @@ import XCTest
 final class NoRealStoreInTestsTests: XCTestCase {
     /// (constructor, argument that must appear in its call so no default is used)
     private let calls: [(String, [String])] = [
-        ("AppModel(", ["modelSource:"]),
+        ("AppModel(", ["modelSource:", "updates:"]),   // updates: no test reaches GitHub
         ("ModelSource.standard(", ["env:", "home:"]),
     ]
     /// Files that may name the real store because they refuse to use it (opt-in, scratch-root guard).

@@ -13,6 +13,7 @@ VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 [ -n "$VERSION" ] || { echo "VERSION is empty"; exit 1; }
 # CFBundleVersion: one integer, the repo's commit count (monotonic on this branch). Override with BUILD=<n>.
 BUILD="${BUILD:-$(git -C "$ROOT" rev-list --count HEAD)}"
+PRERELEASE="${PRERELEASE-rc.1}"   # QuantumPrerelease: test-version marker (`rc.1`), read by the in-app update check; empty for a final: PRERELEASE= scripts/build-app.sh
 [ -n "$BUILD" ] || { echo "BUILD is empty (git rev-list --count HEAD failed)"; exit 1; }
 ENGINE_PKG="$ROOT/src/engine"
 
@@ -78,6 +79,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
+  <key>QuantumPrerelease</key><string>$PRERELEASE</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>NSHighResolutionCapable</key><true/>

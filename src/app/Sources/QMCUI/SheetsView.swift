@@ -1,5 +1,6 @@
 import AppKit
 import QMCCore
+import QuantumUpdates
 import SwiftUI
 
 public struct SettingsView: View {
@@ -11,6 +12,17 @@ public struct SettingsView: View {
             group("Library") {
                 row("Library", sub: "\(app.paths.root.path) · \(Fmt.gb(app.libraryBytes))") {
                     Button { app.showLibraryInFinder() } label: { Text("Show in Finder") }.buttonStyle(QMCButtonStyle(label: "show library"))
+                }
+            }
+            group("Updates") {
+                row("Tell me when a new version is available", sub: "Once a day the app asks GitHub for the latest release; it never installs anything") {
+                    Toggle("", isOn: Binding(get: { app.updates.isEnabled }, set: { app.updates.isEnabled = $0 })).labelsHidden().toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.updateCheck")
+                }
+                row("Include test versions", sub: "Release candidates, offered before the final release") {
+                    Toggle("", isOn: Binding(get: { app.updates.testVersions }, set: { app.updates.testVersions = $0 })).labelsHidden().toggleStyle(.switch)
+                        .disabled(!app.updates.isEnabled)
+                        .accessibilityIdentifier("settings.updateTestVersions")
                 }
             }
             group("Generation") {

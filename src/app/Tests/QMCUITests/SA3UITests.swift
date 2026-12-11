@@ -13,7 +13,7 @@ final class SA3UITests: XCTestCase {
     private func makeModel(stub: Bool = false, env: [String: String] = [:]) throws -> (AppModel, URL) {
         let root = try UISupport.tempRoot()
         let m = AppModel(paths: Paths(root: root), engineURL: stub ? try UISupport.stubURL(for: self) : nil,
-                         modelSource: StoreFixture.emptySource(root: root), startTimers: false, engineEnvironment: env)
+                         modelSource: StoreFixture.emptySource(root: root), startTimers: false, engineEnvironment: env, updates: .off)
         m.ensureProject()
         return (m, root)
     }

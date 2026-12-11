@@ -3,7 +3,13 @@ import Foundation
 import Observation
 import QMCCore
 import QuantumModels
+import QuantumUpdates
 import UniformTypeIdentifiers
+
+extension UpdateNotifier {
+    /// A notifier that never checks and never shows: what every test model gets.
+    public static var off: UpdateNotifier { UpdateNotifier(app: .qmc, checker: nil) }
+}
 
 public enum Popup: Equatable { case none, models, key, settings, queue }
 
@@ -48,6 +54,8 @@ public enum ModelState: Equatable {
 @MainActor
 @Observable
 public final class AppModel {
+    /// The quiet "Update available" item of the status bar (QuantumUpdates: daily, background, silent offline).
+    public let updates: UpdateNotifier
     public let paths: Paths
     public private(set) var store: Store
     public private(set) var settings: QMCCore.Settings
@@ -139,9 +147,12 @@ public final class AppModel {
     /// - Parameters:
     ///   - engineURL: the engine to run (the bundled `Contents/Helpers/qmc-engine`, `QMC_ENGINE_PATH`, or a test stub).
     ///   - requireInstalledModels: Generate needs the model on disk. `nil` = yes unless a development engine is attached.
+    ///   - updates: the update notice; `nil` = the real one (daily GitHub check). Tests pass `.off`: they never reach the network.
     ///   - modelSource: the model store (the app: `ModelSource.standard()`, the shared store; tests: a temp root and an in-memory transport).
     public init(paths: Paths = .standard(), engineURL: URL? = nil, modelSource: ModelSource? = nil,
-                startTimers: Bool = true, requireInstalledModels: Bool? = nil, engineEnvironment: [String: String] = [:]) {
+                startTimers: Bool = true, requireInstalledModels: Bool? = nil, engineEnvironment: [String: String] = [:],
+                updates: UpdateNotifier? = nil) {
+        self.updates = updates ?? .standard(app: .qmc)
         self.paths = paths
         self.engineURL = engineURL
         self.requireInstalledModels = requireInstalledModels ?? (engineURL == nil)

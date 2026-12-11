@@ -30,7 +30,7 @@ enum UISupport {
     /// A model over a temporary library. `stub` attaches the stub engine (as `QMC_ENGINE_PATH` would).
     static func model(root: URL, stub: URL? = nil, source: ModelSource? = nil, requireInstalledModels: Bool? = nil) -> AppModel {
         AppModel(paths: Paths(root: root), engineURL: stub, modelSource: source ?? StoreFixture.emptySource(root: root), startTimers: false,
-                 requireInstalledModels: requireInstalledModels)
+                 requireInstalledModels: requireInstalledModels, updates: .off)
     }
 
     static func eventually(_ timeout: TimeInterval = 10, _ condition: @MainActor () -> Bool) async -> Bool {

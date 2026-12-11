@@ -184,8 +184,15 @@ public final class WarmLeases: @unchecked Sendable {
 
     /// Releases every lease and returns when all of them (also those `engineGone` started) are released.
     public func releaseAll() async {
-        await settle()
-        let taken: [JobLease] = lock.withLock { generation += 1; let all = Array(held.values); held = [:]; return all }
+        // One step: the hold and the releases `engineGone` has registered. Taking the pending tasks first and the hold later left a
+        // gap in which `engineGone` could take the hold and `releaseAll` returned before that release ended (a lease left after Quit).
+        let (taken, tasks): ([JobLease], [Task<Void, Never>]) = lock.withLock {
+            generation += 1
+            let all = Array(held.values); held = [:]
+            let t = pending; pending = []
+            return (all, t)
+        }
+        for t in tasks { await t.value }
         for l in taken { await l.release() }
     }
 
