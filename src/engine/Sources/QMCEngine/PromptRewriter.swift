@@ -174,11 +174,11 @@ public final class PromptRewriter: @unchecked Sendable {
 public enum RewriterResidency {
     public static let headroomGB = 8.0
     public static let largestMusicPeakGB = 14.0
-    /// The rewriter's footprint while it works (weights mapped + KV cache + MLX scratch). Measured on the store's q8 of the former default
-    /// rewriter, which has the same text tower and a larger file (A3, M3 Ultra, one `enhance` through `qmc-engine --serve`, load included):
-    /// `done.peakFootprintGB` 9.26, `done.peakMemoryGB` (MLX) 8.66. Rounded up; Stylus 4B q8 (text only) is smaller on disk, so the figure
-    /// stays a safe upper bound. See PROTOCOL.md "Residency".
-    public static var rewriterPeakGB = 9.3
+    /// The rewriter's footprint while it works (weights mapped + KV cache + MLX scratch). Measured on Stylus 4B q8 (the local
+    /// `Stylus-4B-q8` quant, same files as the store's `stylus-4b` q8; M3 Ultra, release engine, a fresh `qmc-engine --serve` per target, one
+    /// greedy `enhance` each, load included): `done.peakFootprintGB` 8.70-9.10 across acestep / stableaudio3 / heartmula / minimax3,
+    /// `done.peakMemoryGB` (MLX) 8.16-8.50. Rounded up from the largest footprint. See PROTOCOL.md "Residency".
+    public static var rewriterPeakGB = 9.2
 
     public static func coResident(ramBytes: UInt64 = ProcessInfo.processInfo.physicalMemory, rewriterPeakGB: Double = RewriterResidency.rewriterPeakGB) -> Bool {
         let ram = Double(ramBytes) / 1_073_741_824
