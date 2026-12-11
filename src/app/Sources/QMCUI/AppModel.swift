@@ -194,6 +194,8 @@ public final class AppModel {
         host?.onStop = { _ in warm.engineGone() }
         self.modelSource.setQueuedJobCounter { [weak self] ids in self?.queuedJobs(using: ids) ?? 0 }
         self.models.willRelease = { [weak self] ids in await self?.releaseWarm(ifHolding: ids) }
+        // Another process (the Portal, another app) changed the store: the installed ids follow without a user action.
+        self.models.onExternalChange = { [weak self] in self?.refreshStatus() }
         idleSeconds.set(settings.idleUnloadSeconds)
         player.onNavigate = { [weak self] t in self?.playTake(t) }
         reloadAll()

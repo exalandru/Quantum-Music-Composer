@@ -234,6 +234,8 @@ public final class ModelSource {
                                 recommend: { ModelSource.recommendedVariant($0) },
                                 freeSpace: freeSpace,
                                 jobsUsing: { ids in counter.count(ids) })
+        // Another process (the Portal, another app) changed the store: the installed variants follow without a user action.
+        self.models.onExternalChange = { [weak self] in await self?.refreshInstalled() }
     }
 
     /// The shared model store: `QP_STORE_ROOT`, else the per-user location decided by QuantumKit (`StoreLocation`). `home` is injectable so tests never read the real Library.
