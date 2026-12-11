@@ -56,7 +56,7 @@ public struct GenerateCommand: Equatable, Sendable {
 }
 
 /// One `enhance` command: the description of a request rewritten for `target` by the local rewriter (src/engine/PROTOCOL.md § enhance).
-/// `weights` = the store form with the `gemma-4-e4b-it` model. `greedy` / `seed` are the engine's deterministic test mode (the app never sets them).
+/// `weights` = the store form with the `stylus-4b` model. `greedy` / `seed` are the engine's deterministic test mode (the app never sets them).
 public struct EnhanceCommand: Equatable, Sendable {
     public var id: String
     public var weights: JobWeights

@@ -20,7 +20,7 @@ final class PromptLimitsTests: XCTestCase {
     }
 
     func testAnEnhanceDescriptionIsAcceptedUpToItsOwnFamilyLimitOnly() throws {
-        let w = JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: ["model/config.json": "/nonexistent/config.json"])])
+        let w = JobFixtures.models([JobFixtures.entry("stylus-4b", bits: 8, files: ["model/config.json": "/nonexistent/config.json"])])
         for family in EnhanceRules.families {
             let limit = PromptLimits.limit(family)
             func parse(_ n: Int) throws -> EnhanceRequest {

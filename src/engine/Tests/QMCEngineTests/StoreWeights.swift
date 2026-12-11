@@ -3,7 +3,7 @@ import QuantumStore
 import XCTest
 
 /// The real-weight suites' source of weights: the models Quantum Music Composer installed into the shared store at `QP_STORE_ROOT`
-/// (the store QMC's `ModelSource` installs into: `acestep-15-xl-*`, `sa3-medium`, `heartmula-3b` + `heartmula-tokenizer`, `gemma-4-e4b-it`,
+/// (the store QMC's `ModelSource` installs into: `acestep-15-xl-*`, `sa3-medium`, `heartmula-3b` + `heartmula-tokenizer`, `stylus-4b`,
 /// all at q8). Resolved through QuantumStore under the app's requirement key, so the files are the store's blobs under a lease; the
 /// `weights` object is exactly what the app sends (`{models: [{modelId, variant, bits, groupSize, files}]}`, PROTOCOL.md § weights).
 /// Nothing here knows a blob path. A model that is not installed (or no `QP_STORE_ROOT`) skips the test with the reason.
@@ -77,5 +77,5 @@ enum StoreWeights {
     static func sa3() throws -> [String: Any] { models([try entry("sa3-medium")]) }
     /// The LM + codec and the tokenizer model (`heartmula-tokenizer`, native).
     static func heart() throws -> [String: Any] { models([try entry("heartmula-3b"), try entry("heartmula-tokenizer", variant: "native")]) }
-    static func gemma() throws -> [String: Any] { models([try entry("gemma-4-e4b-it")]) }
+    static func stylus() throws -> [String: Any] { models([try entry("stylus-4b")]) }
 }

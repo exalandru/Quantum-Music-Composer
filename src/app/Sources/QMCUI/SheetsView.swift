@@ -35,7 +35,7 @@ public struct SettingsView: View {
                 }
             }
             group("Enhance") {
-                row("Use custom rewriter", sub: "Enhance rewrites with a local MLX model folder instead of the store's Gemma 4 E4B") {
+                row("Use custom rewriter", sub: "Enhance rewrites with a local MLX model folder instead of the store's Stylus 4B") {
                     Toggle("", isOn: Binding(get: { app.settings.customRewriterEnabled }, set: { app.setCustomRewriterEnabled($0) }))
                         .labelsHidden()
                         .toggleStyle(.switch)

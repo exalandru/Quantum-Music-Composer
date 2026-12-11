@@ -76,9 +76,9 @@ final class StylusFormatTests: XCTestCase {
         XCTAssertEqual(try StylusMarker.load(from: url), StylusMarker(model: "stylus-4b", version: "1.5", promptFormat: 1))
     }
 
-    func testNoMarkerIsTheGemmaFormat() throws {
-        XCTAssertEqual(try PromptFormat.detect(markerURL: nil), .gemma)
-        XCTAssertEqual(try PromptFormat.detect(markerURL: scratch.appendingPathComponent("stylus.json")), .gemma)
+    func testNoMarkerIsTheGenericFormat() throws {
+        XCTAssertEqual(try PromptFormat.detect(markerURL: nil), .generic)
+        XCTAssertEqual(try PromptFormat.detect(markerURL: scratch.appendingPathComponent("stylus.json")), .generic)
     }
 
     func testAnUnknownPromptFormatIsAnError() throws {
@@ -97,8 +97,8 @@ final class StylusFormatTests: XCTestCase {
         }
     }
 
-    func testTheRewriteAcceptsTheStoreIdTheCustomFolderIdAndStylus() {
-        XCTAssertEqual(PromptRewriter.acceptedModelIds, ["gemma-4-e4b-it", "custom-rewriter", "stylus-4b"])
+    func testTheRewriteAcceptsStylusAndTheCustomFolderOnly() {
+        XCTAssertEqual(PromptRewriter.acceptedModelIds, ["stylus-4b", "custom-rewriter"])
         XCTAssertEqual(StylusMarker.logicalPath, "model/stylus.json")
     }
 
@@ -124,7 +124,7 @@ final class StylusFormatTests: XCTestCase {
         XCTAssertTrue(EnhanceRules.check(result.prompt, idea, c).isEmpty)
     }
 
-    func testTheServerAcceptsTheStoreCustomAndStylusJobsAndNoOtherId() throws {
+    func testTheServerAcceptsTheCustomAndStylusJobsAndNoOtherId() throws {
         func request(_ modelId: String) -> [String: Any] {
             ["id": "e1", "target": "acestep", "prompt": "synthwave", "weights": ["models": [[
                 "modelId": modelId, "variant": "custom", "bits": 8, "groupSize": 64,
@@ -132,12 +132,25 @@ final class StylusFormatTests: XCTestCase {
             ]]]]
         }
         XCTAssertEqual(try EnhanceRequest.parse(request("custom-rewriter")).weights.modelId, "custom-rewriter")
-        XCTAssertEqual(try EnhanceRequest.parse(request("gemma-4-e4b-it")).weights.modelId, "gemma-4-e4b-it")
+        XCTAssertThrowsError(try EnhanceRequest.parse(request("gemma-4-e4b-it")), "the former default rewriter is gone")
         XCTAssertEqual(try EnhanceRequest.parse(request("stylus-4b")).weights.modelId, "stylus-4b")
         XCTAssertThrowsError(try EnhanceRequest.parse(request("krea-2-turbo")))
     }
 
-    func testTheDefaultFormatIsStillGemma() async throws {
+    /// Layer 2 of the minors-safety policy: Stylus answers a request it refuses with one fixed line. That line is never a description.
+    func testStylusOwnRefusalLineEndsTheLoopWithoutARetry() async throws {
+        let refusal = "Refused: Stylus does not write nude or sexual depictions of minors."
+        var attempts = 0
+        do {
+            let result = try await EnhanceLoop.enhance(idea, ctx("acestep", instrumental: false), format: .stylus) { _ in attempts += 1; return refusal }
+            XCTFail("accepted as a description: \(result.prompt)")
+        } catch let failed as EnhanceFailed {
+            XCTAssertEqual(attempts, 1, "no retry: the refusal is the answer")
+            XCTAssertEqual(failed.message, StylusFormat.refusalNote)
+        }
+    }
+
+    func testTheDefaultFormatIsTheGenericOne() async throws {
         let c = ctx("heartmula", instrumental: true)
         var first: [EnhanceMessage] = []
         _ = try? await EnhanceLoop.enhance(idea, c) { messages in

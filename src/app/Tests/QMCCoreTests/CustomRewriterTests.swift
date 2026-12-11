@@ -63,7 +63,7 @@ final class CustomRewriterTests: XCTestCase {
         XCTAssertEqual(json["groupSize"] as? Int, 64)
     }
 
-    func testAFolderWithoutMarkerOrQuantizationIsAnUnquantizedGemmaShapedJob() throws {
+    func testAFolderWithoutMarkerOrQuantizationIsAnUnquantizedGenericJob() throws {
         let folder = try stylusFolder(name: "plain", quantization: nil)
         try FileManager.default.removeItem(at: folder.appendingPathComponent("stylus.json"))
         try FileManager.default.removeItem(at: folder.appendingPathComponent("generation_config.json"))
@@ -72,7 +72,7 @@ final class CustomRewriterTests: XCTestCase {
         XCTAssertEqual(m.variant, "native")
         XCTAssertEqual(m.bits, 0)
         XCTAssertEqual(m.groupSize, 0)
-        XCTAssertNil(m.files["model/stylus.json"], "no marker, no marker file in the job (the engine keeps the Gemma prompts)")
+        XCTAssertNil(m.files["model/stylus.json"], "no marker, no marker file in the job (the engine keeps the generic prompts)")
         XCTAssertEqual(Set(m.files.keys), [
             "model/config.json", "model/model-00001-of-00002.safetensors", "model/model-00002-of-00002.safetensors",
             "model/model.safetensors.index.json", "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json",

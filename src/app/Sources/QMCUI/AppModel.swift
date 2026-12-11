@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import QMCCore
 import QuantumModels
+import QuantumSafety
 import QuantumUpdates
 import UniformTypeIdentifiers
 
@@ -470,7 +471,7 @@ public final class AppModel {
     public var rewriterInstalled: Bool { customRewriter != nil || installedIds.contains(StoreModels.rewriter) }
 
     /// The custom rewriter (Settings → "Use custom rewriter" with a folder): the folder's job, or why the folder cannot be used. Nil when
-    /// the toggle is off or no folder is set: Enhance uses the store's Gemma.
+    /// the toggle is off or no folder is set: Enhance uses the store's Stylus 4B.
     var customRewriter: Result<JobWeights, CustomRewriterFolderError>? {
         guard settings.customRewriterEnabled, let path = settings.customRewriterFolder, !path.isEmpty else { return nil }
         do { return .success(try CustomRewriterFolder.engineWeights(folder: URL(fileURLWithPath: path))) }
@@ -495,8 +496,12 @@ public final class AppModel {
         if original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             setEnhanceNote("Write a few words first: there is nothing to build on", error: true); return
         }
+        // The input guard (ADR 0008 amendment 2): a request that carries a minor cue and a sexual cue never reaches Stylus or a custom rewriter.
+        if case .refused(let note) = InputGuard.screen(original) {
+            setEnhanceNote(note, error: true); return
+        }
         guard rewriterInstalled else {
-            // The Enhance toggle opens the Models sheet on Gemma.
+            // The Enhance toggle opens the Models sheet on Stylus 4B.
             setEnhanceNote("The prompt enhancer is not installed. Install it in Models.", error: true)
             openModels(forEnhance: true)
             return
@@ -809,10 +814,10 @@ public final class AppModel {
         openModels(focus: ModelsFocus(target: row?.id ?? target, reason: "\(Catalogue.info(f).label) needs \(name)."))
     }
 
-    /// The Enhance toggle: the sheet focused on Gemma.
+    /// The Enhance toggle: the sheet focused on Stylus 4B.
     public func openModels(forEnhance _: Bool) {
         let row = modelSource.row(for: StoreModels.rewriter)
-        openModels(focus: ModelsFocus(target: row?.id ?? StoreModels.rewriter, reason: "Enhance needs \(row?.title ?? "Gemma 4 E4B")."))
+        openModels(focus: ModelsFocus(target: row?.id ?? StoreModels.rewriter, reason: "Enhance needs \(row?.title ?? "Stylus 4B")."))
     }
 
     /// The download in progress, for the status bar (shown while the sheet is closed).
@@ -859,7 +864,7 @@ public final class AppModel {
         saveSettings()
     }
 
-    /// Settings → "Use custom rewriter": Enhance uses the folder instead of the store's Gemma while on.
+    /// Settings → "Use custom rewriter": Enhance uses the folder instead of the store's Stylus 4B while on.
     public func setCustomRewriterEnabled(_ on: Bool) {
         settings.customRewriterEnabled = on
         saveSettings()

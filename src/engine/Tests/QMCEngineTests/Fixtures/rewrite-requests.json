@@ -1,8 +1,7 @@
 {
   "acceptedModelIds" : [
-    "gemma-4-e4b-it",
-    "custom-rewriter",
-    "stylus-4b"
+    "stylus-4b",
+    "custom-rewriter"
   ],
   "ctx/acestep/instrumental" : {
     "context" : [
@@ -12,7 +11,7 @@
       true,
       "english"
     ],
-    "failedRetryGemma" : [
+    "failedRetryGeneric" : [
       [
         "system",
         "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -51,34 +50,34 @@
     "ideas" : {
       "0" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it dropped what the user asked for (drive, linndrum, melancholic, night)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it dropped what the user asked for (drive, juno, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (drive, juno, linndrum, melancholic, pads, saxophone)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -145,7 +144,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -155,7 +154,7 @@
             "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -170,7 +169,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -185,7 +184,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -330,34 +329,34 @@
       },
       "1" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -424,7 +423,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -434,7 +433,7 @@
             "lo-fi study beat with rain sounds"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -485,7 +484,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it dropped what the user asked for (beat, rain, study)."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -536,7 +535,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -753,32 +752,32 @@
       },
       "2" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
 
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
 
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -843,7 +842,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -853,7 +852,7 @@
             "une chanson douce pour avec une guitare"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -868,7 +867,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -883,7 +882,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -1028,32 +1027,32 @@
       },
       "3" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
 
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
 
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -1118,7 +1117,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -1128,7 +1127,7 @@
             "a"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -1143,7 +1142,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -1158,7 +1157,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -1312,7 +1311,7 @@
       true,
       "english"
     ],
-    "failedRetryGemma" : [
+    "failedRetryGeneric" : [
       [
         "system",
         "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -1351,33 +1350,33 @@
     "ideas" : {
       "0" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it dropped what the user asked for (drive, linndrum, melancholic, night)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it says what the music lacks ('None'); say what it has",
             "it dropped what the user asked for (drive, juno, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (drive, juno, linndrum, melancholic, pads, saxophone)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -1443,7 +1442,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -1453,7 +1452,7 @@
             "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -1468,7 +1467,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -1483,7 +1482,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -1628,33 +1627,33 @@
       },
       "1" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it says what the music lacks ('None'); say what it has",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -1720,7 +1719,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -1730,7 +1729,7 @@
             "lo-fi study beat with rain sounds"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -1781,7 +1780,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it dropped what the user asked for (beat, rain, study)."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -1832,7 +1831,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -2049,31 +2048,31 @@
       },
       "2" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
 
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
 
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it says what the music lacks ('None'); say what it has"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -2137,7 +2136,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -2147,7 +2146,7 @@
             "une chanson douce pour avec une guitare"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -2162,7 +2161,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -2177,7 +2176,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -2322,31 +2321,31 @@
       },
       "3" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
 
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
 
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it says what the music lacks ('None'); say what it has"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -2410,7 +2409,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is ACE-Step, conditioned on a caption. Write one dense paragraph, no headings: genre and sub-genre, mood, the lead and supporting instruments, the production and texture, the era. Commas and short phrases, like a producer's brief, about 50 to 90 words.\nStay under 850 characters in total."
@@ -2420,7 +2419,7 @@
             "a"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -2435,7 +2434,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -2450,7 +2449,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -2604,7 +2603,7 @@
       false,
       "english"
     ],
-    "failedRetryGemma" : [
+    "failedRetryGeneric" : [
       [
         "system",
         "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -2643,38 +2642,38 @@
     "ideas" : {
       "0" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (drive, linndrum, melancholic, night)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (drive, juno, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (drive, juno, linndrum, melancholic, pads, saxophone)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -2745,7 +2744,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -2755,7 +2754,7 @@
             "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -2806,7 +2805,7 @@
           ],
           "verdict" : "result:synthwave, night drive, juno pads, saxophone, melancholic, linndrum|true||3"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -2857,7 +2856,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -3074,40 +3073,40 @@
       },
       "1" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -3180,7 +3179,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -3190,7 +3189,7 @@
             "lo-fi study beat with rain sounds"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -3241,7 +3240,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it dropped what the user asked for (beat, rain, study)."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -3292,7 +3291,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -3509,34 +3508,34 @@
       },
       "2" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -3603,7 +3602,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -3613,7 +3612,7 @@
             "une chanson douce pour avec une guitare"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -3664,7 +3663,7 @@
           ],
           "verdict" : "result:synthwave, night drive, juno pads, saxophone, melancholic, linndrum|true||3"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -3715,7 +3714,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -3932,34 +3931,34 @@
       },
       "3" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -4026,7 +4025,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -4036,7 +4035,7 @@
             "a"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -4087,7 +4086,7 @@
           ],
           "verdict" : "result:synthwave, night drive, juno pads, saxophone, melancholic, linndrum|true||3"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -4138,7 +4137,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -4364,7 +4363,7 @@
       false,
       "english"
     ],
-    "failedRetryGemma" : [
+    "failedRetryGeneric" : [
       [
         "system",
         "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -4403,37 +4402,37 @@
     "ideas" : {
       "0" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (drive, linndrum, melancholic, night)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it says what the music lacks ('None'); say what it has",
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (drive, juno, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (drive, juno, linndrum, melancholic, pads, saxophone)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -4503,7 +4502,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -4513,7 +4512,7 @@
             "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -4564,7 +4563,7 @@
           ],
           "verdict" : "result:synthwave, night drive, juno pads, saxophone, melancholic, linndrum|true||3"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -4615,7 +4614,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -4832,39 +4831,39 @@
       },
       "1" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it says what the music lacks ('None'); say what it has",
             "it is not a plain comma-separated list of short tags",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -4936,7 +4935,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -4946,7 +4945,7 @@
             "lo-fi study beat with rain sounds"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -4997,7 +4996,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it dropped what the user asked for (beat, rain, study)."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -5048,7 +5047,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -5265,33 +5264,33 @@
       },
       "2" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it says what the music lacks ('None'); say what it has",
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -5357,7 +5356,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -5367,7 +5366,7 @@
             "une chanson douce pour avec une guitare"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -5418,7 +5417,7 @@
           ],
           "verdict" : "result:synthwave, night drive, juno pads, saxophone, melancholic, linndrum|true||3"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -5469,7 +5468,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -5686,33 +5685,33 @@
       },
       "3" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it says what the music lacks ('None'); say what it has",
             "it is not a plain comma-separated list of short tags"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -5778,7 +5777,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nSay what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is HeartMuLa, conditioned on tags. Write only a list of 6 to 12 short lowercase tags separated by commas, each one to three words: genre, mood, instruments, timbre, scene. No sentences, no full stops, no line breaks.\nStay under 850 characters in total."
@@ -5788,7 +5787,7 @@
             "a"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -5839,7 +5838,7 @@
           ],
           "verdict" : "result:synthwave, night drive, juno pads, saxophone, melancholic, linndrum|true||3"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -5890,7 +5889,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -6116,7 +6115,7 @@
       true,
       "english"
     ],
-    "failedRetryGemma" : [
+    "failedRetryGeneric" : [
       [
         "system",
         "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is strictly instrumental: its vocal field says None and no voice is described.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -6155,7 +6154,7 @@
     "ideas" : {
       "0" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6165,7 +6164,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6175,7 +6174,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6186,7 +6185,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6197,7 +6196,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (drive, linndrum, melancholic, night)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
@@ -6209,10 +6208,10 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it dropped what the user asked for (drive, juno, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6223,7 +6222,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (drive, juno, linndrum, melancholic, pads, saxophone)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6233,7 +6232,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -6303,7 +6302,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is strictly instrumental: its vocal field says None and no voice is described.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -6313,7 +6312,7 @@
             "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -6364,7 +6363,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'; the field 'Basic Attributes' is missing or empty; the field 'Global Emotional Progression' is missing or empty; the field 'Sonics & Production Profile' is missing or empty; the field 'Vocal Gender & Timbre' is missing or empty; the field 'Instrument Lifecycle' is missing or empty; the field 'Groove & Foundation Progression' is missing or empty; the piece is instrumental, so 'Vocal Gender & Timbre' must say None."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -6415,7 +6414,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -6632,7 +6631,7 @@
       },
       "1" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6643,7 +6642,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6654,7 +6653,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6665,7 +6664,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6676,7 +6675,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
@@ -6688,10 +6687,10 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6702,7 +6701,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -6713,7 +6712,7 @@
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -6786,7 +6785,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is strictly instrumental: its vocal field says None and no voice is described.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -6796,7 +6795,7 @@
             "lo-fi study beat with rain sounds"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -6847,7 +6846,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'; the field 'Basic Attributes' is missing or empty; the field 'Global Emotional Progression' is missing or empty; the field 'Sonics & Production Profile' is missing or empty; the field 'Vocal Gender & Timbre' is missing or empty; the field 'Instrument Lifecycle' is missing or empty; the field 'Groove & Foundation Progression' is missing or empty; the piece is instrumental, so 'Vocal Gender & Timbre' must say None; it dropped what the user asked for (beat, rain, study)."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -6898,7 +6897,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -7115,7 +7114,7 @@
       },
       "2" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7125,7 +7124,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7135,7 +7134,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7145,7 +7144,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7155,7 +7154,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
@@ -7166,10 +7165,10 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
 
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7179,7 +7178,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7189,7 +7188,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -7254,7 +7253,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is strictly instrumental: its vocal field says None and no voice is described.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -7264,7 +7263,7 @@
             "une chanson douce pour avec une guitare"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -7297,7 +7296,7 @@
           ],
           "verdict" : "result:Global Metadata\nBasic Attributes: synthwave.\nGlobal Emotional Progression: calm to tense.\nSonics & Production Profile: wide reverb.\nVocal Details\nVocal Gender & Timbre: None.\nArrangement\nInstrument Lifecycle: pads then sax.\nGroove & Foundation Progression: linndrum steady.|true||2"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -7348,7 +7347,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -7565,7 +7564,7 @@
       },
       "3" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7575,7 +7574,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7585,7 +7584,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7595,7 +7594,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7605,7 +7604,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
@@ -7616,10 +7615,10 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
 
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7629,7 +7628,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -7639,7 +7638,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "the piece is instrumental, so 'Vocal Gender & Timbre' must say None"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -7704,7 +7703,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is strictly instrumental: its vocal field says None and no voice is described.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -7714,7 +7713,7 @@
             "a"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -7747,7 +7746,7 @@
           ],
           "verdict" : "result:Global Metadata\nBasic Attributes: synthwave.\nGlobal Emotional Progression: calm to tense.\nSonics & Production Profile: wide reverb.\nVocal Details\nVocal Gender & Timbre: None.\nArrangement\nInstrument Lifecycle: pads then sax.\nGroove & Foundation Progression: linndrum steady.|true||2"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -7798,7 +7797,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -8024,7 +8023,7 @@
       true,
       "english"
     ],
-    "failedRetryGemma" : [
+    "failedRetryGeneric" : [
       [
         "system",
         "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -8063,7 +8062,7 @@
     "ideas" : {
       "0" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8072,7 +8071,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8081,7 +8080,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8091,7 +8090,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8101,7 +8100,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (drive, linndrum, melancholic, night)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
@@ -8112,10 +8111,10 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it dropped what the user asked for (drive, juno, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8125,7 +8124,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (drive, juno, linndrum, melancholic, pads, saxophone)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8134,7 +8133,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -8204,7 +8203,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -8214,7 +8213,7 @@
             "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -8265,7 +8264,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'; the field 'Basic Attributes' is missing or empty; the field 'Global Emotional Progression' is missing or empty; the field 'Sonics & Production Profile' is missing or empty; the field 'Vocal Gender & Timbre' is missing or empty; the field 'Instrument Lifecycle' is missing or empty; the field 'Groove & Foundation Progression' is missing or empty."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -8316,7 +8315,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -8533,7 +8532,7 @@
       },
       "1" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8543,7 +8542,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8553,7 +8552,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8563,7 +8562,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8573,7 +8572,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
@@ -8584,10 +8583,10 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8597,7 +8596,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -8607,7 +8606,7 @@
             "the field 'Groove & Foundation Progression' is missing or empty",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -8680,7 +8679,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -8690,7 +8689,7 @@
             "lo-fi study beat with rain sounds"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -8741,7 +8740,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'; the field 'Basic Attributes' is missing or empty; the field 'Global Emotional Progression' is missing or empty; the field 'Sonics & Production Profile' is missing or empty; the field 'Vocal Gender & Timbre' is missing or empty; the field 'Instrument Lifecycle' is missing or empty; the field 'Groove & Foundation Progression' is missing or empty; it dropped what the user asked for (beat, rain, study)."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -8792,7 +8791,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -9009,7 +9008,7 @@
       },
       "2" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9018,7 +9017,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9027,7 +9026,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9036,7 +9035,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9045,7 +9044,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
@@ -9055,10 +9054,10 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
 
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9067,7 +9066,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9076,7 +9075,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -9141,7 +9140,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -9151,7 +9150,7 @@
             "une chanson douce pour avec une guitare"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -9184,7 +9183,7 @@
           ],
           "verdict" : "result:Global Metadata\nBasic Attributes: synthwave.\nGlobal Emotional Progression: calm to tense.\nSonics & Production Profile: wide reverb.\nVocal Details\nVocal Gender & Timbre: None.\nArrangement\nInstrument Lifecycle: pads then sax.\nGroove & Foundation Progression: linndrum steady.|true||2"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -9235,7 +9234,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -9452,7 +9451,7 @@
       },
       "3" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9461,7 +9460,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9470,7 +9469,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9479,7 +9478,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9488,7 +9487,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
@@ -9498,10 +9497,10 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
 
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9510,7 +9509,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it lacks the heading 'Global Metadata', 'Vocal Details', 'Arrangement'",
             "the field 'Basic Attributes' is missing or empty",
             "the field 'Global Emotional Progression' is missing or empty",
@@ -9519,7 +9518,7 @@
             "the field 'Instrument Lifecycle' is missing or empty",
             "the field 'Groove & Foundation Progression' is missing or empty"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -9584,7 +9583,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece is sung: describe the voice (gender, timbre, delivery) where the format has room for it.\nThe model is MiniMax Music 3, trained on structured captions. Write one in exactly this shape, every heading on its own line, each field ONE dense sentence of at most 18 words, written on the same line after its label and a colon, and nothing before or after it:\nGlobal Metadata\nBasic Attributes: <genre and sub-genre, the sound in one phrase>.\nGlobal Emotional Progression: <how mood and energy move from the opening to the end>.\nSonics & Production Profile: <mix, space, texture, dynamics>.\nVocal Details\nVocal Gender & Timbre: <the singer, or the word None for an instrumental piece>.\nArrangement\nInstrument Lifecycle: <the lead, then the supporting instruments, and where each one enters>.\nGroove & Foundation Progression: <drums, bass and rhythm: how they start, build, drop and return>.\nReplace every <...> with real content, and never print the angle brackets. A caption this short must be dense: name instruments and techniques, not feelings alone.\nStay under 750 characters in total."
@@ -9594,7 +9593,7 @@
             "a"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -9627,7 +9626,7 @@
           ],
           "verdict" : "result:Global Metadata\nBasic Attributes: synthwave.\nGlobal Emotional Progression: calm to tense.\nSonics & Production Profile: wide reverb.\nVocal Details\nVocal Gender & Timbre: None.\nArrangement\nInstrument Lifecycle: pads then sax.\nGroove & Foundation Progression: linndrum steady.|true||2"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -9678,7 +9677,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -9904,7 +9903,7 @@
       true,
       "english"
     ],
-    "failedRetryGemma" : [
+    "failedRetryGeneric" : [
       [
         "system",
         "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -9943,34 +9942,34 @@
     "ideas" : {
       "0" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it dropped what the user asked for (drive, linndrum, melancholic, night)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it dropped what the user asked for (drive, juno, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (drive, juno, linndrum, melancholic, pads, saxophone)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -10037,7 +10036,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -10047,7 +10046,7 @@
             "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -10062,7 +10061,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -10077,7 +10076,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -10222,34 +10221,34 @@
       },
       "1" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -10316,7 +10315,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -10326,7 +10325,7 @@
             "lo-fi study beat with rain sounds"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -10377,7 +10376,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it dropped what the user asked for (beat, rain, study)."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -10428,7 +10427,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -10645,32 +10644,32 @@
       },
       "2" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
 
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
 
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -10735,7 +10734,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -10745,7 +10744,7 @@
             "une chanson douce pour avec une guitare"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -10760,7 +10759,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -10775,7 +10774,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -10920,32 +10919,32 @@
       },
       "3" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
 
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
 
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -11010,7 +11009,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -11020,7 +11019,7 @@
             "a"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -11035,7 +11034,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -11050,7 +11049,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -11204,7 +11203,7 @@
       true,
       "english"
     ],
-    "failedRetryGemma" : [
+    "failedRetryGeneric" : [
       [
         "system",
         "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -11243,34 +11242,34 @@
     "ideas" : {
       "0" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it dropped what the user asked for (drive, linndrum, melancholic, night)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it dropped what the user asked for (drive, linndrum, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it dropped what the user asked for (drive, juno, melancholic, night, saxophone, solo)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (drive, juno, linndrum, melancholic, pads, saxophone)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -11337,7 +11336,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -11347,7 +11346,7 @@
             "melancholic synthwave night drive, juno pads, linndrum, saxophone solo"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -11362,7 +11361,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -11377,7 +11376,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -11522,34 +11521,34 @@
       },
       "1" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has",
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
             "it dropped what the user asked for (beat, rain, study)"
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -11616,7 +11615,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -11626,7 +11625,7 @@
             "lo-fi study beat with rain sounds"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -11677,7 +11676,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: it dropped what the user asked for (beat, rain, study)."
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -11728,7 +11727,7 @@
           ],
           "verdict" : "failed:The enhancer could not write a valid description this time: output contains <think> reasoning tags."
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -11945,32 +11944,32 @@
       },
       "2" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
 
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
 
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -12035,7 +12034,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -12045,7 +12044,7 @@
             "une chanson douce pour avec une guitare"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -12060,7 +12059,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -12075,7 +12074,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -12220,32 +12219,32 @@
       },
       "3" : {
         "checks" : {
-          "checkGemma0" : [
+          "checkGeneric0" : [
 
           ],
-          "checkGemma1" : [
+          "checkGeneric1" : [
 
           ],
-          "checkGemma2" : [
+          "checkGeneric2" : [
 
           ],
-          "checkGemma5" : [
+          "checkGeneric5" : [
 
           ],
-          "checkGemma6" : [
+          "checkGeneric6" : [
             "it uses markdown (bold, bullets, numbering, headers or backticks)"
           ],
-          "checkGemma7" : [
+          "checkGeneric7" : [
             "it mentions vocals ('Vocal'), but the piece is instrumental",
             "it says what the music lacks ('None'); say what it has"
           ],
-          "checkGemma8" : [
+          "checkGeneric8" : [
 
           ],
-          "checkGemma9" : [
+          "checkGeneric9" : [
 
           ],
-          "checkGemma10" : [
+          "checkGeneric10" : [
             "it is empty"
           ],
           "checkStylus0" : [
@@ -12310,7 +12309,7 @@
             "ok:"
           ]
         },
-        "gemma" : [
+        "generic" : [
           [
             "system",
             "You write the text description that a music-generation model is conditioned on. The user gives a rough idea; you return the improved description and nothing else: no preface, no quotation marks, no markdown, no explanation, no notes.\nKeep every musical fact the user stated (genre, instruments, mood, era, scene) and never contradict it. Fill what the idea leaves open with specific choices that suit it: genre and era, which instruments lead and which support, how the energy and the arrangement unfold, how it is produced. Prefer concrete musical terms to adjectives, and never say the same thing twice. When the idea names a genre, stay inside that genre's own conventions (the era, instruments and production it is known for): do not invent another era or blend in another style.\nWrite in English, whatever the language of the idea.\nNever write lyrics, a list of song sections, or section tags in square brackets, and never give durations, bar counts or timestamps: the song's structure is decided elsewhere. Order things with words (first, then, later, in the end), never with times.\nNever mention tempo, BPM or speed in numbers: it is set separately.\nNever mention a key, a scale, or major or minor: it is set separately.\nThe piece has no singer: write nothing about vocals, voices, singing, lyrics or choirs. Say what the music has, never what it lacks: no 'no X' and no 'without X'.\nThe model is Stable Audio 3, trained on the metadata of stock-music libraries. Write it the way such a library describes a track: genre, mood, the instruments and what each does, the space and production, the energy and how it develops. Two or three rich sentences, about 50 to 80 words.\nStay under 850 characters in total."
@@ -12320,7 +12319,7 @@
             "a"
           ]
         ],
-        "loop/gemma/0-7-9" : {
+        "loop/generic/0-7-9" : {
           "requests" : [
             [
               [
@@ -12335,7 +12334,7 @@
           ],
           "verdict" : "result:Synthwave, melancholic night drive mood, juno pads, linndrum and a saxophone solo, glossy reverb.|true||1"
         },
-        "loop/gemma/1-2-3" : {
+        "loop/generic/1-2-3" : {
           "requests" : [
             [
               [
@@ -12350,7 +12349,7 @@
           ],
           "verdict" : "result:Synthwave with juno pads and a saxophone solo, a melancholic night drive.|true||1"
         },
-        "loop/gemma/4-4-4" : {
+        "loop/generic/4-4-4" : {
           "requests" : [
             [
               [
@@ -12499,13 +12498,13 @@
   "customModelId" : "custom-rewriter",
   "format" : {
     "broken" : "error:'stylus.json' is not a valid marker (expected {\"model\": …, \"version\": …, \"promptFormat\": …})",
-    "noFile" : "gemma",
-    "noURL" : "gemma",
+    "noFile" : "generic",
+    "noURL" : "generic",
     "stylus" : "stylus",
     "unknownFormat" : "error:'stylus.json' names promptFormat 2; this engine serves promptFormat 1"
   },
   "maxNewTokens" : 450,
-  "modelId" : "gemma-4-e4b-it",
+  "modelId" : "stylus-4b",
   "prefillStepSize" : 2048,
   "stylusSystemPrompt" : "You are Stylus, a prompt rewriter for generative models. The first line names the target model and its options; rewrite the request that follows into the prompt that model expects. Output only that prompt.",
   "stylusTargets" : {

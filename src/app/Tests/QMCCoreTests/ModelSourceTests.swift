@@ -20,26 +20,26 @@ final class ModelSourceTests: XCTestCase {
     func testRequirementsFileIsTheBrief() throws {
         let r = ModelSource.bundledRequirements()
         XCTAssertEqual(r.schema, "quantum-requirements/1")
-        XCTAssertEqual(r.models.map(\.modelId), ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "heartmula-3b", "heartmula-tokenizer", "minimax-music3-gguf", "gemma-4-e4b-it"])
+        XCTAssertEqual(r.models.map(\.modelId), ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "heartmula-3b", "heartmula-tokenizer", "minimax-music3-gguf", "stylus-4b"])
         XCTAssertTrue(r.models.allSatisfy { $0.optional }, "nothing is needed by every job: every model is optional")
         let byId = Dictionary(uniqueKeysWithValues: r.models.map { ($0.modelId, $0) })
-        for id in ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "heartmula-3b", "gemma-4-e4b-it"] { XCTAssertEqual(byId[id]?.defaultVariant, .q8, id) }
+        for id in ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "heartmula-3b", "stylus-4b"] { XCTAssertEqual(byId[id]?.defaultVariant, .q8, id) }
         for id in ["heartmula-tokenizer", "minimax-music3-gguf"] { XCTAssertEqual(byId[id]?.defaultVariant, .native, id) }
         for m in r.models.dropLast() {
             XCTAssertEqual(m.section, "Music models", m.modelId); XCTAssertEqual(m.sectionHint, "install the ones you compose with", m.modelId)
         }
-        XCTAssertEqual(byId["gemma-4-e4b-it"]?.section, "Enhance")
+        XCTAssertEqual(byId["stylus-4b"]?.section, "Enhance")
         XCTAssertEqual(byId["acestep-15-xl-turbo"]?.role, "ACE-Step XL Turbo — fast, songs with vocals")
         XCTAssertEqual(byId["acestep-15-xl-sft"]?.role, "ACE-Step XL SFT — slower, more faithful")
         XCTAssertEqual(byId["sa3-medium"]?.role, "Stable Audio 3 — instrumentals and sound")
         XCTAssertEqual(byId["heartmula-3b"]?.role, "HeartMuLa 3B — songs with vocals")
         XCTAssertEqual(byId["minimax-music3-gguf"]?.role, "MiniMax Music 3 — songs with vocals")
-        XCTAssertEqual(byId["gemma-4-e4b-it"]?.role, "rewrites your description before composing")
+        XCTAssertEqual(byId["stylus-4b"]?.role, "rewrites your description before composing")
         XCTAssertEqual(byId["heartmula-3b"]?.group, "HeartMuLa"); XCTAssertEqual(byId["heartmula-tokenizer"]?.group, "HeartMuLa")
         XCTAssertNil(byId["sa3-medium"]?.group)
         // minRelease = the release of the live catalogue (sequence 13) for the five published models; 1 for the two not published yet
         XCTAssertEqual(byId["acestep-15-xl-turbo"]?.minRelease, 2); XCTAssertEqual(byId["acestep-15-xl-sft"]?.minRelease, 2)
-        XCTAssertEqual(byId["sa3-medium"]?.minRelease, 1); XCTAssertEqual(byId["heartmula-3b"]?.minRelease, 2); XCTAssertEqual(byId["gemma-4-e4b-it"]?.minRelease, 2)
+        XCTAssertEqual(byId["sa3-medium"]?.minRelease, 1); XCTAssertEqual(byId["heartmula-3b"]?.minRelease, 2); XCTAssertEqual(byId["stylus-4b"]?.minRelease, 1)
         XCTAssertEqual(byId["heartmula-tokenizer"]?.minRelease, 1); XCTAssertEqual(byId["minimax-music3-gguf"]?.minRelease, 1)
         XCTAssertEqual(SuiteApp.qmc.bundleId, bundle, "the requirement key is the bundle id (store spec §5)")
         // the build script ships the same file next to the icon
@@ -55,16 +55,16 @@ final class ModelSourceTests: XCTestCase {
         XCTAssertEqual(models.requirementKey, bundle)
         XCTAssertEqual(models.sections.map(\.title), ["Music models", "Enhance"])
         XCTAssertEqual(models.sections[0].hint, "install the ones you compose with")
-        XCTAssertEqual(models.rows.map(\.id), ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "HeartMuLa", "minimax-music3-gguf", "gemma-4-e4b-it"])
+        XCTAssertEqual(models.rows.map(\.id), ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "HeartMuLa", "minimax-music3-gguf", "stylus-4b"])
         XCTAssertEqual(models.row("acestep-15-xl-turbo")?.variants, [.q8, .q6, .q4])
         XCTAssertEqual(models.row("minimax-music3-gguf")?.variants, [.native]); XCTAssertEqual(models.row("minimax-music3-gguf")?.isFixed, true)
-        XCTAssertEqual(models.row("gemma-4-e4b-it")?.role, "rewrites your description before composing")
+        XCTAssertEqual(models.row("stylus-4b")?.role, "rewrites your description before composing")
         XCTAssertTrue(models.rows.allSatisfy { !$0.isRequired && $0.installedVariant == nil })
         // the RAM rule is the hook: 8 bits where the measured peak plus the headroom fits, else 6
         let turbo = try XCTUnwrap(models.catalogue?.models.first { $0.modelId == "acestep-15-xl-turbo" })
         let rec = ModelSource.recommendedVariant(turbo)
         XCTAssertEqual(rec, ProcessInfo.processInfo.physicalMemory >= UInt64(20) << 30 ? .q8 : .q6)
-        XCTAssertNil(ModelSource.recommendedVariant(try XCTUnwrap(models.catalogue?.models.first { $0.modelId == "gemma-4-e4b-it" })), "no measured footprint: no recommendation")
+        XCTAssertNil(ModelSource.recommendedVariant(try XCTUnwrap(models.catalogue?.models.first { $0.modelId == "stylus-4b" })), "no measured footprint: no recommendation")
     }
 
     // MARK: install
@@ -215,7 +215,7 @@ final class ModelSourceTests: XCTestCase {
         let cmd = EnhanceCommand(id: "e1", weights: h.weights, target: .acestep, prompt: "synthwave", hasLyrics: false)
         var json = String(decoding: try JSONSerialization.data(withJSONObject: cmd.json(), options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]), as: UTF8.self)
         json = json.replacingOccurrences(of: fx.root.resolvingSymlinksInPath().path, with: "<STORE>").replacingOccurrences(of: fx.root.path, with: "<STORE>")
-        let file = Self.goldens.appendingPathComponent("enhance-gemma.json")
+        let file = Self.goldens.appendingPathComponent("enhance-stylus.json")
         if ProcessInfo.processInfo.environment["UPDATE_GOLDENS"] == "1" { try Data((json + "\n").utf8).write(to: file) }
         XCTAssertEqual(json + "\n", try String(contentsOf: file, encoding: .utf8))
         XCTAssertEqual(h.weights.models.first?.bits, 4)

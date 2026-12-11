@@ -22,8 +22,9 @@ It brings four music models under one composer, so you pick the one that suits t
   switch, and the number of takes to make. Fields a model cannot use are greyed out and keep their value for the next one.
 - **Enhance a description**: the wand rewrites your idea in the format the chosen model understands best, keeps what you
   asked for and fills in what you left open. Undo puts your own words back. **Settings → Use custom rewriter** swaps the
-  store's Gemma for a local MLX text-model folder (a folder with a `stylus.json` marker, such as the Stylus weights, is
-  written to in Stylus's prompt format).
+  store's Stylus 4B for another local MLX text-model folder (a folder with a `stylus.json` marker is written to in
+  Stylus's prompt format). Enhance does not rewrite a request that asks for nude or sexual depictions of minors: it
+  says so in place and leaves your description as it was.
 - **Tune each model** in its generation settings (steps, guidance, the planner, the seed, WAV or FLAC). Every value is
   saved with the track.
 - **Browse your takes**: each request keeps its prompt, settings, lyrics and takes together, with a waveform, the seed
@@ -56,7 +57,7 @@ It brings four music models under one composer, so you pick the one that suits t
 | ACE-Step XL, the second one | 24 GB | +4.7 GB |
 | HeartMuLa 3B (with its tokenizer) | 24 GB | 11.2 GB |
 | MiniMax Music 3 | 24 GB | 12.8 GB (8 bits only) |
-| Enhance (description rewriter, Gemma 4 E4B) | | 8.9 GB |
+| Enhance (description rewriter, Stylus 4B, 8 bits) | | 7.4 GB |
 
 The two ACE-Step XL models share their planner, text encoder and VAE, stored once. The 6 and 4 bit precisions of the
 ACE-Step, Stable Audio and HeartMuLa models are smaller; the Models sheet lists them.
@@ -110,7 +111,7 @@ Each model keeps its own licence; QMC shows it in the Models sheet. Check it bef
 | [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3), Q8 GGUF files from [Serveurperso](https://huggingface.co/Serveurperso/MiniMax-Music3-GGUF), fetched from there at install | MiniMax | MiniMax-Music3 Community |
 | [Stable Audio 3 Medium](https://huggingface.co/stabilityai/stable-audio-3-medium) | Stability AI | Stability AI Community, plus the [Gemma Terms of Use](https://ai.google.dev/gemma/terms) for its text encoder |
 | [HeartMuLa 3B](https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year) and HeartCodec; its tokenizer is fetched from [HeartMuLaGen](https://huggingface.co/HeartMuLa/HeartMuLaGen) at install | HeartMuLa | Apache-2.0 |
-| Enhance: [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it), 8 bit MLX weights from the Quantum Suite model store | Google DeepMind | Apache-2.0 ([Gemma 4 licence](https://ai.google.dev/gemma/docs/gemma_4_license)) |
+| Enhance: Stylus 4B (8 bit MLX weights from the Quantum Suite model store; fine-tuned from [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it)) | Exalandru, from Google DeepMind's Gemma 4 | Apache-2.0 ([Gemma 4 licence](https://ai.google.dev/gemma/docs/gemma_4_license)) |
 
 QMC itself is Apache-2.0 (see [LICENSE](LICENSE)). The full notices ship in the app (`Quantum Music Composer.app/Contents/Resources/THIRD-PARTY-NOTICES.md`) and sit at the repository root as [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

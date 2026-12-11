@@ -4,7 +4,7 @@ import XCTest
 
 @testable import QMCEngine
 
-/// Pins the exact request text the QMC rewriter builds (Gemma system prompts, Stylus messages, retry turns, budgets, output cleaning
+/// Pins the exact request text the QMC rewriter builds (generic system prompts, Stylus messages, retry turns, budgets, output cleaning
 /// and checks, accepted ids, format detection, the whole loop on scripted replies) against `Fixtures/rewrite-requests.json`.
 /// `REWRITE_FIXTURE_WRITE=1` rewrites the fixture instead of comparing.
 final class RewriteRequestFixtureTests: XCTestCase {
@@ -56,12 +56,12 @@ final class RewriteRequestFixtureTests: XCTestCase {
                 var c: [String: Any] = [:]
                 c["context"] = ["\(ctx.family)", ctx.instrumental, ctx.tempoField, ctx.keyField, ctx.language] as [Any]
                 c["stylusMaxTokens"] = StylusPrompts.maxTokens(for: ctx)
-                c["failedRetryGemma"] = msgs(EnhanceRules.buildMessages(ctx, "an idea", failed: "bad reply", broken: ["rule one", "rule two"]))
+                c["failedRetryGeneric"] = msgs(EnhanceRules.buildMessages(ctx, "an idea", failed: "bad reply", broken: ["rule one", "rule two"]))
                 c["failedRetryStylus"] = msgs(StylusPrompts.buildMessages(ctx, "an idea", failed: "bad reply", broken: ["rule one", "rule two"]))
                 var perIdea: [String: Any] = [:]
                 for (i, idea) in Self.ideas.enumerated() {
                     var e: [String: Any] = [:]
-                    e["gemma"] = msgs(EnhanceRules.buildMessages(ctx, idea))
+                    e["generic"] = msgs(EnhanceRules.buildMessages(ctx, idea))
                     e["stylus"] = msgs(StylusPrompts.buildMessages(ctx, idea))
                     var checks: [String: [String]] = [:]
                     for (j, raw) in Self.rawOutputs.enumerated() {
@@ -70,12 +70,12 @@ final class RewriteRequestFixtureTests: XCTestCase {
                         checks["clean\(j)"] = [cleaned]
                         if cleaned.hasPrefix("ok:") {
                             let text = String(cleaned.dropFirst(3))
-                            checks["checkGemma\(j)"] = EnhanceRules.check(EnhanceRules.repair(text, ctx.profile), idea.enhStrip, ctx, format: .gemma)
+                            checks["checkGeneric\(j)"] = EnhanceRules.check(EnhanceRules.repair(text, ctx.profile), idea.enhStrip, ctx, format: .generic)
                             checks["checkStylus\(j)"] = EnhanceRules.check(text, idea.enhStrip, ctx, format: .stylus)
                         }
                     }
                     e["checks"] = checks
-                    for format in [PromptFormat.gemma, .stylus] {
+                    for format in [PromptFormat.generic, .stylus] {
                         for script in [[0, 7, 9], [1, 2, 3], [4, 4, 4]] {
                             var seen: [[[String]]] = []
                             var n = 0

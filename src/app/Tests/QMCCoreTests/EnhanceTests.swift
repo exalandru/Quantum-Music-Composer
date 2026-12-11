@@ -3,7 +3,7 @@ import XCTest
 @testable import QMCCore
 
 /// Enhance in the core: the `enhance` command and its answer on the wire (src/engine/PROTOCOL.md § enhance), and the queue's hold on the engine.
-/// The rewriter is the store model `gemma-4-e4b-it` (installing and resolving it: `ModelSourceTests`).
+/// The rewriter is the store model `stylus-4b` (installing and resolving it: `ModelSourceTests`).
 final class EnhanceTests: XCTestCase {
     func tmp() throws -> URL {
         let d = FileManager.default.temporaryDirectory.appendingPathComponent("qmc-enh-\(UUID().uuidString)", isDirectory: true)
@@ -18,15 +18,15 @@ final class EnhanceTests: XCTestCase {
     // MARK: the command and its answer
 
     func testTheCommandOnTheWire() throws {
-        let gemma = JobWeights(models: [JobModel(modelId: "gemma-4-e4b-it", variant: "q8", bits: 8, groupSize: 64,
+        let stylus = JobWeights(models: [JobModel(modelId: "stylus-4b", variant: "q8", bits: 8, groupSize: 64,
                                                  files: ["model/config.json": "/store/blobs/aa", "tokenizer/tokenizer.json": "/store/blobs/bb"])])
-        let c = EnhanceCommand(id: "e1", weights: gemma, target: .heartmula, prompt: "synthwave", instrumental: false, hasLyrics: true, language: "en")
+        let c = EnhanceCommand(id: "e1", weights: stylus, target: .heartmula, prompt: "synthwave", instrumental: false, hasLyrics: true, language: "en")
         let j = c.json()
         XCTAssertEqual(j["cmd"] as? String, "enhance")
         XCTAssertEqual(j["target"] as? String, "heartmula")
         let models = try XCTUnwrap((j["weights"] as? [String: Any])?["models"] as? [[String: Any]])
         XCTAssertEqual(models.count, 1)
-        XCTAssertEqual(models[0]["modelId"] as? String, "gemma-4-e4b-it")
+        XCTAssertEqual(models[0]["modelId"] as? String, "stylus-4b")
         XCTAssertEqual(models[0]["bits"] as? Int, 8); XCTAssertEqual(models[0]["groupSize"] as? Int, 64)
         XCTAssertEqual(models[0]["files"] as? [String: String], ["model/config.json": "/store/blobs/aa", "tokenizer/tokenizer.json": "/store/blobs/bb"])
         XCTAssertEqual(j["hasLyrics"] as? Bool, true)

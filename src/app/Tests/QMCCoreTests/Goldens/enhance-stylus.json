@@ -1,0 +1,26 @@
+{
+  "cmd" : "enhance",
+  "hasLyrics" : false,
+  "id" : "e1",
+  "instrumental" : false,
+  "prompt" : "synthwave",
+  "target" : "acestep",
+  "weights" : {
+    "models" : [
+      {
+        "bits" : 4,
+        "files" : {
+          "model/config.json" : "<STORE>/blobs/sha256/ce/ce4ad783f9e3ec46a07b641a9d8a4f7028d25d58b5fd82c7aa4bd7d14802cc36",
+          "model/model-00001.safetensors" : "<STORE>/blobs/sha256/c1/c1ab8341b734d9396a6552d351113c5ae7c62c14daf89ae3b19f068d12c51d6a",
+          "model/model.safetensors.index.json" : "<STORE>/blobs/sha256/5f/5ff05e3559356363a6451d2e2ba40f7932ef4f1abddc9f5d1f40e2bc65b2182d",
+          "model/stylus.json" : "<STORE>/blobs/sha256/52/52283eb34dd52ff4608368145ee6aa331938ce6d3e673fbb5f9fa0faf2523a92",
+          "tokenizer/tokenizer_config.json" : "<STORE>/blobs/sha256/93/93f66567438cd988b20cb15d3a7d72c4738cadf3b2ff7999063d5d4a9466ec41",
+          "tokenizer/tokenizer.json" : "<STORE>/blobs/sha256/9c/9c6d5c89d93a8497e960ae23d2ff52ca97bd05897238791a2149197c3fdf177c"
+        },
+        "groupSize" : 64,
+        "modelId" : "stylus-4b",
+        "variant" : "q4"
+      }
+    ]
+  }
+}

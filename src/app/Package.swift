@@ -29,7 +29,7 @@ let package = Package(
         // Views and `AppModel`: everything the window shows, driven by QMCCore.
         .target(
             name: "QMCUI",
-            dependencies: ["QMCCore", .product(name: "QuantumModels", package: "QuantumKit"), .product(name: "QuantumUI", package: "QuantumKit"), .product(name: "QuantumUpdates", package: "QuantumKit")],
+            dependencies: ["QMCCore", .product(name: "QuantumModels", package: "QuantumKit"), .product(name: "QuantumUI", package: "QuantumKit"), .product(name: "QuantumUpdates", package: "QuantumKit"), .product(name: "QuantumSafety", package: "QuantumKit")],
             path: "Sources/QMCUI",
             swiftSettings: swift5
         ),
@@ -62,7 +62,7 @@ let package = Package(
         ),
         .testTarget(
             name: "QMCUITests",
-            dependencies: ["QMCCore", "QMCUI", "StubQMCEngine", "QMCTestSupport", .product(name: "QuantumStore", package: "QuantumKit"), .product(name: "QuantumModels", package: "QuantumKit")],
+            dependencies: ["QMCCore", "QMCUI", "StubQMCEngine", "QMCTestSupport", .product(name: "QuantumStore", package: "QuantumKit"), .product(name: "QuantumModels", package: "QuantumKit"), .product(name: "QuantumSafety", package: "QuantumKit")],
             path: "Tests/QMCUITests",
             swiftSettings: swift5
         ),

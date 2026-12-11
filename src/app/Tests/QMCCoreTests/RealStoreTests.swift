@@ -60,7 +60,7 @@ final class RealStoreTests: XCTestCase {
         let models = source.models
         XCTAssertNotNil(models.catalogue, "the catalogue could not be fetched")
         var totalDownloaded: Int64 = 0
-        for id in ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "HeartMuLa", "minimax-music3-gguf", "gemma-4-e4b-it"] {
+        for id in ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "HeartMuLa", "minimax-music3-gguf", "stylus-4b"] {
             let row = try XCTUnwrap(models.row(id), "no Models row \(id)")
             let v: QuantumStore.Variant = row.variants.contains(.q8) ? .q8 : (row.variants.first ?? .native)
             models.select(id, v)
@@ -83,7 +83,7 @@ final class RealStoreTests: XCTestCase {
             for mid in row.modelIds { XCTAssertNotNil(source.installedVariants[mid], "\(mid) not installed after install: \(String(describing: models.activities[id]))") }
         }
         log("install total downloadedBytes=\(totalDownloaded) storeBlobBytes=\(blobBytes(source)) installed=\(source.installedVariants.mapValues(\.rawValue))")
-        XCTAssertEqual(Set(source.installedVariants.keys), Set(["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "heartmula-3b", "heartmula-tokenizer", "minimax-music3-gguf", "gemma-4-e4b-it"]))
+        XCTAssertEqual(Set(source.installedVariants.keys), Set(["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "heartmula-3b", "heartmula-tokenizer", "minimax-music3-gguf", "stylus-4b"]))
     }
 
     // MARK: renders

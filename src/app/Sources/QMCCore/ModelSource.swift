@@ -1,5 +1,6 @@
 import Foundation
 import QuantumModels
+import QuantumRewriting
 import QuantumStore
 
 // MARK: - The store models QMC knows
@@ -13,7 +14,7 @@ public enum StoreModels {
     public static let heartMuLa = "heartmula-3b"
     public static let heartMuLaTokenizer = "heartmula-tokenizer"
     public static let miniMax = "minimax-music3-gguf"
-    public static let rewriter = "gemma-4-e4b-it"
+    public static let rewriter = RewriterModelIds.stylus
 
     /// The five GGUF files `mm-synth` expects, by their upstream names; the manifest's logical path is `gguf/<name>`.
     public static let miniMaxFiles = [

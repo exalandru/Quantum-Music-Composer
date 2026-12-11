@@ -241,7 +241,7 @@ final class JobContractTests: XCTestCase {
         expectInvalid(try WeightsSpec.parse(["snapshot": "relative"]), contains: "absolute")
     }
 
-    // MARK: golden requests, one per family (Fixtures/generate-*.json, enhance-gemma.json)
+    // MARK: golden requests, one per family (Fixtures/generate-*.json, enhance-stylus.json)
 
     /// Every fixture's weights are decoded, then given real (tiny) files under the same logical paths and handed to the family's
     /// layout constructor: the key set of the fixture is what the engine needs, and nothing else is read.
@@ -329,7 +329,7 @@ final class JobContractTests: XCTestCase {
     }
 
     func testGoldenRequestEnhanceDecodesAndFlattensTheView() throws {
-        let r = try fixtureJSON("enhance-gemma.json")
+        let r = try fixtureJSON("enhance-stylus.json")
         guard case .models(let jw) = try WeightsSpec.parse(try XCTUnwrap(r["weights"] as? [String: Any])) else { return XCTFail() }
         let m = try jw.model(PromptRewriter.modelId)
         XCTAssertEqual(m.files.files(under: "model/", suffix: ".safetensors").count, 2)
@@ -338,7 +338,7 @@ final class JobContractTests: XCTestCase {
         XCTAssertEqual(
             Set(links.keys),
             ["config.json", "model.safetensors.index.json", "model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors", "chat_template.jinja",
-             "generation_config.json", "processor_config.json", "tokenizer.json", "tokenizer_config.json"])
+             "generation_config.json", "stylus.json", "tokenizer.json", "tokenizer_config.json"])
         XCTAssertEqual(links["tokenizer.json"], m.files.map["tokenizer/tokenizer.json"])
         // a name in both prefixes cannot be flattened
         let clash = ModelFiles(["model/config.json": URL(fileURLWithPath: "/a"), "tokenizer/config.json": URL(fileURLWithPath: "/b")])
@@ -385,7 +385,7 @@ final class JobContractTests: XCTestCase {
         try Data("A".utf8).write(to: a)
         try Data("B".utf8).write(to: b)
         let root = scratch.appendingPathComponent("engine-tmp", isDirectory: true)
-        let view = try ViewDirectory(key: "gemma-4-e4b-it", links: ["config.json": a, "model-00001-of-00002.safetensors": b, "sub/x.json": a], root: root)
+        let view = try ViewDirectory(key: "stylus-4b", links: ["config.json": a, "model-00001-of-00002.safetensors": b, "sub/x.json": a], root: root)
         XCTAssertTrue(view.url.path.hasPrefix(root.appendingPathComponent("views").path))
         for (name, want) in [("config.json", "A"), ("model-00001-of-00002.safetensors", "B"), ("sub/x.json", "A")] {
             let p = view.url.appendingPathComponent(name)

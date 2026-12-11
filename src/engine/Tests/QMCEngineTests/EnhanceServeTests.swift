@@ -15,8 +15,8 @@ final class EnhanceServeTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: scratch) }
 
-    /// The store's `gemma-4-e4b-it` at q8 (`StoreWeights`, `QP_STORE_ROOT`); skips when it is not installed there.
-    func weightsOrSkip() throws -> [String: Any] { try StoreWeights.gemma() }
+    /// The store's `stylus-4b` at q8 (`StoreWeights`, `QP_STORE_ROOT`); skips when it is not installed there.
+    func weightsOrSkip() throws -> [String: Any] { try StoreWeights.stylus() }
 
     func start() throws -> EngineProcess {
         let e = try EngineProcess()
@@ -43,7 +43,7 @@ final class EnhanceServeTests: XCTestCase {
 
     func testValidation() throws {
         let e = try start()
-        let w = JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: ["model/config.json": "/nonexistent/config.json"])])
+        let w = JobFixtures.models([JobFixtures.entry("stylus-4b", bits: 8, files: ["model/config.json": "/nonexistent/config.json"])])
         var n = 0
         func expectInvalid(_ o: [String: Any], _ fragment: String, file: StaticString = #filePath, line: UInt = #line) {
             n += 1
@@ -57,11 +57,11 @@ final class EnhanceServeTests: XCTestCase {
         expectInvalid(request("x", weights: w, target: "nope"), "unknown family")
         expectInvalid(request("x", weights: w, prompt: "   "), "nothing to build on")
         expectInvalid(request("x", weights: w, prompt: String(repeating: "x", count: 901)), "900")
-        expectInvalid(request("x", weights: JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: ["model/config.json": "relative/config.json"])])), "absolute")
+        expectInvalid(request("x", weights: JobFixtures.models([JobFixtures.entry("stylus-4b", bits: 8, files: ["model/config.json": "relative/config.json"])])), "absolute")
         expectInvalid(request("x", weights: [:]), "weights.models")
         expectInvalid(request("x", weights: ["rewriter": scratch.path]), "weights.models")
         expectInvalid(request("x", weights: ["converted": "/x", "shared": "/y"]), "no longer accepted")
-        expectInvalid(request("x", weights: JobFixtures.models([JobFixtures.entry("other-model", bits: 8, files: ["model/config.json": "/nonexistent/config.json"])])), "gemma-4-e4b-it")
+        expectInvalid(request("x", weights: JobFixtures.models([JobFixtures.entry("other-model", bits: 8, files: ["model/config.json": "/nonexistent/config.json"])])), "stylus-4b")
         expectInvalid(request("x", weights: w, extra: ["seed": -1]), "seed")
         expectInvalid(request("x", weights: w, extra: ["greedy": 1]), "greedy")
         var noTarget = request("x", weights: w); noTarget["target"] = nil
@@ -70,7 +70,7 @@ final class EnhanceServeTests: XCTestCase {
 
     func testMissingWeightsAreNamed() throws {
         let e = try start()
-        func job(_ files: [String: String]) -> [String: Any] { JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: files)]) }
+        func job(_ files: [String: String]) -> [String: Any] { JobFixtures.models([JobFixtures.entry("stylus-4b", bits: 8, files: files)]) }
         e.send(request("m1", weights: job(["tokenizer/tokenizer.json": scratch.appendingPathComponent("t.json").path])))
         let t = try XCTUnwrap(terminal(e, id: "m1", timeout: 20))
         XCTAssertEqual(t["code"] as? String, "weights")
@@ -91,7 +91,7 @@ final class EnhanceServeTests: XCTestCase {
     func testADescriptionAtTheLimitIsAnsweredWithoutReadingTheWeights() throws {
         let e = try start()
         let full = String(repeating: "synthwave ", count: 90)
-        e.send(request("f1", weights: JobFixtures.models([JobFixtures.entry("gemma-4-e4b-it", bits: 8, files: ["model/config.json": scratch.appendingPathComponent("not-there").path])]), prompt: full))
+        e.send(request("f1", weights: JobFixtures.models([JobFixtures.entry("stylus-4b", bits: 8, files: ["model/config.json": scratch.appendingPathComponent("not-there").path])]), prompt: full))
         let t = try XCTUnwrap(terminal(e, id: "f1", timeout: 20))
         XCTAssertEqual(eventName(t), "done")
         XCTAssertEqual(t["changed"] as? Bool, false)

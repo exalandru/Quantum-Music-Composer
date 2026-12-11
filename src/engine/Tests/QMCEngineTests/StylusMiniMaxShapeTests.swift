@@ -84,10 +84,10 @@ final class StylusMiniMaxShapeTests: XCTestCase {
         XCTAssertTrue(EnhanceRules.check(text, Self.instrumentalIdea, ctx(instrumental: true), format: .stylus)[0].hasPrefix("it mentions vocals"))
     }
 
-    func testTheGemmaFormatStillUsesItsOwnMiniMaxShape() throws {
+    func testTheGenericFormatStillUsesItsOwnMiniMaxShape() throws {
         let text = try fixture("stylus-minimax3-sung.txt")
         XCTAssertTrue(EnhanceRules.check(text, Self.sungIdea, ctx(instrumental: false)).contains("the field 'Instrument Lifecycle' is missing or empty"),
-                      "the Gemma shape asks for its own 'Instrument Lifecycle:' field, not the official one")
+                      "the generic shape asks for its own 'Instrument Lifecycle:' field, not the official one")
     }
 
     // MARK: the loop keeps the Stylus caption as written

@@ -7,7 +7,7 @@ import QuantumRewriting
 /// folder's `stylus.json` marker (Stylus when present, the generic prompts otherwise). The job's model id is `custom-rewriter`. No store
 /// lease is involved: the folder is the job's files.
 public enum CustomRewriterFolder {
-    /// The job's model id (the engine accepts it for the rewriter slot next to `gemma-4-e4b-it` and `stylus-4b`).
+    /// The job's model id (the engine accepts it for the rewriter slot next to `stylus-4b`).
     public static let modelId = RewriterModelIds.custom
 
     /// The job's `weights` for the folder: `model/config.json`, every `*.safetensors`, the index and `stylus.json` under `model/`, the tokenizer

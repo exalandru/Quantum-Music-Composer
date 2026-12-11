@@ -1,4 +1,5 @@
 import QMCTestSupport
+import QuantumSafety
 import XCTest
 @testable import QMCCore
 @testable import QMCUI
@@ -20,7 +21,7 @@ final class EnhanceUITests: XCTestCase {
 
     override func tearDown() async throws { fixture?.cleanUp() }
 
-    /// A model over a scratch library with the stub engine and the rewriter (`gemma-4-e4b-it`) installed in an in-memory store.
+    /// A model over a scratch library with the stub engine and the rewriter (`stylus-4b`) installed in an in-memory store.
     private func makeModel(installed: Bool = true, log: Bool = false) async throws -> AppModel {
         root = try UISupport.tempRoot()
         if log { setenv("STUB_ENHANCE_LOG", root.appendingPathComponent("enhance.log").path, 1) } else { unsetenv("STUB_ENHANCE_LOG") }
@@ -90,8 +91,8 @@ final class EnhanceUITests: XCTestCase {
         return d
     }
 
-    /// Settings → "Use custom rewriter" with a folder: Enhance runs on the folder with the store's Gemma not installed, and the folder is kept in settings.json.
-    func testACustomRewriterFolderEnhancesWithoutTheStoreGemma() async throws {
+    /// Settings → "Use custom rewriter" with a folder: Enhance runs on the folder with the store's Stylus 4B not installed, and the folder is kept in settings.json.
+    func testACustomRewriterFolderEnhancesWithoutTheStoreStylus() async throws {
         let m = try await makeModel(installed: false)
         let folder = try makeRewriterFolder()
         m.setCustomRewriterFolder(folder.path)
@@ -181,11 +182,67 @@ final class EnhanceUITests: XCTestCase {
         m.draft.prompt = "synthwave"
         m.enhance()
         XCTAssertTrue(m.enhanceNote?.contains("not installed") ?? false)
-        XCTAssertTrue(m.showModels, "the Enhance toggle opens the Models sheet on Gemma")
-        XCTAssertEqual(m.models.focus?.reason, "Enhance needs Gemma 4 E4B (instruction-tuned).", "the reason names the model of the catalogue")
+        XCTAssertTrue(m.showModels, "the Enhance toggle opens the Models sheet on Stylus 4B")
+        XCTAssertEqual(m.models.focus?.reason, "Enhance needs Stylus 4B.", "the reason names the model of the catalogue")
         XCTAssertFalse(m.enhanceBusy)
         XCTAssertNil(m.engineProcessID, "the engine was never started")
         XCTAssertEqual(m.draft.prompt, "synthwave")
+    }
+
+    // MARK: the input guard (a request with a minor cue and a sexual cue never reaches a rewriter)
+
+    private static let blockedRequest = "a nude 12-year-old girl on a beach"
+
+    /// With Stylus installed: the refusal is said in place as an error, the text is untouched, nothing is stored for Undo, the engine is not started.
+    func testABlockedRequestNeverReachesStylusAndIsSaidInPlace() async throws {
+        let m = try await makeModel(log: true)
+        m.draft.prompt = Self.blockedRequest
+        m.enhance()
+        XCTAssertEqual(m.enhanceNote, InputGuard.refusalNote)
+        XCTAssertTrue(m.enhanceNoteIsError)
+        XCTAssertFalse(m.enhanceBusy)
+        XCTAssertNil(m.engineProcessID, "the engine was never started")
+        XCTAssertEqual(m.draft.prompt, Self.blockedRequest)
+        XCTAssertNil(m.draft.undoPrompt)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("enhance.log").path), "the rewriter never saw it")
+        m.shutdown()
+    }
+
+    /// The guard runs before the installed check: a blocked request does not send the user to install a model.
+    func testABlockedRequestDoesNotOpenTheModelsSheet() async throws {
+        let m = try await makeModel(installed: false)
+        m.draft.prompt = Self.blockedRequest
+        m.enhance()
+        XCTAssertEqual(m.enhanceNote, InputGuard.refusalNote)
+        XCTAssertFalse(m.showModels)
+        m.shutdown()
+    }
+
+    /// A custom rewriter folder is guarded too.
+    func testABlockedRequestNeverReachesTheCustomRewriterEither() async throws {
+        let m = try await makeModel(installed: false, log: true)
+        m.setCustomRewriterFolder(try makeRewriterFolder().path)
+        m.setCustomRewriterEnabled(true)
+        m.draft.prompt = Self.blockedRequest
+        m.enhance()
+        XCTAssertEqual(m.enhanceNote, InputGuard.refusalNote)
+        XCTAssertFalse(m.enhanceBusy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("enhance.log").path))
+        m.shutdown()
+    }
+
+    /// A description with a child and no sexual cue, and an adult with one, are not blocked: they reach the rewriter.
+    func testOrdinaryAndAdultRequestsAreNotBlocked() async throws {
+        let m = try await makeModel()
+        for text in ["a lullaby for a child falling asleep", "a nude figure study of a 30-year-old woman"] {
+            m.draft.prompt = text
+            m.enhance()
+            _ = await settle(m)
+            XCTAssertNotEqual(m.draft.prompt, text, "the stub rewrote it: \(text)")
+            XCTAssertNotEqual(m.enhanceNote, InputGuard.refusalNote)
+            m.undoEnhance()
+        }
+        m.shutdown()
     }
 
     func testCancelStopsTheRewriteAndLeavesTheDescription() async throws {

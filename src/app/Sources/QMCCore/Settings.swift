@@ -7,7 +7,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var defaultFormat: AudioFormat
     /// Seconds without work before the host sends `unload` (0 = never).
     public var idleUnloadSeconds: Int
-    /// Enhance rewrites with the custom rewriter folder (Settings → "Use custom rewriter") instead of the store's Gemma 4 E4B.
+    /// Enhance rewrites with the custom rewriter folder (Settings → "Use custom rewriter") instead of the store's Stylus 4B.
     public var customRewriterEnabled: Bool
     /// The custom rewriter folder: any local MLX model folder. Kept while the toggle is off.
     public var customRewriterFolder: String?

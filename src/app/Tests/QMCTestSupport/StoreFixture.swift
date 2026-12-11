@@ -65,7 +65,7 @@ public struct StoreFixture {
         case StoreModels.miniMax:
             return StoreModels.miniMaxFiles.map { (StoreModels.miniMaxPathPrefix + $0, Data("GGUF".utf8) + data("\(tag)/\($0)", 100)) }
         case StoreModels.rewriter:
-            return [f("model/config.json"), f("model/model-00001.safetensors"), f("model/model.safetensors.index.json"),
+            return [f("model/config.json"), f("model/model-00001.safetensors"), f("model/model.safetensors.index.json"), f("model/stylus.json"),
                     f("tokenizer/tokenizer.json"), f("tokenizer/tokenizer_config.json")]
         default: return []
         }
@@ -79,7 +79,7 @@ public struct StoreFixture {
         (StoreModels.heartMuLa, "HeartMuLa 3B", [.q8, .q6, .q4], ("apache-2.0", "Apache License 2.0", .none), 2),
         (StoreModels.heartMuLaTokenizer, "HeartMuLa tokenizer (Llama-3)", [.native], ("apache-2.0", "Apache License 2.0", .none), 1),
         (StoreModels.miniMax, "MiniMax Music 3 (GGUF)", [.native], ("minimax-music3-community", "MiniMax-Music3 Community License", .none), 1),
-        (StoreModels.rewriter, "Gemma 4 E4B (instruction-tuned)", [.q8, .q6, .q4], ("apache-2.0", "Apache License 2.0", .none), 2),
+        (StoreModels.rewriter, "Stylus 4B", [.q8, .q6, .q4], ("apache-2.0", "Apache License 2.0", .none), 1),
     ]
 
     public static func make(root: URL? = nil, sequence: Int = 1, freeBytes: Int64? = nil, requirements: AppRequirements = ModelSource.bundledRequirements(),

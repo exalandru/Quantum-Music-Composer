@@ -6,10 +6,12 @@ import MLXLMCommon
 import QuantumRewriting
 import Tokenizers
 
-/// The Enhance rewriter: Gemma 4 E4B (instruction tuned), the store's `gemma-4-e4b-it` at q8 (8 bits, group 64; the job's `bits` / `groupSize`
-/// say so, nothing here assumes a width), run through mlx-swift-lm with thinking off. Adapted from Quantum Image Studio's `PromptRewriterSession`; the prompts, the sampling and the rules are QMC 0.3's.
+/// The Enhance rewriter: Stylus 4B, the store's `stylus-4b` (the job's `bits` / `groupSize` say the width, nothing here assumes one), or a
+/// developer's custom folder, run through mlx-swift-lm with thinking off. Adapted from Quantum Image Studio's `PromptRewriterSession`. Stylus
+/// has its own prompt format and sampling (greedy); the generic prompts, sampling and rules (QMC 0.3's) serve a custom folder without a
+/// `stylus.json` marker.
 public final class PromptRewriter: @unchecked Sendable {
-    /// QMC 0.3's sampling (`enhance/catalogue.py`).
+    /// QMC 0.3's sampling for the generic format (`enhance/catalogue.py`); Stylus is greedy.
     public static let maxNewTokens = 450
     public static let temperature: Float = 0.6
     public static let topP: Float = 0.9
@@ -32,11 +34,11 @@ public final class PromptRewriter: @unchecked Sendable {
     /// Removes the view directory of a store job (unload / engine exit). The model stays usable until released.
     public func close() { view?.remove() }
 
-    /// The logical paths the Gemma model needs (`gemma-4-e4b-it`: `model/…` weights and config, `tokenizer/…`).
-    public static let modelId = "gemma-4-e4b-it"
-    /// The model ids a rewriter job accepts: the store Gemma, a developer's custom folder (Settings → "Use custom rewriter") and a
-    /// published Stylus. The id is not what picks the format: the files do (`stylus.json`).
-    public static let acceptedModelIds = RewriterModelIds.accepted(storeModelId: modelId)
+    /// The store model of the rewriter (`stylus-4b`: `model/…` weights, config and `stylus.json`, `tokenizer/…`).
+    public static let modelId = RewriterModelIds.stylus
+    /// The model ids a rewriter job accepts: Stylus and a developer's custom folder (Settings → "Use custom rewriter"). The id is not what
+    /// picks the format: the files do (`stylus.json`).
+    public static let acceptedModelIds = RewriterModelIds.accepted
 
     /// Maps a shared-logic refusal to the engine's `weights` error.
     private static func asWeightsError<T>(_ body: () throws -> T) throws -> T {
@@ -120,7 +122,7 @@ public final class PromptRewriter: @unchecked Sendable {
         }()
         MLXRandom.seed(seed)
         let r: (prompt: [Int], ids: [Int], text: String) = try await container.perform { context in
-            // Gemma 4's chat template takes the system turn natively and thinks only when `enable_thinking` is true.
+            // The Gemma 4 chat template (Stylus's base) takes the system turn natively and thinks only when `enable_thinking` is true.
             let input = try await context.processor.prepare(input: UserInput(chat: chat, additionalContext: ["enable_thinking": false]))
             let prompt = input.text.tokens.asArray(Int.self)
             if shouldCancel() { throw QMCError.cancelled }
@@ -139,7 +141,7 @@ public final class PromptRewriter: @unchecked Sendable {
                          peakMemoryGB: Double(Memory.peakMemory) / 1e9)
     }
 
-    /// The new-token budget of one attempt: Gemma's 450, Stylus's per target (HF-USAGE, `StylusPrompts.maxTokens`).
+    /// The new-token budget of one attempt: the generic format's 450, Stylus's per target (HF-USAGE, `StylusPrompts.maxTokens`).
     public func maxTokens(_ ctx: EnhanceContext) -> Int {
         format == .stylus ? StylusPrompts.maxTokens(for: ctx) : PromptRewriter.maxNewTokens
     }
@@ -172,9 +174,10 @@ public final class PromptRewriter: @unchecked Sendable {
 public enum RewriterResidency {
     public static let headroomGB = 8.0
     public static let largestMusicPeakGB = 14.0
-    /// The rewriter's footprint while it works (q8 weights 8.9 GB on disk, mapped, + KV cache + MLX scratch), measured on the store's
-    /// `gemma-4-e4b-it` q8 (A3, M3 Ultra, one `enhance` through `qmc-engine --serve`, load included): `done.peakFootprintGB` 9.26,
-    /// `done.peakMemoryGB` (MLX) 8.66. Rounded up. See PROTOCOL.md "Residency".
+    /// The rewriter's footprint while it works (weights mapped + KV cache + MLX scratch). Measured on the store's q8 of the former default
+    /// rewriter, which has the same text tower and a larger file (A3, M3 Ultra, one `enhance` through `qmc-engine --serve`, load included):
+    /// `done.peakFootprintGB` 9.26, `done.peakMemoryGB` (MLX) 8.66. Rounded up; Stylus 4B q8 (text only) is smaller on disk, so the figure
+    /// stays a safe upper bound. See PROTOCOL.md "Residency".
     public static var rewriterPeakGB = 9.3
 
     public static func coResident(ramBytes: UInt64 = ProcessInfo.processInfo.physicalMemory, rewriterPeakGB: Double = RewriterResidency.rewriterPeakGB) -> Bool {

@@ -44,14 +44,14 @@ enum JobFixtures {
         return models([entry("heartmula-3b", bits: bits, files: f), entry("heartmula-tokenizer", bits: 0, variant: "native", files: tok.map { ["tokenizer/tokenizer.json": $0] } ?? [:])])
     }
 
-    /// gemma: a flat snapshot directory (`config.json`, `*.safetensors`, `model.safetensors.index.json`, `tokenizer*.json`, …).
-    static func gemma(flat dir: URL, bits: Int = 8) throws -> [String: Any] {
+    /// the rewriter: a flat snapshot directory (`config.json`, `*.safetensors`, `model.safetensors.index.json`, `tokenizer*.json`, …).
+    static func stylus(flat dir: URL, bits: Int = 8) throws -> [String: Any] {
         var f: [String: String] = [:]
         for (rel, url) in try ModelFiles(directory: dir, recursive: false).map {
             if rel == "config.json" || rel.hasSuffix(".safetensors") || rel == "model.safetensors.index.json" { f["model/" + rel] = url.path }
             else if rel.hasPrefix("tokenizer") || rel == "chat_template.jinja" || rel == "generation_config.json" || rel == "processor_config.json" { f["tokenizer/" + rel] = url.path }
         }
-        return models([entry("gemma-4-e4b-it", bits: bits, files: f)])
+        return models([entry("stylus-4b", bits: bits, files: f)])
     }
 
     /// A well-formed `weights` naming files that do not exist: passes parsing, fails on the first file the family needs.

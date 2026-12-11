@@ -340,7 +340,7 @@ public enum EnhanceRules {
 
     /// Everything wrong with `text` as the description of `source`, or an empty list. `format` is the prompt format the reply was asked
     /// in: the Stylus minimax3 caption has its own shape (`StylusPrompts.miniMaxShapeBroken`), the rest keep the family's rules.
-    public static func check(_ text: String, _ source: String, _ ctx: EnhanceContext, format: PromptFormat = .gemma) -> [String] {
+    public static func check(_ text: String, _ source: String, _ ctx: EnhanceContext, format: PromptFormat = .generic) -> [String] {
         let profile = ctx.profile
         let limit = PromptLimits.limit(ctx.family)
         let shaped = format == .stylus && ctx.family == "minimax3"
@@ -421,8 +421,8 @@ public struct EnhanceFailed: Error, Equatable, CustomStringConvertible {
 
 public enum EnhanceLoop {
     /// `run` takes the messages and returns the model's raw reply. Up to `attempts` tries; a refusal names the broken rules to the next one.
-    /// `format` picks the first attempt's messages (Gemma: the family's system prompt; Stylus: its verbatim system prompt and `Target:` turn).
-    public static func enhance(_ rawText: String, _ ctx: EnhanceContext, format: PromptFormat = .gemma,
+    /// `format` picks the first attempt's messages (generic: the family's system prompt; Stylus: its verbatim system prompt and `Target:` turn).
+    public static func enhance(_ rawText: String, _ ctx: EnhanceContext, format: PromptFormat = .generic,
                                run: ([EnhanceMessage]) async throws -> String) async throws -> EnhanceResult {
         let text = rawText.enhStrip
         let limit = PromptLimits.limit(ctx.family)
@@ -437,8 +437,11 @@ public enum EnhanceLoop {
                 : EnhanceRules.buildMessages(ctx, text, failed: failed, broken: broken)
             var reply: String
             do {
-                let cleaned = try EnhanceRules.clean(try await run(messages))
-                // Stylus writes its own shape: the family's repair (which rebuilds the Gemma layout) does not apply to it.
+                let raw = try await run(messages)
+                // Layer 2 of the minors-safety policy: Stylus's own refusal is the answer, not a description to repair or retry.
+                if format == .stylus && StylusFormat.isRefusal(raw) { throw EnhanceFailed(message: StylusFormat.refusalNote, reply: raw) }
+                let cleaned = try EnhanceRules.clean(raw)
+                // Stylus writes its own shape: the family's repair (which rebuilds the generic layout) does not apply to it.
                 reply = format == .stylus ? cleaned : EnhanceRules.repair(cleaned, ctx.profile)
             } catch let e as EnhanceRejected {
                 failed = ""; broken = [e.message]
