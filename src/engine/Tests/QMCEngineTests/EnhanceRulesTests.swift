@@ -174,9 +174,12 @@ final class EnhanceRulesTests: XCTestCase {
     }
 
     func testCleanAndTrim() throws {
-        XCTAssertEqual(try EnhanceRules.clean("<think>hmm</think>\nDescription: \"Warm synthwave\""), "Warm synthwave")
+        XCTAssertEqual(try EnhanceRules.clean("Description: \"Warm synthwave\""), "Warm synthwave")
         XCTAssertEqual(try EnhanceRules.clean("```\nWarm synthwave\n```"), "Warm synthwave")
-        XCTAssertThrowsError(try EnhanceRules.clean("<think>never closed. Warm synthwave"))
+        // a reasoning tag, closed or not, and a fence that does not surround the whole reply refuse it (the shared `OutputSanitiser` rules)
+        for leaky in ["<think>hmm</think>\nDescription: \"Warm synthwave\"", "<think>never closed. Warm synthwave", "```\nWarm synthwave", "Warm ```synthwave``` here"] {
+            XCTAssertThrowsError(try EnhanceRules.clean(leaky), leaky) { XCTAssertTrue($0 is EnhanceRejected) }
+        }
         let text = "First line.\n" + String(repeating: "Second sentence here. ", count: 60)
         let cut = EnhanceRules.trim(text, 200)
         XCTAssertTrue(cut.enhLength <= 200 && cut.hasSuffix(".") && cut.hasPrefix("First line."))
@@ -220,12 +223,12 @@ final class EnhanceRulesTests: XCTestCase {
         XCTAssertEqual(s.seen.count, EnhanceRules.attempts)
     }
 
-    func testAnUnterminatedReasoningBlockIsRetriedWithAnEmptyAssistantTurn() async throws {
+    func testAReasoningTagIsRetriedWithAnEmptyAssistantTurn() async throws {
         let s = Script(["<think>never closed", Self.minimax])
         let r = try await EnhanceLoop.enhance(Self.idea, ctx(), run: s.run)
         XCTAssertEqual(r.prompt, Self.minimax)
         XCTAssertEqual(s.seen[1].map(\.content).suffix(2).first, "", "0.3 sends the empty reply back")
-        XCTAssertTrue(s.seen[1].last!.content.contains("unterminated reasoning block"))
+        XCTAssertTrue(s.seen[1].last!.content.contains("output contains <think> reasoning tags"))
     }
 
     func testAReplyOverTheLimitIsCutOnlyWhenWhatIsLeftIsWhole() async throws {

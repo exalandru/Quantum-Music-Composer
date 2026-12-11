@@ -1,4 +1,5 @@
 import Foundation
+import QuantumRewriting
 
 // The Enhance rules: what the rewriter is asked, and above all what it is refused. A line-for-line port of QMC 0.3's
 // `git show c25d628:src/server/qmc/enhance/{profiles,prompt,__init__}.py` (the behaviour contract), pure functions over strings: no MLX, no weights.
@@ -233,15 +234,13 @@ public enum EnhanceRules {
 
     // MARK: output
 
-    private static let rxThink = Rx("<think>.*?</think>", [.dotMatchesLineSeparators])
-    private static let rxFence = Rx("^```\\w*\\n?|\\n?```$")
     private static let rxLabel = Rx("^\\s*(?:here(?:'s| is)[^:\\n]*|enhanced (?:prompt|description)|description|prompt|caption)\\s*:\\s*", [.caseInsensitive])
 
-    /// The reply as the description it is: a reasoning block, a code fence or a label in front are not part of it.
+    /// The reply as the description it is: a single surrounding code fence and a label in front are not part of it; a reasoning tag or a
+    /// code fence left in the reply (`OutputSanitiser.leak`) refuses it.
     public static func clean(_ raw: String) throws -> String {
-        var text = rxThink.sub(raw, "")
-        if text.contains("<think>") || text.contains("</think>") { throw EnhanceRejected("the reply contains an unterminated reasoning block") }
-        text = rxFence.sub(text.enhStrip, "").enhStrip
+        var text = OutputSanitiser.stripSingleCodeFence(raw)
+        if let leak = OutputSanitiser.leak(in: text) { throw EnhanceRejected(leak) }
         text = rxLabel.sub(text, "", count: 1).enhStrip
         let s = text.enhScalars
         if s.count >= 2, s.first == s.last, s[0] == "\"" || s[0] == "'" { text = String(enhScalars: s[1 ..< s.count - 1]).enhStrip }

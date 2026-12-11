@@ -16,7 +16,8 @@ let package = Package(
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.33.0"),
         .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.33.0"),
         .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.4.0"),
-        // Tests only: the real-weight suites resolve the store's files through QuantumStore (QP_STORE_ROOT); the engine itself never links it.
+        // The engine links only QuantumRewriting (Foundation only: the rewriter logic it shares with Quantum Image Studio). The tests also use
+        // QuantumStore: the real-weight suites resolve the store's files through it (QP_STORE_ROOT).
         .package(path: "../../../QuantumKit"),
     ],
     targets: [
@@ -29,6 +30,7 @@ let package = Package(
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "MLXHuggingFace", package: "mlx-swift-lm"),
                 .product(name: "Tokenizers", package: "swift-transformers"),
+                .product(name: "QuantumRewriting", package: "QuantumKit"),
             ],
             resources: [.copy("Resources/genres_vocab.txt")],
             swiftSettings: [.swiftLanguageMode(.v5)]

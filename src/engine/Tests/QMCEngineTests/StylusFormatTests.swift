@@ -1,4 +1,5 @@
 import Foundation
+import QuantumRewriting
 import XCTest
 
 @testable import QMCEngine
@@ -29,14 +30,14 @@ final class StylusFormatTests: XCTestCase {
     // MARK: messages
 
     func testTheSystemPromptIsTheHFUsageTextVerbatim() {
-        XCTAssertEqual(StylusPrompts.systemPrompt,
+        XCTAssertEqual(StylusFormat.systemPrompt,
                        "You are Stylus, a prompt rewriter for generative models. The first line names the target model and its options; rewrite the request that follows into the prompt that model expects. Output only that prompt.")
     }
 
     func testASungFamilyGetsTheTargetLineAndTheIdea() {
         let m = StylusPrompts.buildMessages(ctx("acestep", instrumental: false), "  \(idea)\n")
         XCTAssertEqual(m, [
-            EnhanceMessage("system", StylusPrompts.systemPrompt),
+            EnhanceMessage("system", StylusFormat.systemPrompt),
             EnhanceMessage("user", "Target: ace-step-1.5, sung\n\n\(idea)"),
         ])
     }
@@ -96,8 +97,8 @@ final class StylusFormatTests: XCTestCase {
         }
     }
 
-    func testTheRewriteAcceptsTheStoreIdAndTheCustomFolderIdOnly() {
-        XCTAssertEqual(PromptRewriter.acceptedModelIds, ["gemma-4-e4b-it", "custom-rewriter"])
+    func testTheRewriteAcceptsTheStoreIdTheCustomFolderIdAndStylus() {
+        XCTAssertEqual(PromptRewriter.acceptedModelIds, ["gemma-4-e4b-it", "custom-rewriter", "stylus-4b"])
         XCTAssertEqual(StylusMarker.logicalPath, "model/stylus.json")
     }
 
@@ -123,7 +124,7 @@ final class StylusFormatTests: XCTestCase {
         XCTAssertTrue(EnhanceRules.check(result.prompt, idea, c).isEmpty)
     }
 
-    func testTheServerAcceptsTheCustomRewriterJobAndNoOtherId() throws {
+    func testTheServerAcceptsTheStoreCustomAndStylusJobsAndNoOtherId() throws {
         func request(_ modelId: String) -> [String: Any] {
             ["id": "e1", "target": "acestep", "prompt": "synthwave", "weights": ["models": [[
                 "modelId": modelId, "variant": "custom", "bits": 8, "groupSize": 64,
@@ -132,7 +133,8 @@ final class StylusFormatTests: XCTestCase {
         }
         XCTAssertEqual(try EnhanceRequest.parse(request("custom-rewriter")).weights.modelId, "custom-rewriter")
         XCTAssertEqual(try EnhanceRequest.parse(request("gemma-4-e4b-it")).weights.modelId, "gemma-4-e4b-it")
-        XCTAssertThrowsError(try EnhanceRequest.parse(request("stylus-4b")))
+        XCTAssertEqual(try EnhanceRequest.parse(request("stylus-4b")).weights.modelId, "stylus-4b")
+        XCTAssertThrowsError(try EnhanceRequest.parse(request("krea-2-turbo")))
     }
 
     func testTheDefaultFormatIsStillGemma() async throws {

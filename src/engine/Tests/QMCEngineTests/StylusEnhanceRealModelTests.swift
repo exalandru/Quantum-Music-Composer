@@ -1,5 +1,6 @@
 import Foundation
 import MLX
+import QuantumRewriting
 import XCTest
 
 @testable import QMCEngine
@@ -34,7 +35,7 @@ final class StylusEnhanceRealModelTests: XCTestCase {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("qmc-stylus-real-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
         let rewriter = try await PromptRewriter.load(files: files, bits: 8, groupSize: 64, key: "custom-rewriter|8|64",
-                                                    viewName: PromptRewriter.customModelId, viewRoot: scratch)
+                                                    viewName: RewriterModelIds.custom, viewRoot: scratch)
         XCTAssertEqual(rewriter.format, .stylus, "the marker in the job's model/stylus.json selects the Stylus format")
 
         let cases: [(family: String, instrumental: Bool, hasLyrics: Bool, idea: String)] = [

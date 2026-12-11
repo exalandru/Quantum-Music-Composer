@@ -3,6 +3,7 @@ import MLX
 import MLXHuggingFace
 import MLXLLM
 import MLXLMCommon
+import QuantumRewriting
 import Tokenizers
 
 /// The Enhance rewriter: Gemma 4 E4B (instruction tuned), the store's `gemma-4-e4b-it` at q8 (8 bits, group 64; the job's `bits` / `groupSize`
@@ -33,16 +34,18 @@ public final class PromptRewriter: @unchecked Sendable {
 
     /// The logical paths the Gemma model needs (`gemma-4-e4b-it`: `model/…` weights and config, `tokenizer/…`).
     public static let modelId = "gemma-4-e4b-it"
-    /// The model id of a developer's custom rewriter folder (Settings → "Use custom rewriter"). The id is not what picks the format:
-    /// the files do (`stylus.json`).
-    public static let customModelId = "custom-rewriter"
-    /// The model ids a rewriter job accepts.
-    public static let acceptedModelIds = [modelId, customModelId]
+    /// The model ids a rewriter job accepts: the store Gemma, a developer's custom folder (Settings → "Use custom rewriter") and a
+    /// published Stylus. The id is not what picks the format: the files do (`stylus.json`).
+    public static let acceptedModelIds = RewriterModelIds.accepted(storeModelId: modelId)
+
+    /// Maps a shared-logic refusal to the engine's `weights` error.
+    private static func asWeightsError<T>(_ body: () throws -> T) throws -> T {
+        do { return try body() } catch let error as RewriterError { throw QMCError.weights(error.message) }
+    }
 
     /// What the files of a store job must hold.
     public static func validate(_ files: ModelFiles) throws {
-        for f in ["model/config.json", "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json"] { _ = try files.url(f) }
-        _ = try files.requiredURLs(under: "model/", suffix: ".safetensors")
+        try asWeightsError { try RewriterFiles.validate(files.map) }
     }
 
     /// Store form. mlx-swift-lm's `loadContainer(from:)` only takes a folder and reads config, tokenizer and every `*.safetensors` from it, so
@@ -54,7 +57,7 @@ public final class PromptRewriter: @unchecked Sendable {
         do { format = try PromptFormat.detect(markerURL: files.map[StylusMarker.logicalPath]) } catch {
             throw QMCError.weights("rewriter: \(error.localizedDescription)")
         }
-        let weights = try files.requiredURLs(under: "model/", suffix: ".safetensors")
+        let weights = try asWeightsError { try RewriterFiles.weightFiles(files.map) }
         try verifyQuantizationHeaders(weights, bits: bits, groupSize: groupSize)
         let links = try withoutDraftHead(try viewLinks(files))
         let view = try ViewDirectory(key: viewName, links: links, root: viewRoot)
@@ -70,54 +73,21 @@ public final class PromptRewriter: @unchecked Sendable {
 
     /// What the view directory holds: `model/*` and `tokenizer/*` flattened into one folder, each name linked to the job's file.
     public static func viewLinks(_ files: ModelFiles) throws -> [String: URL] {
-        var links: [String: URL] = [:]
-        for prefix in ["model/", "tokenizer/"] {
-            for (logical, url) in files.files(under: prefix) {
-                let name = String(logical.dropFirst(prefix.count))
-                guard links[name] == nil else { throw QMCError.weights("\(logical) collides with another file of the rewriter view (\(name))") }
-                links[name] = url
-            }
-        }
-        return links
+        try asWeightsError { try RewriterFiles.viewLinks(files.map) }
     }
 
-    /// The checkpoint prefix of an MTP draft head (oMLX oQ `-mtp` builds: `language_model.mtp.*` in `model-mtp.safetensors`).
-    static let draftHeadPrefix = "language_model.mtp."
-
-    /// The rewriter decodes without speculation, and mlx-swift-lm's Gemma 4 refuses `mtp` keys, so draft-head shards are dropped. The
-    /// safetensors index then names a missing file, so it goes too: the loader falls back to the `model*` shards. A shard mixing draft-head
-    /// and backbone tensors is refused rather than half-loaded. Headers only, no tensor is loaded.
+    /// Draft-head shards (and the index that names them) are dropped; see `RewriterFiles.withoutDraftHead`. Headers only, no tensor is loaded.
     static func withoutDraftHead(_ links: [String: URL]) throws -> [String: URL] {
-        var kept = links
-        var dropped = false
-        for (name, url) in links where name.hasSuffix(".safetensors") {
-            let names = try SafetensorsHeader.read(url).entries.map(\.name)
-            let head = names.filter { $0.hasPrefix(draftHeadPrefix) }.count
-            if head == 0 { continue }
-            guard head == names.count else { throw QMCError.weights("rewriter: \(name) mixes MTP draft-head and backbone tensors") }
-            kept[name] = nil
-            dropped = true
-        }
-        if dropped { kept["model.safetensors.index.json"] = nil }
-        return kept
+        try asWeightsError { try RewriterFiles.withoutDraftHead(links) { url in try SafetensorsHeader.read(url).entries.map(\.name) } }
     }
 
     /// One `.scales` tensor and its `.weight` sibling, read from the safetensors headers only (no tensor is loaded).
     public static func verifyQuantizationHeaders(_ files: [URL], bits: Int, groupSize: Int) throws {
-        guard bits > 0 else { return }
-        for f in files {
-            let h = try SafetensorsHeader.read(f)
-            let byName = Dictionary(uniqueKeysWithValues: h.entries.map { ($0.name, $0) })
-            // a projection of a transformer layer (the embedding table may be quantized differently)
-            let candidates = h.entries.map(\.name).filter { $0.hasSuffix(".scales") && $0.contains(".layers.") && byName[String($0.dropLast(7)) + ".weight"] != nil }.sorted()
-            guard let sc = candidates.first else { continue }
-            let scales = byName[sc]!, packed = byName[String(sc.dropLast(7)) + ".weight"]!
-            guard let sl = scales.shape.last, let pl = packed.shape.last, (pl * 32) % bits == 0, sl * groupSize == pl * 32 / bits else {
-                throw QMCError.weights("rewriter: the job says \(bits)-bit, group \(groupSize), but \(sc.dropLast(7)) has packed \(packed.shape) and scales \(scales.shape)")
+        try asWeightsError {
+            try RewriterFiles.verifyQuantization(files, bits: bits, groupSize: groupSize) { url in
+                Dictionary(try SafetensorsHeader.read(url).entries.map { ($0.name, $0.shape) }) { first, _ in first }
             }
-            return
         }
-        throw QMCError.weights("rewriter: the job says \(bits)-bit, group \(groupSize), but the weights hold no quantized Linear")
     }
 
     public struct Generated: Sendable {

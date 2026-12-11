@@ -21,7 +21,7 @@ let package = Package(
         // SwiftPM builds (tests, swift run) read it from the resource bundle.
         .target(
             name: "QMCCore",
-            dependencies: [.product(name: "QuantumStore", package: "QuantumKit"), .product(name: "QuantumModels", package: "QuantumKit")],
+            dependencies: [.product(name: "QuantumStore", package: "QuantumKit"), .product(name: "QuantumModels", package: "QuantumKit"), .product(name: "QuantumRewriting", package: "QuantumKit")],
             path: "Sources/QMCCore",
             resources: [.copy("Resources")],
             swiftSettings: swift5

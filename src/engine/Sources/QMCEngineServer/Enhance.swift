@@ -25,7 +25,7 @@ struct EnhanceRequest {
         guard let w = o["weights"] as? [String: Any] else { throw bad("enhance needs weights") }
         // The rewriter's files decide its prompt format (the stylus.json marker), not the id: the id only names the job's model.
         guard case .models(let jw) = try parseWeights(w), let model = jw.models.first(where: { PromptRewriter.acceptedModelIds.contains($0.modelId) }) else {
-            throw bad("enhance needs weights.models with an entry for \(PromptRewriter.modelId) or \(PromptRewriter.customModelId)")
+            throw bad("enhance needs weights.models with an entry for \(PromptRewriter.acceptedModelIds.joined(separator: ", "))")
         }
         guard let prompt = o["prompt"] as? String else { throw bad("enhance needs a prompt") }
         if prompt.enhLength > PromptLimits.limit(target) { throw bad("prompt is longer than \(PromptLimits.limit(target)) characters") }
