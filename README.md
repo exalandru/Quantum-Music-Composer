@@ -11,8 +11,8 @@ It brings four music models under one composer, so you pick the one that suits t
 - **ACE-Step 1.5 XL** writes songs with vocals from your lyrics, or instrumentals, up to 10 minutes. *Turbo* is the
   fastest; *SFT* takes longer and follows the description more closely. A planner can draft the song's structure (and
   its lyrics, when you leave them empty) before the music is made.
-- **MiniMax Music 3** writes complete songs up to 6 minutes from a structured description and lyrics. It is slow: about
-  six times real time.
+- **MiniMax-Music3** writes complete songs up to 6 minutes from a structured description and lyrics, in 44.1 kHz stereo. It
+  is slow: about four to five times real time. It runs on QMC's own MLX engine (8, 6 or 4 bit weights).
 - **Stable Audio 3 Medium** makes instrumentals up to 6 minutes 20 seconds (380 s) from a description written like a catalogue entry.
 - **HeartMuLa 3B** sings your lyrics over a style you give as comma-separated tags.
 
@@ -44,7 +44,7 @@ It brings four music models under one composer, so you pick the one that suits t
 
 - A Mac with Apple Silicon (M1 or later) running macOS 14 or newer.
 - **Memory**: QMC reads this Mac's memory and marks the precision it recommends in the Models sheet (8 bits when the
-  measured peak plus 8 GB kept free fits, else 6; ACE-Step, Stable Audio 3 and HeartMuLa only, MiniMax has one precision).
+  measured peak plus 8 GB kept free fits, else 6, and for MiniMax-Music3 else 4).
   It does not warn or refuse a generation that would not fit, so check the table: it gives the smallest Mac memory each
   model needs (its peak memory while generating, plus 8 GB kept free for the rest of the Mac).
 - **Disk**: room for the models you install (what you download is what is stored: nothing is converted on your Mac) and
@@ -56,7 +56,7 @@ It brings four music models under one composer, so you pick the one that suits t
 | ACE-Step XL Turbo or SFT, the first one | 24 GB | 11.9 GB |
 | ACE-Step XL, the second one | 24 GB | +4.7 GB |
 | HeartMuLa 3B (with its tokenizer) | 24 GB | 11.2 GB |
-| MiniMax Music 3 | 24 GB | 12.8 GB (8 bits only) |
+| MiniMax-Music3 | 24 GB (measured up to a 2:41 song; longer songs need more) | 12.9 GB (6 bits 10.5 GB, 4 bits 8.8 GB) |
 | Enhance (description rewriter, Stylus 4B, 8 bits) | | 7.4 GB |
 
 The two ACE-Step XL models share their planner, text encoder and VAE, stored once. The 6 and 4 bit precisions of the
@@ -82,7 +82,7 @@ and keep working: progress stays in the status bar. Press **Remove** to give the
 not installed opens the same sheet, on that model, and says what is missing.
 
 The files are downloaded ready to run: QMC does not convert anything on your Mac, and it needs no account or token.
-**Stable Audio 3** and **MiniMax Music 3** ask you to accept their licence in the sheet before the first download.
+**Stable Audio 3** and **MiniMax-Music3** ask you to accept their licence in the sheet before the first download.
 
 ## Where your files are
 
@@ -108,7 +108,7 @@ Each model keeps its own licence; QMC shows it in the Models sheet. Check it bef
 | Model | Maker | Licence |
 |---|---|---|
 | [ACE-Step 1.5 XL](https://github.com/ace-step/ACE-Step-1.5) (Turbo, SFT, planner) | ACE-Step | MIT |
-| [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3), Q8 GGUF files from [Serveurperso](https://huggingface.co/Serveurperso/MiniMax-Music3-GGUF), fetched from there at install | MiniMax | MiniMax-Music3 Community |
+| [MiniMax-Music3](https://huggingface.co/MiniMaxAI/MiniMax-Music3), 8, 6 and 4 bit MLX weights from the Quantum Suite model store ([quantum-suite/MiniMax-Music3-Quantum-MLX](https://huggingface.co/quantum-suite/MiniMax-Music3-Quantum-MLX); not an official MiniMax release) | MiniMax | MiniMax-Music3 Community (shows "MiniMax-Music3" in the app; its Acceptable Use Policy applies) |
 | [Stable Audio 3 Medium](https://huggingface.co/stabilityai/stable-audio-3-medium) | Stability AI | Stability AI Community, plus the [Gemma Terms of Use](https://ai.google.dev/gemma/terms) for its text encoder |
 | [HeartMuLa 3B](https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year) and HeartCodec; its tokenizer is fetched from [HeartMuLaGen](https://huggingface.co/HeartMuLa/HeartMuLaGen) at install | HeartMuLa | Apache-2.0 |
 | Enhance: Stylus 4B (8 bit MLX weights from the Quantum Suite model store; fine-tuned from [Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it)) | Exalandru, from Google DeepMind's Gemma 4 | Apache-2.0 ([Gemma 4 licence](https://ai.google.dev/gemma/docs/gemma_4_license)) |
@@ -117,7 +117,7 @@ QMC itself is Apache-2.0 (see [LICENSE](LICENSE)). The full notices ship in the 
 
 ## Building from source
 
-You need Xcode, plus `git` and `cmake` for the MiniMax Music 3 runtime.
+You need Xcode.
 
 ```sh
 make app       # dist/Quantum Music Composer.app

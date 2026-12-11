@@ -89,7 +89,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(m.generateProblem)
         m.generate()
         XCTAssertTrue(m.showModels, "a missing model opens the Models sheet")
-        XCTAssertEqual(m.models.focus?.reason, "MiniMax Music 3 needs minimax-music3-gguf.", "no catalogue yet: the model id; with one, its title")
+        XCTAssertEqual(m.models.focus?.reason, "MiniMax-Music3 needs minimax-music3.", "no catalogue yet: the model id; with one, its title")
     }
 
     func testGenerateMessagesForOtherFields() throws {

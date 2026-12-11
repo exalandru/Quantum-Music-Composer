@@ -63,7 +63,10 @@ public struct StoreFixture {
         case StoreModels.heartMuLaTokenizer:
             return [f("tokenizer/tokenizer.json")]
         case StoreModels.miniMax:
-            return StoreModels.miniMaxFiles.map { (StoreModels.miniMaxPathPrefix + $0, Data("GGUF".utf8) + data("\(tag)/\($0)", 100)) }
+            return [f("lm/config.json"), f("lm/model-00001.safetensors"), ("lm/qmc-model.json", partManifest(family: "minimax3", part: "lm", variant: nil, bits: bits)),
+                    f("dit/config.json"), f("dit/model-00001.safetensors"), ("dit/qmc-model.json", partManifest(family: "minimax3", part: "dit", variant: nil, bits: max(bits, 6))),
+                    f("depth/config.json"), f("depth/model-00001.safetensors"), f("cond/model-00001.safetensors"), f("vocoder/model-00001.safetensors"),
+                    f("tokenizer/tokenizer.json")]
         case StoreModels.rewriter:
             return [f("model/config.json"), f("model/model-00001.safetensors"), f("model/model.safetensors.index.json"), f("model/stylus.json"),
                     f("tokenizer/tokenizer.json"), f("tokenizer/tokenizer_config.json")]
@@ -78,7 +81,7 @@ public struct StoreFixture {
         (StoreModels.stableAudio3, "SA3 Medium", [.q8, .q6, .q4], ("stable-audio-community", "Stability AI Community License", .clickThrough), 1),
         (StoreModels.heartMuLa, "HeartMuLa 3B", [.q8, .q6, .q4], ("apache-2.0", "Apache License 2.0", .none), 2),
         (StoreModels.heartMuLaTokenizer, "HeartMuLa tokenizer (Llama-3)", [.native], ("apache-2.0", "Apache License 2.0", .none), 1),
-        (StoreModels.miniMax, "MiniMax Music 3 (GGUF)", [.native], ("minimax-music3-community", "MiniMax-Music3 Community License", .none), 1),
+        (StoreModels.miniMax, "MiniMax-Music3", [.q8, .q6, .q4], ("minimax-music3-community", "MiniMax-Music3 Community License", .clickThrough), 1),
         (StoreModels.rewriter, "Stylus 4B", [.q8, .q6, .q4], ("apache-2.0", "Apache License 2.0", .none), 1),
     ]
 

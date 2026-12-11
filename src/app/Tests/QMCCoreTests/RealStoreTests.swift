@@ -7,7 +7,7 @@ import XCTest
 /// OPT-IN, real network, real GPU: QMC's own `ModelSource` / `AppModels` install the real models into a scratch store, and the real
 /// `qmc-engine --serve` renders through QMC's `Queue` + `StoreJobModels` (the job the app builds). Every test skips unless
 /// `QMC_REAL_STORE=1`. Env: `QP_STORE_ROOT` (scratch store, required, never the dev store), `QMC_ENGINE_PATH` (release engine),
-/// `QMC_MM_SYNTH` (MiniMax), `QMC_REAL_OUT` (output folder, default `build/agents/a3/renders`).
+/// `QMC_REAL_OUT` (output folder, default `build/agents/a3/renders`).
 /// Run one test at a time through `scripts/swift-test-guarded.sh --filter RealStoreTests/<name>`.
 @MainActor
 final class RealStoreTests: XCTestCase {
@@ -60,7 +60,7 @@ final class RealStoreTests: XCTestCase {
         let models = source.models
         XCTAssertNotNil(models.catalogue, "the catalogue could not be fetched")
         var totalDownloaded: Int64 = 0
-        for id in ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "HeartMuLa", "minimax-music3-gguf", "stylus-4b"] {
+        for id in ["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "HeartMuLa", "minimax-music3", "stylus-4b"] {
             let row = try XCTUnwrap(models.row(id), "no Models row \(id)")
             let v: QuantumStore.Variant = row.variants.contains(.q8) ? .q8 : (row.variants.first ?? .native)
             models.select(id, v)
@@ -83,7 +83,7 @@ final class RealStoreTests: XCTestCase {
             for mid in row.modelIds { XCTAssertNotNil(source.installedVariants[mid], "\(mid) not installed after install: \(String(describing: models.activities[id]))") }
         }
         log("install total downloadedBytes=\(totalDownloaded) storeBlobBytes=\(blobBytes(source)) installed=\(source.installedVariants.mapValues(\.rawValue))")
-        XCTAssertEqual(Set(source.installedVariants.keys), Set(["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "heartmula-3b", "heartmula-tokenizer", "minimax-music3-gguf", "stylus-4b"]))
+        XCTAssertEqual(Set(source.installedVariants.keys), Set(["acestep-15-xl-turbo", "acestep-15-xl-sft", "sa3-medium", "heartmula-3b", "heartmula-tokenizer", "minimax-music3", "stylus-4b"]))
     }
 
     // MARK: renders
@@ -97,7 +97,6 @@ final class RealStoreTests: XCTestCase {
     private func engineHost() throws -> EngineHost {
         let path = try XCTUnwrap(env["QMC_ENGINE_PATH"], "QMC_ENGINE_PATH = the release qmc-engine")
         var e: [String: String] = [:]
-        if let s = env["QMC_MM_SYNTH"] { e["QMC_MM_SYNTH"] = s }
         if let m = env["QMC_MLX_METALLIB"] { e["QMC_MLX_METALLIB"] = m }
         return EngineHost(config: .init(executable: URL(fileURLWithPath: path), environment: e,
                                         logURL: outDir.deletingLastPathComponent().appendingPathComponent("engine-stderr.log"), readyTimeout: 120))

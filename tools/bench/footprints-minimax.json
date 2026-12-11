@@ -1,35 +1,95 @@
 {
-  "convertedBytes": 12822947200,
-  "engine": "qmc-engine --serve (release, bundled in dist/native 0.7.0) running the bundled mm-synth (minimaxmusic.cpp 06668b1, static, Metal) as a child process",
+  "convertedBytes": {
+    "q4": {
+      "own": 7707691074,
+      "shared": 1086126459
+    },
+    "q6": {
+      "own": 9444133268,
+      "shared": 1086126459
+    },
+    "q8": {
+      "own": 11784555454,
+      "shared": 1086126459
+    }
+  },
+  "engine": "qmc-engine --serve (release build), native MLX pipeline `minimax3` (MiniMaxPipeline); B7-B9 lot, build/agents/minimax-b7b9/REPORT.md",
   "family": "minimax3",
+  "generate120s": {
+    "note": "a 120 s request = the 3000-frame cap (long lyrics, the song did not end by itself); peakFootprintGB = lifetime peak phys_footprint of the engine process (done event), peakMemoryGB = the largest MLX stage peak",
+    "q4": {
+      "peakFootprintGB": 9.93,
+      "peakFootprintGBRaw": 9.927268424,
+      "peakMemoryGB": 9.409,
+      "seconds": 515.5,
+      "stagesSeconds": {
+        "decode": 17.3,
+        "diffuse": 399.0,
+        "plan": 98.3
+      }
+    },
+    "q6": {
+      "peakFootprintGB": 11.68,
+      "peakFootprintGBRaw": 11.67760516,
+      "peakMemoryGB": 11.146,
+      "seconds": 524.5,
+      "stagesSeconds": {
+        "decode": 17.3,
+        "diffuse": 398.9,
+        "plan": 107.3
+      }
+    },
+    "q8": {
+      "peakFootprintGB": 13.34,
+      "peakFootprintGBRaw": 13.338992992,
+      "peakMemoryGB": 12.823,
+      "seconds": 515.2,
+      "stagesSeconds": {
+        "decode": 17.2,
+        "diffuse": 386.4,
+        "plan": 109.9
+      }
+    }
+  },
   "generate30s": {
-    "audioSecondsWritten": 30.0234,
-    "peakFootprintGB": 13.58,
-    "peakFootprintGBRaw": 13.583280232,
-    "peakFootprintNote": "lifetime peak of phys_footprint of the mm-synth child, sampled every 0.25 s while it ran (a lower bound of the true peak)",
-    "phasesSeconds": {
-      "decode_7_windows": 11.2,
-      "diffuse_7_windows": 95.0,
-      "plan": 52.2
+    "q4": {
+      "peakFootprintGB": 9.15,
+      "seconds": 125.8
     },
-    "realTimeFactor": 5.35,
-    "viaAppBinary": {
-      "note": "mm-synth's own [Done] line in the app run (build/agents/p8/e2e-run.log); the app run also loads the weights cold from the cloned files",
-      "wallSeconds": 175.8
+    "q6": {
+      "peakFootprintGB": 9.45,
+      "seconds": 136.8
     },
-    "wallSeconds": 160.49
+    "q8": {
+      "peakFootprintGB": 11.19,
+      "peakMemoryGB": 10.688,
+      "seconds": 136.0
+    },
+    "rawBf16Fp32": {
+      "note": "official snapshot, debug build",
+      "peakFootprintGB": 18.98,
+      "peakMemoryGB": 17.7,
+      "seconds": 153.75
+    }
+  },
+  "longestSongMeasured": {
+    "q8": {
+      "frames": 4039,
+      "note": "a 360 s request: the model ended the song itself",
+      "peakFootprintGB": 15.82,
+      "peakMemoryGB": 15.28,
+      "seconds": 703.5,
+      "songSeconds": 161.76
+    }
   },
   "machine": {
     "memoryGB": 96,
     "model": "Apple M3 Ultra",
     "os": "27.2"
   },
-  "measuredAt": "2026-12-01T13:20:00+01:00",
-  "request": "description of 14 words, instrumental, bpm 100, key D minor, seed 8301, steps 30, planner/synthesis guidance 1.5/1.7, top-k 50, 1 take, fresh engine process, weights in the page cache (just read); driven over the protocol by build/agents/p8/protocol-take.py",
-  "tenSecondProbe": {
-    "audioSeconds": 9.996,
-    "note": "mm-synth alone, 10 s request, same settings",
-    "wallSeconds": 49.5
-  },
-  "weights": "Serveurperso/MiniMax-Music3-GGUF@d4f7a6402a4ca10c8b3ca2f648c8a46c103558bc, Q8 set (language model Q8_0, depth decoder Q8_0, transformer Q8_0, condition encoder F32, vocoder F32), used as published"
+  "measuredAt": "2026-12-11",
+  "ownNote": "own = lm/ + dit/ of the variant; shared = depth/ cond/ vocoder/ tokenizer/ (same files in every variant). q4: language model 4 bits, DiT 6 bits",
+  "realTimeFactor": "4.3 (120 s in 515 s) to 4.5 (30 s in 136 s)",
+  "recommendedMemoryGB": 24,
+  "request": "structured-free description (Warm indie folk ballad ...), lyrics, bpm/key none, seed 100 (variants) / 42 (raw), steps 30, planner/synthesis guidance 1.5/1.7, top-k 50, 1 take, wav, fresh engine process, weights from the store form `models` (converted folders, cp -c of the published files)"
 }

@@ -8,6 +8,7 @@ import QMCEngine
 //   qmc-engine --self-check                    one `self-check` line (the bundled resources load) or `error`, exit 0 / 1; no weights
 //   qmc-engine --serve                         protocol v1 over stdin/stdout (src/engine/PROTOCOL.md; generate and enhance only)
 //   qmc-engine convert --family stableaudio3 --part dit|shared|all --bits 8|6|4 --out DIR [--snapshot DIR]
+//   qmc-engine convert --family minimax3 --part variant|shared|all [--bits 8|6|4] --out DIR [--snapshot DIR]
 //   qmc-engine convert --family heartmula --part lm|codec|all --bits 8|6|4 --out DIR [--mula DIR --codec DIR --gen DIR]
 //   qmc-engine convert --variant turbo|sft --part dit|shared|all --bits 8|6|4 --out DIR
 //                      [--root Ace-Step1.5-snapshot] [--dit variant-snapshot] [--planner lm-4B-snapshot]
@@ -55,6 +56,33 @@ if args.contains("--serve") {
         Out.emit(["event": "self-check", "genres": n])
     } catch {
         Out.emit(["event": "error", "code": "runtime", "message": "\(error)", "completed": [Int]()])
+        exit(1)
+    }
+} else if args.count > 1, args[1] == "convert", arg("--family") == "minimax3" {
+    guard let part = arg("--part").flatMap({ MiniMaxPart(rawValue: $0) }), let out = arg("--out"),
+          let bits = arg("--bits").flatMap({ Int($0) }) ?? (arg("--part") == "shared" ? 0 : nil),
+          let snap = (arg("--snapshot") ?? snapshot("MiniMaxAI/MiniMax-Music3")?.path)
+    else {
+        FileHandle.standardError.write(Data("usage: qmc-engine convert --family minimax3 --part variant|shared|all [--bits 8|6|4] --out DIR [--snapshot DIR]\n".utf8))
+        exit(2)
+    }
+    do {
+        let r = try MiniMaxConverter.convert(
+            MiniMaxConvertRequest(snapshot: URL(fileURLWithPath: snap, isDirectory: true), bits: bits, out: URL(fileURLWithPath: out), part: part),
+            progress: { p in
+                if p.tensor % 100 == 0 || p.tensor == p.tensors {
+                    Out.emit(["event": "convert_progress", "id": "cli", "component": p.component, "tensor": p.tensor, "tensors": p.tensors, "bytesWritten": p.bytesWritten])
+                }
+            })
+        Out.emit(["event": "converted", "id": "cli", "out": r.out.path, "bytes": r.bytes, "seconds": r.seconds, "peakMemoryGB": r.peakMemoryGB, "peakFootprintGB": r.peakFootprintGB])
+    } catch {
+        let code: String
+        switch error as? QMCError {
+        case .weights?: code = "weights"
+        case .invalid?: code = "invalid"
+        default: code = "runtime"
+        }
+        Out.emit(["event": "error", "id": "cli", "code": code, "message": "\(error)", "completed": [Int]()])
         exit(1)
     }
 } else if args.count > 1, args[1] == "convert", arg("--family") == "heartmula" {

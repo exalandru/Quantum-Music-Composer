@@ -13,7 +13,7 @@ public enum ModelNames {
         case .acestep: return "ACE-Step \(v.label)"
         case .stableaudio3: return "Stable Audio 3 \(v.label)"
         case .heartmula: return "HeartMuLa \(v.label)"
-        case .minimax3: return "MiniMax Music 3"
+        case .minimax3: return "MiniMax-Music3"
         }
     }
 
@@ -41,7 +41,7 @@ public enum ModelNames {
         case .acestep: return v.label
         case .stableaudio3: return "SA3 \(v.label)"
         case .heartmula: return "HeartMuLa \(v.label)"
-        case .minimax3: return "MiniMax 3"
+        case .minimax3: return "MiniMax-Music3"
         }
     }
 

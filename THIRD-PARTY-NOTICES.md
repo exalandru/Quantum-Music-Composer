@@ -39,19 +39,6 @@ linked into the app and nothing of it is shipped.
 | JSON for Modern C++ | https://github.com/nlohmann/json | as vendored by mlx-swift 0.33.0 | MIT, Copyright (c) 2013-2022 Niels Lohmann |
 | metal-cpp | https://developer.apple.com/metal/cpp/ | as vendored by mlx-swift 0.33.0 | Apache-2.0, Copyright (c) 2024 Apple Inc. |
 
-### MiniMax Music 3 runtime (`mm-synth`)
-
-Built from source by `scripts/build-mm.sh` into one static executable that ships in `Contents/Helpers/`.
-
-All four components are linked into that executable (`nm` lists the yyjson symbols and the minimp3 `mp3dec_*` symbols in `mm-synth`).
-
-| Component | Source | Version | Licence |
-|---|---|---|---|
-| minimaxmusic.cpp | https://github.com/ServeurpersoCom/minimaxmusic.cpp | commit 06668b14ab87c106127c9012411aecde92d2c03b | MIT, Copyright (c) 2023-2026 The minimaxmusic.cpp authors |
-| ggml (submodule `ggml`) | https://github.com/ServeurpersoCom/ggml | commit 2eddaf94a8cdbbf1c30017d28313cd661a9da543 | MIT, Copyright (c) 2023-2026 The ggml authors |
-| yyjson (vendored copy) | https://github.com/ibireme/yyjson | as vendored by minimaxmusic.cpp | MIT, Copyright (c) 2020 YaoYuan |
-| minimp3 (vendored copy) | https://github.com/lieff/minimp3 | as vendored by minimaxmusic.cpp | CC0 1.0 (public domain dedication) |
-
 ## 2. Data shipped inside the app
 
 | Resource | Source | Licence |
@@ -63,21 +50,26 @@ All four components are linked into that executable (`nm` lists the yyjson symbo
 The weights are not part of the app. They are distributed through the Quantum Suite model store: the app downloads the
 files of the model you choose, at the pinned revisions of its manifest, from the Quantum Suite repositories on Hugging Face
 (`quantum-suite/*-Quantum-MLX`, MLX-converted by QMC's converter from the upstream models listed) and does not convert
-anything on your Mac. Two models are fetched from their upstream repositories instead, as published: the MiniMax Music 3
-GGUF files from Serveurperso/MiniMax-Music3-GGUF, and the HeartMuLa tokenizer (`tokenizer.json`) from
-HeartMuLa/HeartMuLaGen. Each model is used under its own licence, which you accept with the download where it asks for it. The licences are named as the app shows them (`Catalogue.swift`) and checked against the model cards.
+anything on your Mac. One file is fetched from its upstream repository instead, as published: the HeartMuLa tokenizer
+(`tokenizer.json`) from HeartMuLa/HeartMuLaGen. Each model is used under its own licence, which you accept with the download where it asks for it. The licences are named as the app shows them (`Catalogue.swift`) and checked against the model cards.
 
 | Model | Repository (pinned revision) | Licence |
 |---|---|---|
 | ACE-Step 1.5 XL (Turbo, SFT) with its planner and text encoder | ACE-Step/Ace-Step1.5 (19671f406d603126926c1b7e2adc169acbcade22), ACE-Step/acestep-5Hz-lm-4B (0a3ec94b557aea7d508da38b31cfe7341f6ff737), ACE-Step/acestep-v15-xl-turbo (d4a0b288b83ebb7e25a8c0b32c573c22e134e8ee), ACE-Step/acestep-v15-xl-sft (d06de46b4622f781cf07f4a013a67d591ca52819) | MIT, https://github.com/ace-step/ACE-Step-1.5/blob/main/LICENSE |
 | Stable Audio 3 Medium | stabilityai/stable-audio-3-medium (d4d3579395a8ac0df4ab13b5b1d7138ce7290f81) | Stability AI Community License, https://huggingface.co/stabilityai/stable-audio-3-medium/blob/main/LICENSE.md. Its T5Gemma text encoder is also under the Gemma Terms of Use, https://ai.google.dev/gemma/terms |
 | HeartMuLa 3B (happy-new-year) with HeartCodec | HeartMuLa/HeartMuLa-oss-3B-happy-new-year (41d4faafc5bde6990bf8505daa70840fb3c4a3e7), HeartMuLa/HeartCodec-oss-20260123 (58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f), HeartMuLa/HeartMuLaGen (6f76e891c10ef8ae50fa6f2fb48fab783f3ce1d7) | Apache-2.0, https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year |
-| MiniMax Music 3 (Q8 GGUF) | Serveurperso/MiniMax-Music3-GGUF (d4f7a6402a4ca10c8b3ca2f648c8a46c103558bc), a GGUF conversion of MiniMaxAI/MiniMax-Music3 | MiniMax-Music3 Community License, https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE |
+| MiniMax-Music3 (8, 6 and 4 bit) | quantum-suite/MiniMax-Music3-Quantum-MLX (model store `minimax-music3`), converted from MiniMaxAI/MiniMax-Music3 (1b525ccb685ae809f33027c51c351eeb5833cf72). Not an official MiniMax release; the repository states its changes | MiniMax-Music3 Community License, https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE (Copyright (c) 2026 MiniMax). The model's language model was fine-tuned from Qwen3-8B (Apache-2.0, Copyright Alibaba Cloud), its diffusion transformer modified from stable-audio-tools (MIT, Copyright (c) 2023 Stability AI) and its decoder from the Descript Audio Codec (MIT, Copyright (c) 2023-present Descript) |
 | Stylus 4B (8 bit), the prompt enhancer | quantum-suite/Stylus-4B-Quantum-MLX (model store `stylus-4b`, catalogue sequence 26), fine-tuned from google/gemma-4-E4B-it (4ecc2ba63bcac23ba4a767fc87025b1450f84c9c) | Apache-2.0 as the model card of google/gemma-4-E4B-it states it, https://huggingface.co/google/gemma-4-E4B-it ; licence page https://ai.google.dev/gemma/docs/gemma_4_license |
 
 The Stable Audio 3 repository carries this notice: "Gemma is provided under and subject to the Gemma Terms of Use
-found at ai.google.dev/gemma/terms". Use of the MiniMax Music 3 and Stable Audio 3 models is subject to the
+found at ai.google.dev/gemma/terms". Use of the MiniMax-Music3 and Stable Audio 3 models is subject to the
 acceptable-use and commercial terms of their licences; read them before you rely on the output commercially.
+
+MiniMax-Music3 Community License, in short (read the licence): the interface of a commercial product that uses the model must show
+"MiniMax-Music3" (the app names the model so in the model picker, the composer and the Models sheet); above US$20 million of yearly
+revenue from such products MiniMax's written authorisation is needed; use must follow the Acceptable Use Policy of the licence (no
+infringement of third-party rights, no impersonation without consent, no military use, machine-generated content disclosed where made
+public), which the composer reminds you of next to the description.
 
 ## 4. Licence texts
 
@@ -295,58 +287,6 @@ Applies to: nlohmann/json (vendored in mlx-swift)
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### MIT: minimaxmusic.cpp
-
-Applies to: minimaxmusic.cpp (mm-synth)
-
-    MIT License
-
-    Copyright (c) 2023-2026 The minimaxmusic.cpp authors
-
-    Permission is hereby granted, free of charge, to any person obtaining a copy
-    of this software and associated documentation files (the "Software"), to deal
-    in the Software without restriction, including without limitation the rights
-    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-    copies of the Software, and to permit persons to whom the Software is
-    furnished to do so, subject to the following conditions:
-
-    The above copyright notice and this permission notice shall be included in all
-    copies or substantial portions of the Software.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-    SOFTWARE.
-
-### MIT: ggml
-
-Applies to: ggml (mm-synth)
-
-    MIT License
-
-    Copyright (c) 2023-2026 The ggml authors
-
-    Permission is hereby granted, free of charge, to any person obtaining a copy
-    of this software and associated documentation files (the "Software"), to deal
-    in the Software without restriction, including without limitation the rights
-    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-    copies of the Software, and to permit persons to whom the Software is
-    furnished to do so, subject to the following conditions:
-
-    The above copyright notice and this permission notice shall be included in all
-    copies or substantial portions of the Software.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-    SOFTWARE.
-
 ### MIT: ACE-Step 1.5
 
 Applies to: `genres_vocab.txt`, and the ACE-Step model weights (MIT per their model cards)
@@ -373,11 +313,9 @@ Applies to: `genres_vocab.txt`, and the ACE-Step model weights (MIT per their mo
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### MIT: yyjson (copy vendored in minimaxmusic.cpp)
+### MIT: stable-audio-tools and Descript Audio Codec (parts of the MiniMax-Music3 model)
 
-The copy has no licence file; this is the licence header of `vendor/yyjson/yyjson.h`.
-
-    Copyright (c) 2020 YaoYuan <ibireme@gmail.com>
+Applies to: the diffusion transformer of MiniMax-Music3, modified from stable-audio-tools (Copyright (c) 2023 Stability AI), and its decoder, modified from the Descript Audio Codec (Copyright (c) 2023-present, Descript). The model's licence (MiniMax-Music3 Community License) states both. QMC's engine ports the model's architecture to MLX; the weights are the model's.
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -397,17 +335,9 @@ The copy has no licence file; this is the licence header of `vendor/yyjson/yyjso
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-### CC0 1.0: minimp3
-
-The header `vendor/minimp3/minimp3.h` carries this dedication:
-
-    To the extent possible under law, the author(s) have dedicated all copyright and related and neighboring rights to this software to the public domain worldwide.
-    This software is distributed without any warranty.
-    See <http://creativecommons.org/publicdomain/zero/1.0/>.
-
 ### Apache License 2.0
 
-Applies to: swift-transformers, swift-huggingface, swift-jinja, swift-crypto, swift-asn1, swift-collections, swift-numerics, metal-cpp, and the Stylus 4B (Gemma 4 E4B base) and HeartMuLa model weights. The text below is the licence file of swift-huggingface; the other packages ship the same text.
+Applies to: swift-transformers, swift-huggingface, swift-jinja, swift-crypto, swift-asn1, swift-collections, swift-numerics, metal-cpp, and the Stylus 4B (Gemma 4 E4B base), HeartMuLa and MiniMax-Music3 (its Qwen3-8B language model) model weights. The text below is the licence file of swift-huggingface; the other packages ship the same text.
 swift-collections and swift-numerics append the Runtime Library Exception, reproduced after it.
 
                                      Apache License

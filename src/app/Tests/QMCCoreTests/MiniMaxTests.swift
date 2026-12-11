@@ -2,17 +2,18 @@ import CryptoKit
 import XCTest
 @testable import QMCCore
 
-/// MiniMax Music 3 in the app (interim runtime, plan D9): the catalogue entry follows the engine's contract (src/engine PROTOCOL.md item 12),
-/// the request the queue sends, and how the 0.3 takes map onto the entry. Installing and resolving `minimax-music3-gguf`: `ModelSourceTests`.
+/// MiniMax-Music3 in the app (the engine's own MLX pipeline): the catalogue entry follows the engine's contract (src/engine PROTOCOL.md item 12),
+/// the request the queue sends, and how the 0.3 takes map onto the entry. Installing and resolving `minimax-music3`: `ModelSourceTests`.
 final class MiniMaxTests: XCTestCase {
     // MARK: Catalogue = the engine's contract
 
     func testCatalogueEntryFollowsTheEnginesContract() throws {
         let info = Catalogue.info(.minimax3)
         XCTAssertEqual(info.fields, [.lyrics, .instrumental, .bpm, .key, .duration], "0.3 FIELDS; the engine refuses timeSignature and language")
-        XCTAssertNotNil(info.interimNote)
-        XCTAssertTrue(info.interimNote!.contains("its own bundled runtime"))
-        XCTAssertTrue(info.interimNote!.contains("no conversion"))
+        XCTAssertEqual(info.label, "MiniMax-Music3", "the licence asks for the name in the interface")
+        let note = try XCTUnwrap(info.usageNote, "the Acceptable Use Policy is stated next to the composer")
+        XCTAssertTrue(note.contains("Acceptable Use Policy") && note.contains("machine-generated"))
+        for f in Catalogue.families where f.family != .minimax3 { XCTAssertNil(f.usageNote, f.label) }
         let v = try XCTUnwrap(Catalogue.variant(.minimax3, "music-3"))
         // the engine's ranges (PROTOCOL.md item 12) = 0.3's ParamSpecs
         XCTAssertEqual(v.minDuration, 10); XCTAssertEqual(v.maxDuration, 360)
@@ -23,14 +24,11 @@ final class MiniMaxTests: XCTestCase {
         XCTAssertEqual([c("ditCfg").min, c("ditCfg").max], [1, 4])
         XCTAssertEqual([c("topK").min, c("topK").max], [1, 200]); XCTAssertEqual(c("topK").kind, .int)
         XCTAssertEqual(v.defaults, ["steps": .int(30), "lmCfg": .double(1.5), "ditCfg": .double(1.7), "topK": .int(50)], "QMC 0.3 defaults")
-        XCTAssertEqual(v.speedNote, "slow (~6× real time)")
-        XCTAssertEqual(v.memoryGB.keys.sorted(), [8], "one precision only")
+        XCTAssertEqual(v.speedNote, "slow (~4.5× real time)")
+        XCTAssertEqual(v.memoryGB.keys.sorted(), [4, 6, 8], "q8, q6, q4")
         XCTAssertTrue(v.memoryMeasured)
-        XCTAssertEqual(StoreModels.ids(family: .minimax3, variant: "music-3"), ["minimax-music3-gguf"])
-        // the five GGUF files of the Q8 set (QMC 0.3 `engines/minimax.py FILES`), logical paths `gguf/<name>`
-        XCTAssertEqual(StoreModels.miniMaxFiles, ["MiniMax-Music3-language_model-Q8_0.gguf", "MiniMax-Music3-rvq_depth_decoder-Q8_0.gguf",
-                                                  "MiniMax-Music3-transformer-Q8_0.gguf", "MiniMax-Music3-condition_encoder-F32.gguf", "MiniMax-Music3-vocoder-F32.gguf"])
-        XCTAssertEqual(ModelFootprints.miniMaxQ8Bytes, 12_822_947_200, "the sum of the five files at the pinned revision")
+        XCTAssertEqual(StoreModels.ids(family: .minimax3, variant: "music-3"), ["minimax-music3"])
+        XCTAssertEqual(StoreModels.footprintVariant("minimax-music3"), "music-3")
     }
 
     func testFootprintIsTheMeasuredRun() throws {
@@ -38,15 +36,27 @@ final class MiniMaxTests: XCTestCase {
         for _ in 0..<5 { url.deleteLastPathComponent() }
         url.appendPathComponent("tools/bench/footprints-minimax.json")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let run = try XCTUnwrap(json["generate30s"] as? [String: Any])
-        XCTAssertEqual(ModelFootprints.miniMaxPeakGB, (run["peakFootprintGB"] as? NSNumber)?.doubleValue)
-        XCTAssertGreaterThan(ModelFootprints.miniMaxPeakGB, 5, "a measured peak, not the 0.0 placeholder")
-        XCTAssertEqual(ModelFootprints.footprint(variant: "music-3", bits: 8)?.ditBytes, ModelFootprints.miniMaxQ8Bytes)
-        XCTAssertEqual(ModelFootprints.footprint(variant: "music-3", bits: 8)?.sharedBytes, 0)
-        XCTAssertEqual((json["convertedBytes"] as? NSNumber)?.int64Value, ModelFootprints.miniMaxQ8Bytes, "nothing is converted: kept = downloaded")
+        let run = try XCTUnwrap(json["generate120s"] as? [String: Any])
+        let bytes = try XCTUnwrap(json["convertedBytes"] as? [String: [String: Any]])
+        let v = try XCTUnwrap(Catalogue.variant(.minimax3, "music-3"))
+        for bits in [8, 6, 4] {
+            let key = "q\(bits)"
+            let peak = ((run[key] as? [String: Any])?["peakFootprintGB"] as? NSNumber)?.doubleValue
+            let fp = try XCTUnwrap(ModelFootprints.footprint(variant: "music-3", bits: bits), key)
+            XCTAssertEqual(fp.peakGB, peak, key)
+            XCTAssertEqual(v.memoryGB[bits], peak, key)
+            XCTAssertGreaterThan(fp.peakGB, 5, "a measured peak, not a placeholder")
+            XCTAssertEqual(fp.ditBytes, (bytes[key]?["own"] as? NSNumber)?.int64Value, key)
+            XCTAssertEqual(fp.sharedBytes, (bytes[key]?["shared"] as? NSNumber)?.int64Value, key)
+        }
+        // the recommendation: 8 bits when the peak plus 8 GB fits, else 6, else 4; below that nothing fits
         XCTAssertEqual(ModelFootprints.recommendation(variant: "music-3", ramBytes: 96 << 30), .bits(8))
-        XCTAssertEqual(ModelFootprints.recommendation(variant: "music-3", ramBytes: 16 << 30), .doesNotFit(peakGB: ModelFootprints.miniMaxPeakGB),
-                       "one precision: when 8 does not fit there is no smaller one")
+        XCTAssertEqual(ModelFootprints.recommendation(variant: "music-3", ramBytes: 24 << 30), .bits(8))
+        XCTAssertEqual(ModelFootprints.recommendation(variant: "music-3", ramBytes: 20 << 30), .bits(6))
+        XCTAssertEqual(ModelFootprints.recommendation(variant: "music-3", ramBytes: 18 << 30), .bits(4))
+        XCTAssertEqual(ModelFootprints.recommendation(variant: "music-3", ramBytes: 16 << 30), .doesNotFit(peakGB: 9.93))
+        // other models keep their two-precision rule
+        XCTAssertEqual(ModelFootprints.recommendation(variant: "turbo", ramBytes: 16 << 30), .doesNotFit(peakGB: 11.98))
     }
 
     // MARK: Request mapping

@@ -76,7 +76,7 @@ final class ServeProtocolTests: XCTestCase {
         let ready = e.snapshot()[0]
         XCTAssertEqual(ready["protocol"] as? Int, 1)
         XCTAssertEqual(ready["pid"] as? Int, Int(e.pid))
-        XCTAssertEqual(ready["families"] as? [String], ["acestep", "stableaudio3", "heartmula"])
+        XCTAssertEqual(ready["families"] as? [String], ["acestep", "stableaudio3", "heartmula", "minimax3"])
 
         e.send(raw: "this is not json")
         XCTAssertNotNil(e.wait { eventName($0) == "error" && $0["id"] == nil && $0["code"] as? String == "invalid" })

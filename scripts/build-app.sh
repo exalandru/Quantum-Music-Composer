@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # Assemble `dist/Quantum Music Composer.app` around the SwiftPM `QMC` executable (the native SwiftUI app).
-# Bundle id com.exalandru.qmc, the existing icon from assets/, `qmc-engine` + its MLX metallib, its SwiftPM resource bundle (genres_vocab.txt) and
-# `mm-synth` (the MiniMax Music 3 runtime, interim, built by scripts/build-mm.sh) in Contents/Helpers/, ad-hoc signed. The test stub
+# Bundle id com.exalandru.qmc, the existing icon from assets/, `qmc-engine` + its MLX metallib and its SwiftPM resource bundle (genres_vocab.txt)
+# in Contents/Helpers/, ad-hoc signed. The test stub
 # are never copied into the bundle.
 set -euo pipefail
 
@@ -37,10 +37,6 @@ ENGINE_RES_BUNDLE="$ENGINE_BIN_DIR/$ENGINE_RES_NAME"
 ENGINE_RES_FILE="Contents/Resources/genres_vocab.txt"
 [ -f "$ENGINE_RES_BUNDLE/$ENGINE_RES_FILE" ] || { echo "the engine resource bundle is missing or lacks genres_vocab.txt at $ENGINE_RES_BUNDLE/$ENGINE_RES_FILE"; exit 1; }
 
-echo "==> building mm-synth (MiniMax Music 3 runtime)"
-"$ROOT/scripts/build-mm.sh"
-MM="$ROOT/build/native/mm-synth"
-[ -x "$MM" ] || { echo "the mm-synth binary is missing at $MM"; exit 1; }
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
@@ -49,8 +45,6 @@ cp "$BIN" "$APP/Contents/MacOS/QMC"
 # so MLX's own lookup works too).
 cp "$ENGINE" "$APP/Contents/Helpers/qmc-engine"
 cp "$METALLIB" "$APP/Contents/Helpers/mlx.metallib"
-# The MiniMax runtime: one static executable (system frameworks only), run by the engine as a child (QMC_MM_SYNTH).
-cp "$MM" "$APP/Contents/Helpers/mm-synth"
 cp -R "$METALLIB_BUNDLE" "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle"
 cp -R "$ENGINE_RES_BUNDLE" "$APP/Contents/Helpers/$ENGINE_RES_NAME"
 # fail the build when the shipped engine could not find its resource (the same file the accessor opens, next to the executable)
@@ -89,7 +83,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 # Helpers first (inside-out), then the app.
-for h in "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle" "$APP/Contents/Helpers/$ENGINE_RES_NAME" "$APP/Contents/Helpers/qmc-engine" "$APP/Contents/Helpers/mm-synth"; do
+for h in "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle" "$APP/Contents/Helpers/$ENGINE_RES_NAME" "$APP/Contents/Helpers/qmc-engine"; do
   codesign --force --sign - "$h"
 done
 codesign --force --sign - "$APP/Contents/Helpers/mlx.metallib" 2>/dev/null || true

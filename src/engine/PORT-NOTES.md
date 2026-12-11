@@ -456,3 +456,25 @@ The mutation `codecWeightDType: ml.bits > 0 ? .bfloat16 : codecDType` fails the 
 Footprints re-measured with the fixed loader (`tools/bench/footprints.sh --family heartmula`; old = 0.6.0 numbers with the bf16-loaded codec, in brackets): the codec is the same 6.29 GB on disk, but resident as fp32 its stage peaks at
 13.83 / 13.84 GB at 30 s and 13.68 / 13.86 GB at 120 s (8 / 6 bit) [10.77 / 10.92 and 10.92 / 10.89]; 30 s resident together (8 bit) 18.77 GB [15.64]; 30 s wall 15.7 s / 16.6 s [18.0 / 17.1]; convert and disk sizes unchanged.
 The app's recommendation (`ModelSource.recommendedVariant`, `Footprints.swift`; the install sheet this was written for is gone) uses the new peaks (a 24 GB Mac still gets 8 bit: 13.68 + 8 headroom; 16 GB does not fit). The PORT-NOTES P7a footprint table above is the 0.6.0 measurement and is superseded by these numbers.
+
+# MiniMax Music 3 (B1-B9)
+
+Reference: diffusers modular pipeline @ dafe3733 (`.hermes/plans/research-minimax-mlx.md`); goldens `$QUANTUM_DEV_DATA/QMC/goldens/minimax3` (CPU fp32, `tools/goldens/minimax_capture.py`). Per-lot reports: `build/agents/minimax-{b1b2,b3b4,b5b6,b7b9}/REPORT.md`.
+
+## Pipeline and precisions
+- Stages never overlap: LM + depth decoder (plan) -> condition encoder + DiT (diffuse) -> vocoder (decode); only the frame hiddens and the latents cross a boundary. Product compute is bf16 for LM, depth decoder and DiT; the condition encoder, the Euler arithmetic and the vocoder are fp32.
+- bf16 DiT on the raw fp32 weights, velocity rms vs the fp32 goldens as a multiple of the reference's own bf16-vs-fp32 distance (12 witnesses: cond / uncond, two windows, steps 0 / 15 / 29): 0.986 - 1.007. The LM and depth decoder in bf16 are <= 1.1x (B3/B4 report). Same-seed 10 s render, bf16 vs fp32 compute: 43 s vs 98 s (plan 14 s vs 64 s, diffuse 26 s vs 31 s), both clean (no NaN, rms 0.12 / 0.07).
+- No windowed or chunked vocoder is needed: the largest window (689 latents) peaks at 8.5 GB MLX in the decode stage.
+
+## MiniMax Music 3 quantization (`MiniMaxRules`, `MiniMaxQuantTests`)
+Measured on the converted folders against the CPU fp32 goldens, teacher-forced (24 AR iterations of `ar_twowin`; DiT velocity at steps 0 / 15 / 29, both windows, cond and uncond). "x" = the module's error as a multiple of the reference's own bf16-vs-fp32 distance (`bf16.safetensors`); weight-only = fp32 compute on the quantized weights.
+| module | 8 bit | 6 bit | 4 bit | rule |
+|---|---|---|---|---|
+| LM layers, hidden / logits (weight-only) | 1.19x / 1.18x | 3.2x / 3.1x | 10.8x / 8.1x | variant's bits |
+| depth decoder layers, hidden / logits (weight-only) | 0.49x / 0.20x | 1.5x / 0.63x | 6.4x / 2.6x | **8 bits in every variant** (`depthMinBits`); its hidden states condition the DiT and its codes are sampled; shared by the variants |
+| DiT blocks, velocity (weight-only, worst of 12) | 0.29x | 0.80x | 3.3x | variant's bits, **never below 6** (`ditMinBits`) |
+Not quantized: embeddings, `lm_head` (sliced to the 16 385 rows the sampler can see: exact), norms, q/k-norm, the depth decoder's residual table, projection, position table and heads (bf16); the DiT's norms, biases, time embedding, 1x1 convs and `proj_in` / `proj_out` (fp32); the condition encoder and the vocoder (fp32, weight norm folded at load).
+The F64 tensor the vocoder note of B6 mentions is in the GOLDEN `vocoder.safetensors`, not in the model's `vocoder/` (header scan: 121 x F32); the converter still reads F64 and rounds it to fp32.
+Product (bf16 compute, quantized weights) rms vs the fp32 goldens, the bounds of `testQuantizedParityBounds` (= 1.5x these): LM hidden / logits q8 0.0294 / 0.0795, q6 0.0639 / 0.1624, q4 0.2115 / 0.4375 (the reference's bf16: 0.0195 / 0.0538); DiT worst velocity at steps 0 / 15 / 29: q8 0.0228 / 0.0425 / 0.0379, q6 and q4 0.0257 / 0.0531 / 0.0457 (4-bit DiT would be 0.053 / 0.138 / 0.116); depth q8 0.0056 / 0.0182 (the reference's bf16: 0.0081 / 0.0543).
+`testConverterEqualsQuantizeAtLoad`: the converted packed weights, scales and biases of five Linears (LM, depth, DiT) equal `quantized(raw)` bit for bit and give identical products; embeddings, norms, the sliced head, the DiT's fp32 tensors and the shared parts equal the raw bytes.
+q4 is lossy in the language model (10x the reference's own bf16 rounding in the hidden state): kept because the owner asked for it. Listening proxies of its renders: the 30 s song (seed 100) had far more energy above 16 kHz than the other variants (1e-3 vs <= 4e-6, centroid 5.7 kHz) and a 120 s song with other lyrics did not (2.4e-5, centroid 2.2 kHz); the LM changes the whole song, so the cause is not isolated and the owner should listen.

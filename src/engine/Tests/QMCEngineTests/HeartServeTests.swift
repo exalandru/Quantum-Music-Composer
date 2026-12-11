@@ -63,7 +63,7 @@ final class HeartServeTests: XCTestCase {
 
     func testReadyAndValidation() throws {
         let e = try start()
-        XCTAssertEqual(e.snapshot()[0]["families"] as? [String], ["acestep", "stableaudio3", "heartmula"])
+        XCTAssertEqual(e.snapshot()[0]["families"] as? [String], ["acestep", "stableaudio3", "heartmula", "minimax3"])
         let w = JobFixtures.placeholder("heartmula-3b", "heartmula-tokenizer")
         func expectInvalid(_ id: String, _ mutate: (inout [String: Any]) -> Void, contains: String) {
             var r = request(id, weights: w)

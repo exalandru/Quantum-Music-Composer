@@ -13,15 +13,9 @@ public enum StoreModels {
     public static let stableAudio3 = "sa3-medium"
     public static let heartMuLa = "heartmula-3b"
     public static let heartMuLaTokenizer = "heartmula-tokenizer"
-    public static let miniMax = "minimax-music3-gguf"
+    public static let miniMax = "minimax-music3"
     public static let rewriter = RewriterModelIds.stylus
 
-    /// The five GGUF files `mm-synth` expects, by their upstream names; the manifest's logical path is `gguf/<name>`.
-    public static let miniMaxFiles = [
-        "MiniMax-Music3-language_model-Q8_0.gguf", "MiniMax-Music3-rvq_depth_decoder-Q8_0.gguf", "MiniMax-Music3-transformer-Q8_0.gguf",
-        "MiniMax-Music3-condition_encoder-F32.gguf", "MiniMax-Music3-vocoder-F32.gguf",
-    ]
-    public static let miniMaxPathPrefix = "gguf/"
     public static let heartMuLaTokenizerPath = "tokenizer/tokenizer.json"
 
     /// The model ids a family variant reads.
@@ -41,6 +35,7 @@ public enum StoreModels {
         case aceStepSFT: return "sft"
         case stableAudio3: return "medium"
         case heartMuLa: return "happy-new-year"
+        case miniMax: return "music-3"
         default: return nil
         }
     }
@@ -255,15 +250,16 @@ public final class ModelSource {
     }
 
     /// The precision this Mac should use (QMC's RAM rule, `ModelFootprints.recommendation`): 8 bits when the measured peak plus
-    /// the headroom fits, else 6; nil for models without a measured footprint.
+    /// the headroom fits, else 6 (MiniMax-Music3: else 4); nil for models without a measured footprint.
     nonisolated static func recommendedVariant(_ e: QuantumStore.CatalogueEntry) -> QuantumStore.Variant? {
         guard let v = StoreModels.footprintVariant(e.modelId),
               let rec = ModelFootprints.recommendation(variant: v, ramBytes: ProcessInfo.processInfo.physicalMemory) else { return nil }
         switch rec {
         case .bits(8): return .q8
         case .bits(6): return .q6
+        case .bits(4): return .q4
         case .bits: return .q8
-        case .doesNotFit: return .q6
+        case .doesNotFit: return v == "music-3" ? .q4 : .q6
         }
     }
 

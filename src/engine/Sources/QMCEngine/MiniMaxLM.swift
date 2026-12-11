@@ -136,10 +136,10 @@ public final class MiniMaxGlobalLM {
             config: MiniMaxLMConfig.load(directory.appendingPathComponent("config.json")), files: safetensorsShards(in: directory), compute: compute)
     }
 
-    public init(config c: MiniMaxLMConfig, files: [URL], compute: DType) throws {
+    public init(config c: MiniMaxLMConfig, files: [URL], compute: DType, groupSize: Int = QuantRules.groupSize) throws {
         config = c
         self.compute = compute
-        let w = try Weights(files: files, model: "language_model")
+        let w = try Weights(files: files, groupSize: groupSize, model: "language_model")
         let wd = DType.bfloat16
         let p = "model."
         embed = try w.take(p + "embed_tokens.weight")
@@ -158,8 +158,12 @@ public final class MiniMaxGlobalLM {
         finalNorm = try w.take(p + "norm.weight")
         if w.has("lm_head.scales") { throw QMCError.config("a quantised lm_head is not supported (the converter keeps the head in bf16)") }
         let full = try w.take("lm_head.weight")
-        guard full.dim(0) >= MiniMaxAR.audioCodeOffset + MiniMaxAR.semanticVocab else { throw QMCError.shape("lm_head \(full.shape)") }
-        head = Lin(weight: contiguous(take(full, MLXArray(MiniMaxAR.allowedIDs), axis: 0)))
+        if full.dim(0) == MiniMaxAR.allowedIDs.count && full.dim(1) == MiniMaxAR.hidden {
+            head = Lin(weight: full)  // already sliced by the converter (rows in `allowedIDs` order)
+        } else {
+            guard full.dim(0) >= MiniMaxAR.audioCodeOffset + MiniMaxAR.semanticVocab else { throw QMCError.shape("lm_head \(full.shape)") }
+            head = Lin(weight: contiguous(take(full, MLXArray(MiniMaxAR.allowedIDs), axis: 0)))
+        }
         (ropeCos, ropeSin) = ropeTables(length: 1, headDim: c.headDim, base: c.ropeTheta)
         ropeLength = 1
         var all = [embed, finalNorm] + head.arrays

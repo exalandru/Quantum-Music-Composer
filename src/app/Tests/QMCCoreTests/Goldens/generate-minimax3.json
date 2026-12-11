@@ -23,17 +23,23 @@
   "weights" : {
     "models" : [
       {
-        "bits" : 0,
+        "bits" : 8,
         "files" : {
-          "gguf/MiniMax-Music3-condition_encoder-F32.gguf" : "<STORE>/blobs/sha256/1c/1cbe2b05dfc93f0ffa672ed96f55a685637e781366bc28a71823c48f58a4ebda",
-          "gguf/MiniMax-Music3-language_model-Q8_0.gguf" : "<STORE>/blobs/sha256/79/7938c4bee89f04e37a7f3f5c08640bf5b6736fae9931e12a34535ca882fe05e4",
-          "gguf/MiniMax-Music3-rvq_depth_decoder-Q8_0.gguf" : "<STORE>/blobs/sha256/51/51c387443f3b242ab4348340077065307e54cfcda0b19bccbdeb7a163c5fb8dd",
-          "gguf/MiniMax-Music3-transformer-Q8_0.gguf" : "<STORE>/blobs/sha256/4e/4e6e12b862974a3bd11eade2321902ce518b5dfbf806394e8dedb6c4a9197385",
-          "gguf/MiniMax-Music3-vocoder-F32.gguf" : "<STORE>/blobs/sha256/f9/f9c08b21adeddedea2a0795a884e8dacc4e4ffb828ede47a5ee46ee141609063"
+          "cond/model-00001.safetensors" : "<STORE>/blobs/sha256/69/690a92bbf014b7a1aca3deba83774f6a19ef2d54db000b7647a9bbdefee60e8d",
+          "depth/config.json" : "<STORE>/blobs/sha256/ee/ee4f8287a22819fa00556c4d0516220207a7d8414833c5c3ad2614b12bea8e75",
+          "depth/model-00001.safetensors" : "<STORE>/blobs/sha256/ab/ab88f8790d38646ffacc3dbb8f9cd84b31dcb78b9373e87b5a4aaaae333dd65e",
+          "dit/config.json" : "<STORE>/blobs/sha256/16/1602913783e5f24a712cc301b96fb31e3b671004ea2615b75ac9b00c6dd6ce0d",
+          "dit/model-00001.safetensors" : "<STORE>/blobs/sha256/bb/bbbf98fb5ea9f72742c851a2c2690563379214602c1a1a5c86af21193fe3c115",
+          "dit/qmc-model.json" : "<STORE>/blobs/sha256/01/0187b3d815d73dcf301976690c756b0deae423118052952eb543594c3337b3a2",
+          "lm/config.json" : "<STORE>/blobs/sha256/16/166bcd3f9b5c24df090eecb607b73455f4ca73cf884b6bb07f22a7f92d4efe9d",
+          "lm/model-00001.safetensors" : "<STORE>/blobs/sha256/3c/3c9086b8f85d4ef3965154e7d659b1379d934234faa48758a067bdd20c6544c1",
+          "lm/qmc-model.json" : "<STORE>/blobs/sha256/6d/6dcc9d7c3831ce88001907c09e5bee216a6edcea7796ebeaaf8baeee8693937c",
+          "tokenizer/tokenizer.json" : "<STORE>/blobs/sha256/45/455f8c44c62e5ee9a216e183116fa8b0d17bba90f6ea24f6d9e662ebb1de3c1d",
+          "vocoder/model-00001.safetensors" : "<STORE>/blobs/sha256/95/95467d55dcf129bd312f542a3816dfdd266967b35e4d6009292f11b7ff59f353"
         },
-        "groupSize" : 0,
-        "modelId" : "minimax-music3-gguf",
-        "variant" : "native"
+        "groupSize" : 64,
+        "modelId" : "minimax-music3",
+        "variant" : "q8"
       }
     ]
   }

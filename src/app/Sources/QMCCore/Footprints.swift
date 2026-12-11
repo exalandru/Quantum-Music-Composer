@@ -47,13 +47,15 @@ public enum ModelFootprints {
         ],
     ]
 
-    /// MiniMax Music 3 (interim runtime): the Q8 GGUF files as downloaded (nothing is converted), and the child process's peak
-    /// `phys_footprint` of the real 30 s run (P8: `done.peakFootprintGB`, M3 Ultra 96 GB, `tools/bench/footprints-minimax.json`). One precision only.
-    /// The five Q8 / F32 GGUF files of `minimax-music3-gguf` (sizes of the files at the revision QMC 0.3 pinned, `d4f7a64`).
-    public static let miniMaxQ8Bytes: Int64 = 12_822_947_200
-    public static let miniMaxPeakGB = 13.58
+    /// MiniMax-Music3 (store `minimax-music3`, engine family `minimax3`, `tools/bench/footprints-minimax.json`, M3 Ultra 96 GB): `ditBytes` = the
+    /// variant's own files (`lm/` + `dit/`), `sharedBytes` = the files every variant shares (`depth/`, `cond/`, `vocoder/`, `tokenizer/`);
+    /// `peakGB` = `generate*.peakFootprintGB` of the longest run measured, the process lifetime peak. q4 keeps the DiT at 6 bits.
     public static let minimax: [String: [Int: AceFootprint]] = [
-        "music-3": [8: AceFootprint(bits: 8, ditBytes: miniMaxQ8Bytes, sharedBytes: 0, peakGB: miniMaxPeakGB)],
+        "music-3": [
+            8: AceFootprint(bits: 8, ditBytes: 11_784_555_454, sharedBytes: 1_086_126_459, peakGB: 13.34),
+            6: AceFootprint(bits: 6, ditBytes: 9_444_133_268, sharedBytes: 1_086_126_459, peakGB: 11.68),
+            4: AceFootprint(bits: 4, ditBytes: 7_707_691_074, sharedBytes: 1_086_126_459, peakGB: 9.93),
+        ],
     ]
 
     static func table(_ variant: String) -> [Int: AceFootprint]? { acestep[variant] ?? stableaudio3[variant] ?? heartmula[variant] ?? minimax[variant] }
@@ -62,18 +64,21 @@ public enum ModelFootprints {
 
     public enum Recommendation: Equatable, Sendable {
         case bits(Int)
-        /// Not even 6 bits leaves the headroom: the peak that was measured at 6 bits.
+        /// Not even the smallest precision leaves the headroom: the peak that was measured at it (6 bits; 4 for MiniMax-Music3).
         case doesNotFit(peakGB: Double)
     }
 
     /// 8 bits when its peak plus the headroom fits the RAM, else 6, else does-not-fit. `ramBytes` is the physical memory
     /// (a "96 GB" Mac has 96 x 2^30 bytes).
     public static func recommendation(variant: String, ramBytes: UInt64) -> Recommendation? {
-        // MiniMax has one precision: when 8 does not fit there is no smaller one.
-        guard let tbl = table(variant), let p8 = tbl[8], let p6 = tbl[6] ?? (variant == "music-3" ? p8 : nil) else { return nil }
+        guard let tbl = table(variant), let p8 = tbl[8], let p6 = tbl[6] else { return nil }
         let ram = Double(ramBytes) / 1_073_741_824
         if p8.peakGB + headroomGB <= ram { return .bits(8) }
         if p6.peakGB + headroomGB <= ram { return .bits(6) }
+        // MiniMax-Music3 also has a 4-bit variant (the language model at 4 bits; clearly lossier)
+        if let p4 = tbl[4] {
+            return p4.peakGB + headroomGB <= ram ? .bits(4) : .doesNotFit(peakGB: p4.peakGB)
+        }
         return .doesNotFit(peakGB: p6.peakGB)
     }
 }

@@ -12,11 +12,9 @@ final class Server: @unchecked Sendable {
     private var currentPart: String?
     let pipeline = ResidentPipeline()
     let rewriter = ResidentRewriter()
-    private var currentScratch: String?
-    private var currentChild: pid_t = 0
 
     func run() {
-        Out.emit(["event": "ready", "protocol": 1, "pid": Int(getpid()), "families": GenerateRequest.families + (MiniMax.synth == nil ? [] : ["minimax3"])])
+        Out.emit(["event": "ready", "protocol": 1, "pid": Int(getpid()), "families": GenerateRequest.families + ["minimax3"]])
         startOrphanWatch()
         while let line = readLine(strippingNewline: true) {
             handle(line)
@@ -44,17 +42,9 @@ final class Server: @unchecked Sendable {
         if let p { try? FileManager.default.removeItem(atPath: p) }
     }
 
-    func setScratch(_ p: String?) { lock.lock(); currentScratch = p; lock.unlock() }
-    /// The `mm-synth` child being run (its pid is its process group id), `nil` between takes.
-    func setChild(_ pid: pid_t?) { lock.lock(); currentChild = pid ?? 0; lock.unlock() }
-
-    /// The engine is leaving without finishing its request (SIGTERM, parent gone): the take being written goes, and so does a
-    /// running `mm-synth` with everything in its group. The child never outlives the engine.
+    /// The engine is leaving without finishing its request (SIGTERM, parent gone): the take being written goes.
     func abandon() {
-        lock.lock(); let c = currentChild; let s = currentScratch; lock.unlock()
-        if c > 0 { killpg(c, SIGKILL) }
         removePart()
-        if let s { try? FileManager.default.removeItem(atPath: s) }
     }
 
     var shouldStop: Bool { lock.lock(); defer { lock.unlock() }; return cancelRequested || quitRequested }
@@ -133,7 +123,7 @@ final class Server: @unchecked Sendable {
         return err("runtime", "\(error)")
     }
 
-    private func makeHooks(_ id: String) -> ACEHooks {
+    func makeHooks(_ id: String) -> ACEHooks {
         var hooks = ACEHooks()
         hooks.isCancelled = { self.shouldStop }
         hooks.loading = { Out.emit(["event": "loading", "id": id, "component": $0]) }

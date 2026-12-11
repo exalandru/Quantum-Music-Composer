@@ -28,19 +28,23 @@ public final class MiniMaxDepthDecoder {
 
     /// `rvq_depth_decoder/diffusion_pytorch_model.safetensors`.
     public convenience init(directory: URL, compute: DType = .bfloat16) throws {
-        let cfg = directory.appendingPathComponent("config.json")
+        try Self.validate(config: directory.appendingPathComponent("config.json"))
+        try self.init(files: safetensorsShards(in: directory), compute: compute)
+    }
+
+    /// `rvq_depth_decoder/config.json` is the shape this port implements.
+    public static func validate(config cfg: URL) throws {
         if let d = try? Data(contentsOf: cfg), let j = try JSONSerialization.jsonObject(with: d) as? [String: Any] {
             guard j["hidden_size"] as? Int == MiniMaxAR.hidden, j["num_layers"] as? Int == Self.layerCount, j["num_attention_heads"] as? Int == Self.heads,
                 j["intermediate_size"] as? Int == 6144, j["audio_vocab_size"] as? Int == MiniMaxAR.audioVocab, j["num_codebooks"] as? Int == MiniMaxAR.codebooks,
                 j["max_position_embeddings"] as? Int == 16
             else { throw QMCError.config("rvq_depth_decoder/config.json is not the MiniMax Music 3 depth decoder shape") }
         }
-        try self.init(files: safetensorsShards(in: directory), compute: compute)
     }
 
-    public init(files: [URL], compute: DType) throws {
+    public init(files: [URL], compute: DType, groupSize: Int = QuantRules.groupSize) throws {
         self.compute = compute
-        let w = try Weights(files: files, model: "rvq_depth_decoder")
+        let w = try Weights(files: files, groupSize: groupSize, model: "rvq_depth_decoder")
         let wd = DType.bfloat16
         audioEmbeddings = try w.take("audio_embeddings.weight")
         projection = try Lin(w, "projection", bias: false, dtype: wd)

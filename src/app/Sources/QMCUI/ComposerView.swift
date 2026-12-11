@@ -47,6 +47,14 @@ struct ComposerView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 2)
+            if let note = Catalogue.info(app.draft.family).usageNote {
+                Text(note)
+                    .font(Theme.fontXS()).foregroundStyle(Theme.faint)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 2)
+                    .accessibilityIdentifier("composer.usageNote")
+            }
         }
         .padding(Theme.s3)
         .anchorFrame("modelHeader")

@@ -72,7 +72,7 @@ final class PathsSettingsCatalogueTests: XCTestCase {
         XCTAssertEqual(StoreModels.ids(family: .acestep, variant: "sft"), ["acestep-15-xl-sft"])
         XCTAssertEqual(StoreModels.ids(family: .stableaudio3, variant: "medium"), ["sa3-medium"])
         XCTAssertEqual(StoreModels.ids(family: .heartmula, variant: "happy-new-year"), ["heartmula-3b", "heartmula-tokenizer"])
-        XCTAssertEqual(StoreModels.ids(family: .minimax3, variant: "music-3"), ["minimax-music3-gguf"])
+        XCTAssertEqual(StoreModels.ids(family: .minimax3, variant: "music-3"), ["minimax-music3"])
         // with turbo installed, SFT misses its own model (the shared parts are inside each model)
         XCTAssertEqual(Catalogue.missingModels(family: .acestep, variant: "sft", installed: ["acestep-15-xl-turbo"]), ["acestep-15-xl-sft"])
         XCTAssertEqual(Catalogue.missingModels(family: .heartmula, variant: "happy-new-year", installed: ["heartmula-3b"]), ["heartmula-tokenizer"])
@@ -144,7 +144,7 @@ final class PathsSettingsCatalogueTests: XCTestCase {
     func testPickerGroupOrderAndSpeedNoteAndHeartMuLaSize() {
         XCTAssertEqual(Catalogue.families.map(\.family), [.acestep, .minimax3, .stableaudio3, .heartmula],
                        "picker groups as drawn: ACE-Step, MiniMax, Stable Audio 3, HeartMuLa")
-        XCTAssertEqual(Catalogue.variant(.minimax3, "music-3")?.speedNote, "slow (~6× real time)")
+        XCTAssertEqual(Catalogue.variant(.minimax3, "music-3")?.speedNote, "slow (~4.5× real time)")
         XCTAssertNil(Catalogue.variant(.acestep, "sft")?.speedNote)
         let heart = Catalogue.variant(.heartmula, "happy-new-year")!
         XCTAssertEqual(heart.id, "happy-new-year")

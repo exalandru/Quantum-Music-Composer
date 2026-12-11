@@ -82,7 +82,7 @@ final class StoreUITests: XCTestCase {
         m.shutdown()
     }
 
-    func testMiniMaxSendsTheFiveGGUFAsLogicalPaths() async throws {
+    func testMiniMaxSendsItsStoreModelAsLogicalPaths() async throws {
         let log = try UISupport.tempRoot().appendingPathComponent("commands.log")
         let (m, root) = try await makeModel(installed: [StoreModels.miniMax], log: log)
         m.selectModel(.minimax3, "music-3")
@@ -95,8 +95,10 @@ final class StoreUITests: XCTestCase {
         XCTAssertEqual(cmd["family"] as? String, "minimax3")
         let ms = try models(of: cmd)
         XCTAssertEqual(ms.count, 1)
-        XCTAssertEqual(ms[0]["modelId"] as? String, "minimax-music3-gguf")
-        XCTAssertEqual((ms[0]["files"] as? [String: String])?.keys.sorted(), StoreModels.miniMaxFiles.map { "gguf/" + $0 }.sorted())
+        XCTAssertEqual(ms[0]["modelId"] as? String, "minimax-music3")
+        XCTAssertEqual(ms[0]["variant"] as? String, "q8"); XCTAssertEqual(ms[0]["bits"] as? Int, 8)
+        let paths = ((ms[0]["files"] as? [String: String]) ?? [:]).keys
+        for part in ["lm", "dit", "depth", "cond", "vocoder", "tokenizer"] { XCTAssertTrue(paths.contains { $0.hasPrefix(part + "/") }, part) }
         try assertFilesAreStoreBlobs(ms, root: root)
         XCTAssertNil((cmd["weights"] as? [String: Any])?["gguf"], "the {gguf: dir} form is gone")
         m.shutdown()

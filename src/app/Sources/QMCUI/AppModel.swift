@@ -22,7 +22,7 @@ public struct TakeProgress: Equatable {
     public var steps: Int
     /// When each take index first reported progress (for the time-left estimate).
     public var started: [Int: Date] = [:]
-    /// MiniMax Music 3 reports three phases of very different length (planning, synthesis, decoding): no estimate can come from the
+    /// MiniMax-Music3 reports three phases of very different length (planning, synthesis, decoding): no estimate can come from the
     /// steps of one of them, so none is given.
     public var phased = false
 

@@ -48,9 +48,9 @@ public struct FamilyInfo: Equatable, Sendable, Identifiable {
     public var promptLabel: String
     public var promptPlaceholder: String
     public var promptHelp: String
-    /// Set for a family served by an interim runtime (MiniMax Music 3, plan D9). Licences are the store's: the Models sheet shows them
-    /// from the catalogue and the model manifest.
-    public var interimNote: String? = nil
+    /// What a family's licence asks the app to say next to the composer (MiniMax-Music3: its Acceptable Use Policy). The licence text itself
+    /// is the store's: the Models sheet shows it, and the user accepts it before the first download.
+    public var usageNote: String? = nil
     public var variants: [Variant]
     var defaultVariantID: String
     /// `true` when the family cannot sing (no lyrics, no instrumental switch): lyrics are kept but unused.
@@ -149,17 +149,17 @@ public enum Catalogue {
                         memoryGB: [8: 12.99, 6: 11.98], memoryMeasured: true),
             ], defaultVariantID: "sft"),
         FamilyInfo(
-            family: .minimax3, label: "MiniMax Music 3",
+            family: .minimax3, label: "MiniMax-Music3",
             fields: [.lyrics, .instrumental, .bpm, .key, .duration],
             promptLabel: "Description",
             promptPlaceholder: "Global Metadata\nBasic Attributes: bpm is 100. key is D, and scale is minor. "
                 + "Synthwave, instrumental.\nGlobal Emotional Progression: …\nArrangement\nPrimary: …",
             promptHelp: "A description of the song, 4600 characters at most. The trained format is a structured "
                 + "caption; tempo and key come from their fields. Lyrics take section tags like [Verse].",
-            interimNote: "MiniMax Music 3 runs on its own bundled runtime until our engine supports it: the weights are used as published "
-                + "(8 bits), no conversion. About 6× real time on this Mac: a 3-minute song takes ~18 minutes.",
+            usageNote: "MiniMax-Music3 is used under its Acceptable Use Policy: no infringing, harmful or deceptive content, no impersonation "
+                + "of a person without their consent, no military use; say that music is machine-generated when you publish it.",
             variants: [
-                Variant(id: "music-3", label: "Music 3 (Q8)", summary: "complete songs up to six minutes",
+                Variant(id: "music-3", label: "Music 3", summary: "complete songs up to six minutes",
                         defaults: ["steps": .int(30), "lmCfg": .double(1.5), "ditCfg": .double(1.7),
                                    "topK": .int(50)],
                         controls: [control("steps", "Diffusion steps", .int, 4, 60, 1,
@@ -167,7 +167,8 @@ public enum Catalogue {
                                    control("lmCfg", "Planner guidance", .float, 1, 4, 0.1, ""),
                                    control("ditCfg", "Synthesis guidance", .float, 1, 4, 0.1, ""),
                                    control("topK", "Planner top-k", .int, 1, 200, 1, "")], maxDuration: 360,
-                        speedNote: "slow (~6× real time)", memoryGB: [8: ModelFootprints.miniMaxPeakGB], memoryMeasured: true),
+                        speedNote: "slow (~4.5× real time)",
+                        memoryGB: [8: 13.34, 6: 11.68, 4: 9.93], memoryMeasured: true),
             ], defaultVariantID: "music-3"),
         FamilyInfo(
             family: .stableaudio3, label: "Stable Audio 3",

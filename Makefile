@@ -3,18 +3,17 @@ DIST := $(ROOT)/dist
 APP := $(DIST)/Quantum Music Composer.app
 INSTALL := /Applications/Quantum Music Composer.app
 
-.PHONY: help app dmg install run test test-app test-engine mm dmg-background dmg-preview app-icon clean
+.PHONY: help app dmg install run test test-app test-engine dmg-background dmg-preview app-icon clean
 
 help:
 	@printf '%s\n' \
-		'make app            Build dist/Quantum Music Composer.app (app, engine, MiniMax runtime; ad-hoc signed)' \
+		'make app            Build dist/Quantum Music Composer.app (app, engine; ad-hoc signed)' \
 		'make dmg            Package the app into dist/Quantum-Music-Composer-<version>.dmg' \
 		'make install        Copy the app to /Applications (refuses while it is running)' \
 		'make run            Build and open the app' \
 		'make test           Run the app and engine test suites (the engine suite takes a long time)' \
 		'make test-app       Run the app test suite only (stub engine, a few minutes)' \
 		'make test-engine    Run the engine test suite only (parity against goldens, see tools/goldens)' \
-		'make mm             Build the MiniMax Music 3 runtime alone (needs git and cmake)' \
 		'make dmg-background Re-render the disk image background (rare)' \
 		'make app-icon       Repack icon.icns from assets/icons/png (rare)' \
 		'make clean          Remove dist/ and the SwiftPM build directories'
@@ -45,10 +44,6 @@ test-app:
 # were captured without it. Never run `swift test` under `timeout` or `&`: the guard kills the whole process tree.
 test-engine:
 	cd "$(ROOT)/src/engine" && swift build --product qmc-engine && MLX_CONV_WINOGRAD=0 TEST_TIMEOUT_S=$${TEST_TIMEOUT_S:-3000} TEST_MEM_LIMIT_GB=$${TEST_MEM_LIMIT_GB:-60} "$(ROOT)/scripts/swift-test-guarded.sh"
-
-# MiniMax Music 3: ggml with Metal, one static executable (build/native/mm-synth). `make app` builds it too.
-mm:
-	"$(ROOT)/scripts/build-mm.sh"
 
 # The disk image's background. NOT part of `dmg`: the rendered PNGs are committed, so packaging needs no Python
 # and produces the same bytes everywhere. Run it only after editing the artwork, and commit the result.

@@ -4,16 +4,14 @@ The app (`QMCCore.EngineHost`) talks to one persistent `qmc-engine --serve` proc
 object per line, UTF-8, `\n`-terminated. **stdout carries protocol lines only**; logs go to stderr (the host
 redirects them to `<data>/logs/engine.log`). Modelled on Quantum Image Studio's `src/engine/PROTOCOL.md`.
 This file is the contract as built (moved from `.hermes/plans/PROTOCOL-draft.md`; the differences are listed at the end).
-Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium) and `heartmula` (3B happy-new-year + HeartCodec), and `minimax3` (MiniMax Music 3, interim: the engine runs the bundled `mm-synth` as a child process; see item 12). Conversion is an offline tool (`qmc-engine convert …`, § Offline conversion), not a `--serve` request. Every other family answers `error` `invalid` "… not built yet".
+Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium) and `heartmula` (3B happy-new-year + HeartCodec), and `minimax3` (MiniMax Music 3, the engine's own MLX pipeline; item 12). Conversion is an offline tool (`qmc-engine convert …`, § Offline conversion), not a `--serve` request. Every other family answers `error` `invalid` "… not built yet".
 
 ## Lifetime
 - Spawned with `posix_spawn` in its own process group (`POSIX_SPAWN_SETPGROUP`); prints `ready` first.
 - Exits (0) on `quit`, on stdin EOF, when `getppid() == 1` (polled every 2 s), on `SIGTERM` (the take being written is removed
   first). The host owns the idle policy (sends `unload` after the Settings delay). Never outlives the app.
 - `quit` / EOF while a request runs: the request ends `cancelled` (finished takes stay), then the process exits 0.
-- Host stop sequence: `quit`, then `SIGTERM` to the group after 3 s, `SIGKILL` after 10 s. A running `mm-synth` child is in its own
-  group (item 12); it does not need the host's group kill: the engine kills it on `quit` / EOF / `SIGTERM` / parent gone, and a
-  watchdog in the child's group does so if the engine itself is `SIGKILL`ed.
+- Host stop sequence: `quit`, then `SIGTERM` to the group after 3 s, `SIGKILL` after 10 s.
 - A request is accepted again **before** its terminal event is written: a host that sends the next request on seeing `done` /
   `cancelled` / `error` never gets `busy`.
 
@@ -23,7 +21,7 @@ Built and witnessed: families `acestep` (`turbo`, `sft`), `stableaudio3` (Medium
 |---|---|
 | `generate` | One request, one or more takes (seeds). One GPU job at a time: `error` `busy` (with the new request's `id`) otherwise. |
 | `enhance` | Rewrite the description of a request for a target family with the local rewriter LLM (Stylus 4B, the store's `stylus-4b`, or a developer's custom folder; thinking off). One GPU job at a time like `generate` (`busy`). See § enhance. |
-| `cancel` `{id}` | Cooperative: between load phases, planner tokens, diffusion steps, VAE chunks. For `minimax3`: `SIGTERM` to the child's process group, `SIGKILL` after 5 s; the terminal event is written when the group is gone. Stale or unknown id ignored. |
+| `cancel` `{id}` | Cooperative: between load phases, planner tokens, diffusion steps, VAE chunks. For `minimax3`: between AR frames, diffusion steps and decoder windows. Stale or unknown id ignored. |
 | `unload` | Release every resident model (`Memory.clearCache()`), answer `unloaded`. While a request runs: `error` `busy` without `id`, nothing released. |
 | `quit` | Exit after the current boundary; a running request ends `cancelled`. |
 
@@ -36,7 +34,7 @@ A line that is not a JSON object with a `cmd` → `error` `invalid` without `id`
 | `id` | string | yes | echoed on every event |
 | `family` | `acestep` \| `stableaudio3` \| `heartmula` \| `minimax3` | yes | any other family → `error` `invalid` |
 | `variant` | `turbo` \| `sft` (acestep) | acestep | |
-| `weights` | object | yes | The files of the models the job needs: the store form `{"models": [...]}` (§ `weights`), or one of the raw parity forms (§ `weights`, raw forms). MiniMax: the store form with model `minimax-music3-gguf` (§ `weights`, MiniMax). A file the job does not name, or that is not on disk → `error` `weights` naming its logical path; a malformed object, or the retired `{converted, shared}` form and the retired MiniMax `{gguf: <dir>}` form → `error` `invalid`. The engine never downloads |
+| `weights` | object | yes | The files of the models the job needs: the store form `{"models": [...]}` (§ `weights`), or one of the raw parity forms (§ `weights`, raw forms). MiniMax: the store form with model `minimax-music3`, or the raw form `{snapshot}` (§ `weights`, MiniMax). A file the job does not name, or that is not on disk → `error` `weights` naming its logical path; a malformed object, or the retired `{converted, shared}` form and the retired MiniMax `{gguf: <dir>}` form → `error` `invalid`. The engine never downloads |
 | `prompt` | string | yes* | description / tags / style; ≤ the family's limit (`*` may be empty for acestep when lyrics are given; both empty → `invalid`). Limits, § Description limits |
 | `lyrics` | string | no | ≤ 4096; ignored by instrumental-only families. `instrumental` with empty lyrics sends `[Instrumental]` as the lyrics (as QMC 0.3) |
 | `instrumental` | bool | no | default false |
@@ -81,6 +79,7 @@ The real-weight serve suites (`ServeProtocolTests`, `SA3ServeTests`, `HeartServe
 - acestep: `{"root": <Ace-Step1.5 snapshot>, "dit": <variant snapshot>, "planner": <acestep-5Hz-lm-4B snapshot, only needed when the planner runs>}`.
 - stableaudio3: `{"snapshot": <stable-audio-3-medium snapshot, with t5gemma-b-b-ul2/>}`.
 - heartmula: `{"mula": <HeartMuLa-oss-3B-happy-new-year snapshot>, "codec": <HeartCodec-oss-20260123 snapshot>, "gen": <HeartMuLaGen snapshot>}`.
+- minimax3: `{"snapshot": <MiniMaxAI/MiniMax-Music3 snapshot: language_model/, rvq_depth_decoder/, transformer/, condition_encoder/, vocoder/, tokenizer/>}`.
 - Their files are validated first (`error` `weights` naming the file; headers complete).
 
 ## Offline conversion (CLI only, not a `--serve` request)
@@ -89,6 +88,7 @@ The real-weight serve suites (`ServeProtocolTests`, `SA3ServeTests`, `HeartServe
 
 - acestep: `qmc-engine convert --variant turbo|sft --part dit|shared|all --bits 8|6|4 --out DIR [--root Ace-Step1.5-snapshot --dit variant-snapshot --planner lm-4B-snapshot]`. `dit`: `out` is the DiT directory; `shared`: `text_encoder/`, `condition/`, `vae/`, `planner/` (weights + tokenizer files), `silence_latent.safetensors`; `all`: `out/dit` and `out/shared` plus a top-level manifest with `part: "all"`.
 - stableaudio3: `qmc-engine convert --family stableaudio3 --part dit|shared|all --bits 8|6|4 --out DIR [--snapshot DIR]`. `dit`: `model.model.*` (24 blocks, quantized per PORT-NOTES), the conditioner tables, `model_config.json` (the per-layer local-embedding MLP is folded into one constant, `local_embed_const`); `shared`: `text_encoder/` (T5Gemma encoder bf16 + tokenizer files) and `decoder/` (SAME-L decoder, weight norm folded; the bottleneck `running_std`), not quantized.
+- minimax3: `qmc-engine convert --family minimax3 --part variant|shared|all [--bits 8|6|4] --out DIR [--snapshot DIR]`. `variant`: `lm/` (the 36 layers' Linears at `bits`; embeddings, norms, q/k-norm bf16; `lm_head` sliced to the 16 385 rows the sampler can see, bf16) and `dit/` (the 36 blocks' Linears at `max(bits, 6)`; everything else fp32); `shared`: `depth/` (the 4 layers' Linears at 8 bits, the rest bf16), `cond/` and `vocoder/` (fp32, weight norm kept), `tokenizer/`; `all` = both, in one folder. Each tensor part writes `model-NNNNN.safetensors` (about 1 GB) and `qmc-model.json`; `config.json` of the official folders is copied. Rules and their measurements: PORT-NOTES.md "MiniMax Music 3 quantization".
 - heartmula: `qmc-engine convert --family heartmula --part lm|codec|all --bits 8|6|4 --out DIR [--mula DIR --codec DIR --gen DIR]`. `lm`: the Linears of the 28 + 3 layers at `bits`, everything else bf16; `codec`: the decoder half of HeartCodec, fp32, weight norm folded, the encoder and the EMA state dropped.
 - `convert_progress.component`: `dit` \| `text_encoder` \| `condition` \| `vae` \| `planner` \| `silence_latent` \| `decoder` \| `lm` \| `codec`.
 - `qmc-model.json`: `{format, family, variant, part, bits, group: 64, sourceRevision: {repo: revision}, files: [{name, bytes}], tensors: [{name, file, dtype, shape, quantized}], createdBy}` (heartmula `codec`: `bits` 0 and `estimatorDType`). The engine reads it only for the facts listed under `weights`.
@@ -129,13 +129,13 @@ Errors: `invalid`, `weights`, `busy` (another request is running), `runtime` wit
 
 | `event` | Fields | When |
 |---|---|---|
-| `ready` | `protocol: 1`, `pid`, `families` (`["acestep", "stableaudio3", "heartmula"]`, plus `"minimax3"` when the `mm-synth` runtime is configured, item 12) | once |
-| `loading` / `loaded` | `id`, `component` (`planner` \| `text_encoder` \| `condition` \| `dit` \| `vae`; stableaudio3: `text_encoder` \| `dit` \| `decoder`; heartmula: `lm` \| `codec`; enhance: `rewriter`; minimax3: none), `seconds` (loaded) | component not resident |
+| `ready` | `protocol: 1`, `pid`, `families` (`["acestep", "stableaudio3", "heartmula", "minimax3"]`) | once |
+| `loading` / `loaded` | `id`, `component` (`planner` \| `text_encoder` \| `condition` \| `dit` \| `vae`; stableaudio3: `text_encoder` \| `dit` \| `decoder`; heartmula: `lm` \| `codec`; enhance: `rewriter`; minimax3: `language_model` \| `diffusion_transformer` \| `vocoder`), `seconds` (loaded) | component not resident |
 | `stage` | `id`, `stage` (`plan` \| `encode` \| `diffuse` \| `decode`; heartmula: `encode` \| `generate` \| `decode`; enhance: `rewrite`), `take` (0-based; only `diffuse`, `generate` and `decode`; every stage of minimax3 carries it) | phase change |
 | `progress` | `id`, `stage`, `step`, `steps`, `take` (diffuse/decode) | `plan`: every 8 planner tokens, `step` = tokens so far in the phase, `steps` = 0 in phase 1 (unknown) and the number of codes (5 × duration) in phase 2. `diffuse`: after each step, 1-based, `steps` total. `decode`: before each VAE chunk, `step` = chunk index (0-based), `steps` = chunk count |
 | `planned` | `id`, `meta` (`bpm`, `key`, `timeSignature` (int), `duration`, `language`, `caption`, `lyrics`, `plannedOnce: true`) | after the planner (only when it ran). `lyrics` are the lyrics sent to the DiT (the planner does not rewrite them) |
 | `take` | `id`, `take`, `seed`, `out`, `seconds`, `duration` (audio s), `sampleRate` | one take written |
-| `done` | `id`, `seconds`, `peakMemoryGB` (MLX), `peakFootprintGB` (kernel lifetime peak of `phys_footprint` of the process) | all takes written. minimax3: no `peakMemoryGB`. An `enhance` answered without reading the weights (description already full) carries neither peak |
+| `done` | `id`, `seconds`, `peakMemoryGB` (MLX), `peakFootprintGB` (kernel lifetime peak of `phys_footprint` of the process) | all takes written. minimax3: `peakMemoryGB` = the largest of the three stage peaks (MLX), the stage peaks go to stderr. An `enhance` answered without reading the weights (description already full) carries neither peak |
 | `convert_progress` / `converted` | only of the offline CLI (`qmc-engine convert …`), never on `--serve` | see § Offline conversion |
 | `cancelled` | `id`, `completed` (take indices written) | cancel / quit honoured; finished takes stay, `.part` removed |
 | `error` | `id`?, `code` (`busy` \| `invalid` \| `weights` \| `runtime` \| `internal`), `message`, `completed` | failure, same cleanup |
@@ -150,13 +150,13 @@ Exactly one terminal event per accepted request (`done` | `cancelled` | `error`)
   → one DiT solve and one VAE decode per take. DiT + VAE stay resident between requests of the same variant that do not use the planner;
   with the planner on (the default) the DiT is reloaded each request (0.1–2 s from the page cache). Switching `turbo`/`sft` swaps the DiT
   only (the VAE stays); the text encoder, the condition modules and the planner are never resident between requests. `unload` releases all.
-- **The rewriter** (Stylus 4B, the store's `stylus-4b` at q8) has its own slot beside the music family's. Rule (`RewriterResidency`): it stays resident after an `enhance` only where the largest music peak (14.0 GB: HeartMuLa 8 bit 13.86, MiniMax's child
+- **The rewriter** (Stylus 4B, the store's `stylus-4b` at q8) has its own slot beside the music family's. Rule (`RewriterResidency`): it stays resident after an `enhance` only where the largest music peak (14.0 GB: HeartMuLa 8 bit 13.86, MiniMax's plan stage
   13.58, ACE-Step SFT 12.99; the app's `ModelFootprints`) **plus the rewriter's own peak (9.2 GB) plus the 8 GB the app keeps free** fits the physical memory: 31.2 GB, so from 32 GB up; below that an `enhance` first unloads the music
   family and unloads the rewriter when it is done, and a `generate` unloads the rewriter first. `unload` always releases it. Measured on Stylus 4B q8 (the local `Stylus-4B-q8` quant, the files of the store's `stylus-4b` q8; 7.4 GB on disk; release build, M3 Ultra 96 GB, a fresh engine process per target, one greedy `enhance` each, load included, `build/agents/gemma-out/measure.py`): `done` `peakMemoryGB` (MLX) 8.16 (acestep), 8.50 (stableaudio3), 8.16 (heartmula), 8.17 (minimax3); `peakFootprintGB` 8.73, 9.10, 8.70, 8.71. What the rewriter adds to a music family's peak when both are resident was measured with an earlier 4-bit rewriter (+4.3–4.8 GB: ACE-Step SFT 20 s 11.17 → 15.64 GB; HeartMuLa 13.34 → 18.18; Stable Audio 5.12 → 9.45) and **not re-measured with Stylus**; the rule above uses the q8 peak of the rewriter alone, which is the conservative bound.
 - **stableaudio3**: per request: `stage` `encode` → the T5Gemma encoder loads, encodes, is released → DiT + decoder (if not resident) → per take: `diffuse` (one progress event per step), `decode` (one progress event per decoder chunk of 128 latents, `step` = chunk index, `steps` = chunk count), `take`. DiT and decoder stay resident between requests of this family (1.5 GB + 0.85 GB); another family's request or `unload` releases them. No planner: no `plan` stage, no `planned` event.
 
-## MiniMax Music 3 (interim, plan D9)
-See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the bundled static `mm-synth` as a child process of the engine; replaced by the MLX port without a protocol change.
+## MiniMax Music 3
+See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the engine's own MLX pipeline (`MiniMaxPipeline`); `weights` is the store model `minimax-music3` (logical paths `lm/`, `dit/`, `depth/`, `cond/`, `vocoder/`, `tokenizer/`) or the raw official snapshot `{snapshot}`.
 
 ## Changes from the draft
 1. `weights` for acestep: the raw form is `{root, dit, planner}` (three snapshots), not one `root`; the product form is the store file map (item 14).
@@ -193,37 +193,32 @@ See item 12 of *Changes from the draft*: `family: "minimax3"`, served by the bun
     dtype and never derives it from the LM's `bits`; the former rule "`bits` of lm and codec must be equal" is gone, so one codec part pairs with an LM of any precision.
     A codec manifest without `estimatorDType` or with `bits` > 0 (the 0.6.0 format, stamped with the LM's bits) is refused with `error` `weights`.
     `convert --part codec` ignores `bits` for the manifest (it still must be 8, 6 or 4 to be a valid request). No other family's manifest has `estimatorDType`.
-12. P8: family `minimax3` (MiniMax Music 3, Q8 GGUF), interim runtime (plan D9). Additions only; nothing was removed or renamed.
-    - **The runtime.** The engine stays the app's single process. `minimax3` is served by running `mm-synth` (minimaxmusic.cpp, static, Metal) as a **child of the engine**, one process
-      per take; the app never spawns it. The host gives the path in the engine's environment: `QMC_MM_SYNTH=<absolute path>` (the app: `Contents/Helpers/mm-synth`; a checkout:
-      `build/native/mm-synth` from `make mm`). `ready.families` lists `minimax3` **only when `QMC_MM_SYNTH` is an executable file**; without it a `minimax3` request answers `error` `runtime`
-      "The MiniMax Music 3 runtime (mm-synth) was not found…". The one MiniMax-specific environment variable; `QMC_MLX_METALLIB` does not apply.
-    - **No conversion.** The weights are the Q8 GGUF set 0.3 used, as downloaded (`Serveurperso/MiniMax-Music3-GGUF` at `d4f7a6402a4ca10c8b3ca2f648c8a46c103558bc`): `weights: {"models": [{modelId: "minimax-music3-gguf", variant: "native", bits: 0, groupSize: 0, files: {"gguf/<file name>": <abs path>, …}}]}` (A1b), the five logical paths `gguf/` +
-      `MiniMax-Music3-language_model-Q8_0.gguf`, `…rvq_depth_decoder-Q8_0.gguf`, `…transformer-Q8_0.gguf`, `…condition_encoder-F32.gguf`, `…vocoder-F32.gguf`. A missing file, or one that does not start
-      with `GGUF`, → `error` `weights` naming it. The engine builds a *view directory* `<temp>/qmc-engine-<pid>/views/minimax3-<id>/` of symlinks with the five names `mm-synth --models` expects (D9), removed when the request ends. There is no conversion for this family.
+12. P8: family `minimax3` (MiniMax Music 3). Additions only. First served by the bundled `mm-synth` (minimaxmusic.cpp) as a child process; since B7 by the engine itself, with no protocol change except what is listed here (the `mm-synth` runtime, `QMC_MM_SYNTH` and the GGUF weights are gone).
+    - **The pipeline** (`MiniMaxPipeline`, diffusers @ dafe3733 ported): three stages that never overlap in memory. *plan*: the global LM (Qwen3-8B) and the depth decoder write the 25 Hz frame hiddens
+      (CFG 1.5, top-k 50, 9000 frames = 360 s at most, 5000 prompt tokens at most); both are released when it ends. *diffuse*: the condition encoder and the DiT (36 blocks, 30 Euler steps, CFG 1.7, windows of
+      200 frames / hop 100 with a 172-latent overlap) turn the hiddens into latents; the DiT is released when it ends. *decode*: the Flow-VAE decoder turns the latents into audio. Native 44.1 kHz stereo (no resampling).
+      LM, depth decoder and DiT compute in bf16 (measured against the reference's own bf16, build/agents/minimax-b7b9/REPORT.md); the condition encoder, the sampler arithmetic and the vocoder are fp32.
+      The take's seed seeds the LM draws (Exp(1), MLX key) and one MLX key per DiT window; a seed reproduces a take on this engine, not on the PyTorch reference.
+    - **Weights.** `weights: {"models": [{modelId: "minimax-music3", variant: "q8"|"q6"|"q4", bits, groupSize: 64, files: {…}}]}`, logical paths `lm/{config.json, qmc-model.json, model-*.safetensors}`,
+      `dit/{config.json, qmc-model.json, model-*.safetensors}`, `depth/{…}`, `cond/{…}`, `vocoder/{…}`, `tokenizer/{tokenizer.json, tokenizer_config.json}`. The LM and the DiT carry the variant's bits
+      (the DiT never below 6, `MiniMaxRules.ditMinBits`); the depth decoder is 8-bit in every variant and `cond`, `vocoder`, `tokenizer` are shared (`bits` 0 in their `qmc-model.json`). A `qmc-model.json` whose bits do not match the job →
+      `error` `weights`. Raw form (parity tests, measurements): `{"snapshot": <abs path of the official MiniMaxAI/MiniMax-Music3 folder>}` (bf16 LM / fp32 DiT).
     - `generate` fields. `prompt` = the description (1..4600 chars for minimax3, the family limit otherwise; required: `invalid` when blank). `lyrics` ≤ 4096; `instrumental`, or blank lyrics, sends QMC 0.3's `[Intro]…[Outro]` structure
       tags as the lyrics and appends `Instrumental, no vocals.` to the caption. `bpm` (30–300) and `key` (`"D minor"`) are put into the caption as QMC 0.3 did (`bpm is 92.`, `key is D, and scale is minor.`),
       on the `Basic Attributes:` line of a structured caption, and not at all when the caption already says `bpm` / `key`. `timeSignature`, `language` → `invalid` "does not apply to minimax3". `duration`
-      10–360 s, default 120 (above 360 → `invalid`; 0.3 clamped silently). `takes` 1..8, `format` `wav` | `flac` as the other families (44.1 kHz stereo 24-bit; `mm-synth` writes the 24-bit WAV, which is
-      moved to `<out>.part` and renamed; FLAC is encoded from it by the same code as the other families). `params` (unknown key → `invalid`): `steps` (integer 4–60, default 30), `lmCfg` (1–4, 1.5),
-      `ditCfg` (1–4, 1.7), `topK` (integer 1–200, 50). The seed of a take is both `seed` and `lm_seed` of `mm-synth`.
-    - **Events**, per take (every event carries `take`, plan included; there is no `planned`, and the planner runs once per take): `stage` `plan` (at the start; the model loads first) →
-      `progress` `plan` (`step` = the `[AR] Frame i/n` line, the child logs every 100th frame, `steps` = n) → `stage` `diffuse` → `progress` `diffuse` (`step` = windows finished: the child's
-      `[DiT] Window i/n` line is printed when window i is done; `steps` = n) → `stage` `decode` → `progress` `decode` (before each decoder window: `step` = index, `steps` = window count) → `take`.
-      `loading` / `loaded` are not sent. `done.peakFootprintGB` = the child's lifetime peak `phys_footprint` sampled every 0.25 s while it runs (a lower bound of the true peak); no `peakMemoryGB`.
-    - **Process rules.** The child runs in its **own process group** (it leads it; stdin `/dev/null`, stdout+stderr one pipe, no other descriptor inherited, default signal dispositions). Cancel,
-      `quit`, stdin EOF = `SIGTERM` to the group, `SIGKILL` after 5 s, and after any exit a final `SIGKILL` to the group (nothing of it outlives the request); the terminal event (`cancelled`)
-      is written after that. Engine `SIGTERM` / parent gone → the group is killed (`SIGKILL`) and the scratch directory removed before exit. Engine `SIGKILL`: a small watchdog shell in the child's group
-      (started by the `/bin/sh -c … exec mm-synth` wrapper, redirected away from the pipe) polls the engine's pid every 0.5 s and kills the group when it is gone; it ends with the child otherwise.
-      A non-zero exit → `error` `runtime` "mm-synth failed (exit N): <last four non-progress lines of its output>"; death by signal → "mm-synth was terminated by signal N: …"; exit 0 without a WAV →
-      "MiniMax Music 3 finished without writing audio". The scratch directory (`$TMPDIR/qmc-minimax-<uuid>`: the job file, the WAV, the replay JSON `mm-synth` writes) is removed in every case.
-    - **Residency.** Nothing of MiniMax is resident in the engine (the child frees its models at exit). A `minimax3` request first releases whatever family is resident (`unload`), so the child has
-      the GPU; the next request of another family loads again.
+      10–360 s, default 120 (above 360 → `invalid`); it is the song's **maximum**: the model ends the song itself with its end token when it is done (a 360 s request gave a 161.8 s song), the `take` event and the file carry the real length. `takes` 1..8, `format` `wav` | `flac` as the other families (44.1 kHz stereo 24-bit). `params` (unknown key → `invalid`): `steps` (integer 4–60, default 30), `lmCfg` (1–4, 1.5),
+      `ditCfg` (1–4, 1.7), `topK` (integer 1–200, 50; the LM's conditional top-k restriction and its sampler).
+    - **Events**, per take (every event carries `take`): `stage` `plan` → `loading` / `loaded` `language_model` → `progress` `plan` (`step` = AR iteration, every 10th, `steps` = the frame cap) → `stage` `diffuse` → `loading` / `loaded`
+      `diffusion_transformer` → `progress` `diffuse` (`step` = DiT steps done over all windows, `steps` = windows × steps) → `stage` `decode` → `loading` / `loaded` `vocoder` → `progress` `decode` (`step` = windows decoded, `steps` = windows) → `take`.
+      `done.peakMemoryGB` = the largest MLX stage peak, `done.peakFootprintGB` = the process's lifetime peak `phys_footprint`. stderr carries one line per take with the three stage peaks and times.
+    - **Cancel / quit / EOF** are cooperative: checked before every AR iteration, every DiT step and every decoder window; the take being written (`<out>.part`) is removed; finished takes stay.
+    - **Residency.** Nothing of MiniMax stays resident between requests; a `minimax3` request first releases whatever family is resident (`unload`), the next request of another family loads again. Measured peaks (release build, M3 Ultra 96 GB, `tools/bench/footprints-minimax.json`): a 30 s song, MLX / process footprint GB: q8 plan 10.7 / 11.2, diffuse 3.6 / 3.7, decode 8.5 / 2.3; q6 9.0 / 9.4, 3.0 / 3.1, 8.5; q4 7.2 / 7.7, 3.0 / 3.1, 8.5; the raw bf16 / fp32 reference weights 17.7 / 18.2, 6.4 / 5.9, 8.5. The plan stage grows with the song (KV cache of the 8B language model, batch 2, plus the attention over it): q8 MLX peak 10.7 GB at 750 frames, 12.8 at 3000, 15.3 at 4039 (161 s); a song of the full 9000 frames (360 s) has not been measured (extrapolated: 27-30 GB). The DiT stage and the decode stage do not grow with the song (windows).
+
 13. P9: `enhance` (§ enhance above). Additions only; nothing was removed or renamed. `weights` for it is an object like every other family's (the draft showed a bare directory; the store form since item 14);
     its terminal event is the existing `done` carrying `prompt` / `changed` / `note` / `attempts` / `rewriterResident` (a host tells it from a `generate`'s `done` by the `prompt` field); `loading` / `loaded` gain `component` `rewriter`; `stage` `rewrite` and
     `progress` `stage: "rewrite"` are new names of free strings. `EngineEventParser` maps a `done` with a `prompt` to a new `EngineEvent.enhanced` (terminal); the app's host finishes the request `done`. mlx-swift-lm gains the `MLXHuggingFace` product (the tokenizer loader macro) in the engine package.
 
-14. A1a: the store job contract. Changed (nothing shipped with the old forms): `weights` of a `generate` for acestep / stableaudio3 / heartmula and of `enhance` is the store file map `{models: [{modelId, variant, bits, groupSize, files}]}` (§ `weights`); the converted-directory forms `{converted, shared}` and `{rewriter}` are gone (`{converted, shared}` → `error` `invalid`); the raw parity forms are unchanged. (A1b: MiniMax's `{gguf: <dir>}` became the store form with model `minimax-music3-gguf`, logical paths `gguf/<name>`; HeartMuLa's tokenizer logical path is `tokenizer/tokenizer.json`.) The `convert` request left `--serve` (the offline `qmc-engine convert …` CLI stays, output unchanged). The engine reads weights through one extension-independent loader, takes the quantization group size from the job, and no longer verifies file sizes against `qmc-model.json` (the store verified every blob's sha256). The ACE silence latent is read from `silence_latent/silence_latent.safetensors`; the `QMC_SILENCE_LATENT` / `QMC_GOLDENS` environment reads are gone from the engine.
+14. A1a: the store job contract. Changed (nothing shipped with the old forms): `weights` of a `generate` for acestep / stableaudio3 / heartmula and of `enhance` is the store file map `{models: [{modelId, variant, bits, groupSize, files}]}` (§ `weights`); the converted-directory forms `{converted, shared}` and `{rewriter}` are gone (`{converted, shared}` → `error` `invalid`); the raw parity forms are unchanged. (A1b: MiniMax's `{gguf: <dir>}` became the store form with model `minimax-music3-gguf`, logical paths `gguf/<name>`, since B9 the model `minimax-music3`; HeartMuLa's tokenizer logical path is `tokenizer/tokenizer.json`.) The `convert` request left `--serve` (the offline `qmc-engine convert …` CLI stays, output unchanged). The engine reads weights through one extension-independent loader, takes the quantization group size from the job, and no longer verifies file sizes against `qmc-model.json` (the store verified every blob's sha256). The ACE silence latent is read from `silence_latent/silence_latent.safetensors`; the `QMC_SILENCE_LATENT` / `QMC_GOLDENS` environment reads are gone from the engine.
 
 ## Enhance parity (history: Gemma 4 E4B, the former default rewriter)
 The mlx-lm parity of the rewriter (38 message lists, greedy; prompt token ids identical in all 38, 24 of the first divergences near-ties of at most 0.25 in logit gap) was measured with the 4-bit `mlx-community/gemma-4-e4b-it-4bit` weights, which the product no longer uses (it loads the store's q8 `stylus-4b`, which replaced it). `EnhanceParityTests` and the engine code only it used (`PromptRewriter.load(from:)`, the flat-directory validation, `margins`, `logitGap`) were deleted in A3: the 4-bit snapshot it ran on is not available, and a test that cannot run proves nothing about q8. The model code under the rewriter is mlx-swift-lm's; what this repository still tests of it is `EnhanceServeTests` (the real engine, q8 store weights: determinism, residency, cancel) and `EnhanceRulesTests` (the rules).

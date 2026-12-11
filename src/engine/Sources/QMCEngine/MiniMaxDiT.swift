@@ -14,18 +14,18 @@ public final class MiniMaxDiT {
         let q: Lin, k: Lin, v: Lin, o: Lin
         let ffIn: Lin, ffOut: Lin
 
-        init(_ w: Weights, _ i: Int) throws {
+        init(_ w: Weights, _ i: Int, dtype d: DType) throws {
             let p = "transformer_blocks.\(i)."
-            norm1W = try w.take(p + "norm1.weight", dtype: .float32)
-            norm1B = try w.take(p + "norm1.bias", dtype: .float32)
-            norm2W = try w.take(p + "norm2.weight", dtype: .float32)
-            norm2B = try w.take(p + "norm2.bias", dtype: .float32)
-            q = try Lin(w, p + "attn.to_q", bias: false, dtype: .float32)
-            k = try Lin(w, p + "attn.to_k", bias: false, dtype: .float32)
-            v = try Lin(w, p + "attn.to_v", bias: false, dtype: .float32)
-            o = try Lin(w, p + "attn.to_out.0", bias: false, dtype: .float32)
-            ffIn = try Lin(w, p + "ff_in", bias: true, dtype: .float32)
-            ffOut = try Lin(w, p + "ff_out", bias: true, dtype: .float32)
+            norm1W = try w.take(p + "norm1.weight", dtype: d)
+            norm1B = try w.take(p + "norm1.bias", dtype: d)
+            norm2W = try w.take(p + "norm2.weight", dtype: d)
+            norm2B = try w.take(p + "norm2.bias", dtype: d)
+            q = try Lin(w, p + "attn.to_q", bias: false, dtype: d)
+            k = try Lin(w, p + "attn.to_k", bias: false, dtype: d)
+            v = try Lin(w, p + "attn.to_v", bias: false, dtype: d)
+            o = try Lin(w, p + "attn.to_out.0", bias: false, dtype: d)
+            ffIn = try Lin(w, p + "ff_in", bias: true, dtype: d)
+            ffOut = try Lin(w, p + "ff_out", bias: true, dtype: d)
         }
 
         var arrays: [MLXArray] {
@@ -53,24 +53,32 @@ public final class MiniMaxDiT {
         public let cos: MLXArray, sin: MLXArray
     }
 
+    /// Activation dtype of the blocks: fp32 (parity) or bf16 (product). The time embedding and the sampler's arithmetic stay fp32.
+    public let compute: DType
     let timeFreq: [Float]  // time_proj.weight [128]
-    let lin1: Lin, lin2: Lin  // time_embed
+    let lin1: Lin, lin2: Lin  // time_embed (always fp32)
     let preprocess: Lin, projIn: Lin, projOut: Lin, postprocess: Lin
     let blocks: [Block]
     let invFreq: [Float]
     private var ropeCache: [Int: Rope] = [:]
 
-    /// `files`: the two `transformer/diffusion_pytorch_model-0000N-of-00002.safetensors` shards.
-    public init(files: [URL]) throws {
-        let w = try Weights(files: files, castFloats: .float32)  // fp32 stays fp32; evaluated shard by shard
+    /// `files`: the two `transformer/diffusion_pytorch_model-0000N-of-00002.safetensors` shards (raw, fp32) or the converted `dit/` shards
+    /// (quantized blocks, fp32 rest). Floats are cast to `compute` shard by shard, except the quantization scales / biases (bf16 as stored) and
+    /// the time path (`time_proj`, `time_embed`), which stays fp32.
+    public init(files: [URL], compute: DType = .float32, groupSize: Int = QuantRules.groupSize) throws {
+        self.compute = compute
+        let w = try Weights(
+            files: files, castFloats: compute, 
+            keepNative: { $0.hasSuffix(".scales") || $0.hasSuffix(".biases") || $0.hasPrefix("time_proj.") || $0.hasPrefix("time_embed.") }, 
+            groupSize: groupSize, model: "transformer")
         timeFreq = hostFloats(try w.take("time_proj.weight", dtype: .float32).reshaped([Self.fourierDim / 2]))
         lin1 = try Lin(w, "time_embed.linear_1", bias: true, dtype: .float32)
         lin2 = try Lin(w, "time_embed.linear_2", bias: true, dtype: .float32)
-        preprocess = try sa3Conv1x1(w, "preprocess_conv.weight", dtype: .float32)
-        projIn = try Lin(w, "proj_in", bias: false, dtype: .float32)
-        projOut = try Lin(w, "proj_out", bias: false, dtype: .float32)
-        postprocess = try sa3Conv1x1(w, "postprocess_conv.weight", dtype: .float32)
-        blocks = try (0 ..< Self.layers).map { try Block(w, $0) }
+        preprocess = try sa3Conv1x1(w, "preprocess_conv.weight", dtype: compute)
+        projIn = try Lin(w, "proj_in", bias: false, dtype: compute)
+        projOut = try Lin(w, "proj_out", bias: false, dtype: compute)
+        postprocess = try sa3Conv1x1(w, "postprocess_conv.weight", dtype: compute)
+        blocks = try (0 ..< Self.layers).map { try Block(w, $0, dtype: compute) }
         // 1.0 / (theta ** (arange(0, 32, 2).float() / 32)) in float32 (rotary embedding, no checkpoint buffer)
         invFreq = (0 ..< Self.rotaryDim / 2).map { k in
             Float(1.0 / Foundation.pow(Self.rotaryTheta, Double(2 * k) / Double(Self.rotaryDim)))
@@ -115,13 +123,13 @@ public final class MiniMaxDiT {
     /// unconditional branch).
     public func callAsFunction(_ latents: MLXArray, t: Float, condition: MLXArray, probe: Probe? = nil) -> MLXArray {
         let b = latents.dim(0), l = latents.dim(2)
-        let lat = latents.transposed(0, 2, 1)
-        let x0 = concatenated([lat, zeros(like: lat), condition], axis: -1)
+        let lat = latents.transposed(0, 2, 1).asType(compute)
+        let x0 = concatenated([lat, zeros(like: lat), condition.asType(compute)], axis: -1)
         let pre = preprocess(x0)
         let x1 = pre + x0
         probe?("preprocess", pre)
         let sinus = MLXArray(fourier(t), [1, Self.fourierDim])
-        let temb = lin2(miniMaxSilu(lin1(sinus)))
+        let temb = lin2(miniMaxSilu(lin1(sinus))).asType(compute)
         probe?("sinusoid", sinus)
         probe?("temb", temb)
         let pin = projIn(x1)
@@ -134,7 +142,7 @@ public final class MiniMaxDiT {
         let postConv = postprocess(pout)
         let post = postConv + pout
         probe?("postprocess", postConv)
-        return post.transposed(0, 2, 1)
+        return post.transposed(0, 2, 1).asType(.float32)
     }
 }
 
