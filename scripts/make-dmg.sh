@@ -105,7 +105,7 @@ hdiutil create \
 MOUNTPOINT="/Volumes/$VOLUME"
 # A volume of this name left over from an interrupted build has to go first.
 # macOS does not refuse a duplicate name, it *renames* the new mount to
-# "Quantum Music Composer 1.0.0 1" — so `tell disk "Quantum Music Composer 1.0.0"` would find the stale one and dress
+# "Quantum Music Composer 1.1.0 1" — so `tell disk "Quantum Music Composer 1.0.0"` would find the stale one and dress
 # it, and this build would ship an undressed image with no error anywhere.
 if [ -d "$MOUNTPOINT" ]; then
   echo "    detaching a leftover $VOLUME"

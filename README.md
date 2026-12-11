@@ -63,7 +63,7 @@ ACE-Step, Stable Audio and HeartMuLa models are smaller; the Models sheet lists 
 
 ## Install
 
-1. Download `Quantum-Music-Composer-1.0.0.dmg`, open it and drag **Quantum Music Composer** onto **Applications**.
+1. Download `Quantum-Music-Composer-1.1.0.dmg`, open it and drag **Quantum Music Composer** onto **Applications**.
 2. The app is not notarized yet. The first time, right-click it and choose **Open**, or clear the quarantine flag once
    with `xattr -dr com.apple.quarantine "/Applications/Quantum Music Composer.app"`.
 3. Launch it.
@@ -71,6 +71,8 @@ ACE-Step, Stable Audio and HeartMuLa models are smaller; the Models sheet lists 
 Everything QMC needs to run the models is inside the app; there is nothing else to install.
 
 ## First run: installing a model
+
+![The Models sheet: the four music models with their licences, precisions and sizes](assets/screenshots/models-sheet.png)
 
 QMC ships without model weights. Models live in the **Quantum Suite model store**, shared with the other Quantum apps: a
 model another app already installed is not downloaded again. Open **Models** in the toolbar to see what you can install,
@@ -125,5 +127,4 @@ make help      # every target
 ```
 
 The app lives in `src/app` and the engine that runs every model in `src/engine`. The real-weight engine tests read the
-models QMC installed into a model store: set `QP_STORE_ROOT` (see `src/engine/PROTOCOL.md`). The screenshots above are from 1.0.0; the
-Models sheet replaced the install sheet (new captures are a follow-up).
+models QMC installed into a model store: set `QP_STORE_ROOT` (see `src/engine/PROTOCOL.md`).
