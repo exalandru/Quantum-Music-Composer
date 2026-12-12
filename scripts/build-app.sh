@@ -13,7 +13,7 @@ VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 [ -n "$VERSION" ] || { echo "VERSION is empty"; exit 1; }
 # CFBundleVersion: one integer, the repo's commit count (monotonic on this branch). Override with BUILD=<n>.
 BUILD="${BUILD:-$(git -C "$ROOT" rev-list --count HEAD)}"
-PRERELEASE="${PRERELEASE-rc.1}"   # QuantumPrerelease: test-version marker (`rc.1`), read by the in-app update check; empty for a final: PRERELEASE= scripts/build-app.sh
+PRERELEASE="${PRERELEASE-rc.2}"   # QuantumPrerelease: test-version marker (`rc.2`), read by the in-app update check; empty for a final: PRERELEASE= scripts/build-app.sh
 [ -n "$BUILD" ] || { echo "BUILD is empty (git rev-list --count HEAD failed)"; exit 1; }
 ENGINE_PKG="$ROOT/src/engine"
 
