@@ -82,13 +82,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Helpers first (inside-out), then the app.
-for h in "$APP/Contents/Helpers/mlx-swift_Cmlx.bundle" "$APP/Contents/Helpers/$ENGINE_RES_NAME" "$APP/Contents/Helpers/qmc-engine"; do
-  codesign --force --sign - "$h"
-done
-codesign --force --sign - "$APP/Contents/Helpers/mlx.metallib" 2>/dev/null || true
-codesign --force --sign - "$APP"
-codesign --verify --deep --strict "$APP"
+# Helpers first (inside-out), then the app; ad-hoc, or Developer ID + notarization (scripts/sign.sh).
+"$ROOT/scripts/sign.sh" app "$APP"
 # the signed, assembled engine loads its bundled resource (no weights, no GPU): a missing bundle would be a fatalError here, at build time
 SELF_CHECK="$("$APP/Contents/Helpers/qmc-engine" --self-check)" || { echo "qmc-engine --self-check failed: $SELF_CHECK"; exit 1; }
 echo "==> engine self-check: $SELF_CHECK"
