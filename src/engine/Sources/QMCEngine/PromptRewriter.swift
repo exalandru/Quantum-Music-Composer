@@ -169,11 +169,14 @@ public final class PromptRewriter: @unchecked Sendable {
 
 /// Whether the rewriter may stay resident beside a music model, on a Mac with `ramBytes` of memory. The app's own budget
 /// (`ModelFootprints`) is "the model's peak plus 8 GB kept free fits the RAM"; the rewriter adds its own footprint to the largest
-/// peak of any music model (HeartMuLa 8 bit, 13.86 GB measured; MiniMax's child 13.58 GB; ACE-Step SFT 12.99 GB). Measured numbers are in
+/// peak of any music model (MiniMax-Music3 q8 15.82 GB for a 161 s song; HeartMuLa 8 bit 13.86 GB; ACE-Step SFT 12.99 GB). Measured numbers are in
 /// PROTOCOL.md "Residency".
 public enum RewriterResidency {
     public static let headroomGB = 8.0
-    public static let largestMusicPeakGB = 14.0
+    /// The highest peak measured for any music model: MiniMax-Music3 q8, 15.82 GB for the longest song measured (a 161.76 s song; the 360 s
+    /// maximum was never measured, so this stands in for it), `tools/bench/footprints-minimax.json` `longestSongMeasured.q8` line 79.
+    /// Earlier: 14.0, from the 120 s runs.
+    public static let largestMusicPeakGB = 15.82
     /// The rewriter's footprint while it works (weights mapped + KV cache + MLX scratch). Measured on Stylus 4B q8 (the local
     /// `Stylus-4B-q8` quant, same files as the store's `stylus-4b` q8; M3 Ultra, release engine, a fresh `qmc-engine --serve` per target, one
     /// greedy `enhance` each, load included): `done.peakFootprintGB` 8.70-9.10 across acestep / stableaudio3 / heartmula / minimax3,

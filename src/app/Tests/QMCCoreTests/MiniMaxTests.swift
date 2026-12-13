@@ -37,11 +37,17 @@ final class MiniMaxTests: XCTestCase {
         url.appendPathComponent("tools/bench/footprints-minimax.json")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let run = try XCTUnwrap(json["generate120s"] as? [String: Any])
+        // q8 is the longest song measured (161.76 s, 15.82 GB), not the 120 s run: the highest measured peak
+        let longest = try XCTUnwrap(((json["longestSongMeasured"] as? [String: Any])?["q8"] as? [String: Any])?["peakFootprintGB"] as? NSNumber).doubleValue
+        let q8At120 = try XCTUnwrap(((run["q8"] as? [String: Any])?["peakFootprintGB"]) as? NSNumber).doubleValue
+        XCTAssertGreaterThan(longest, q8At120)
+        XCTAssertEqual(try XCTUnwrap(ModelFootprints.footprint(variant: "music-3", bits: 8)).peakGB, longest, "q8 uses the highest measured peak")
         let bytes = try XCTUnwrap(json["convertedBytes"] as? [String: [String: Any]])
         let v = try XCTUnwrap(Catalogue.variant(.minimax3, "music-3"))
         for bits in [8, 6, 4] {
             let key = "q\(bits)"
-            let peak = ((run[key] as? [String: Any])?["peakFootprintGB"] as? NSNumber)?.doubleValue
+            // q6 / q4 were only measured at 120 s; their longer-song peaks are not in the repo and are not guessed
+            let peak = bits == 8 ? longest : ((run[key] as? [String: Any])?["peakFootprintGB"] as? NSNumber)?.doubleValue
             let fp = try XCTUnwrap(ModelFootprints.footprint(variant: "music-3", bits: bits), key)
             XCTAssertEqual(fp.peakGB, peak, key)
             XCTAssertEqual(v.memoryGB[bits], peak, key)

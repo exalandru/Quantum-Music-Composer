@@ -6,6 +6,10 @@ Quantum Music Composer (QMC) is a native macOS app that writes music entirely on
 keep it instrumental, and get finished tracks back: no account, no subscription, no per-song cost, and no prompt or track
 ever leaves the machine.
 
+Once a day QMC asks `api.github.com` whether a newer release exists (one request that carries nothing about you, your prompts
+or your tracks; it stays silent when you are offline, and it never installs anything). To turn it off, switch off
+**Tell me when a new version is available** in Settings.
+
 It brings four music models under one composer, so you pick the one that suits the song:
 
 - **ACE-Step 1.5 XL** writes songs with vocals from your lyrics, or instrumentals, up to 10 minutes. *Turbo* is the
@@ -117,7 +121,12 @@ QMC itself is Apache-2.0 (see [LICENSE](LICENSE)). The full notices ship in the 
 
 ## Building from source
 
-You need Xcode.
+You need Xcode 16 or later and the suite's shared package, QuantumKit, checked out **next to this folder**: both Swift packages
+refer to it as `../QuantumKit` (relative to the repository root), so a clone of QMC alone does not resolve.
+
+```sh
+git clone https://github.com/exalandru/Quantum-Kit.git QuantumKit   # a sibling of this repository, not inside it
+```
 
 ```sh
 make app       # dist/Quantum Music Composer.app

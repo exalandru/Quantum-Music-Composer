@@ -3,8 +3,11 @@ import Foundation
 public enum StoreError: Error, LocalizedError, Equatable {
     case notFound(String)
     case invalid(String)
+    /// `library.sqlite` carries a schema version above what this build knows: it is not opened.
+    case libraryFromNewerVersion(found: Int, known: Int)
     public var errorDescription: String? {
         switch self {
+        case .libraryFromNewerVersion: return "This library was last opened by a newer version of Quantum Music Composer. Update the app to open it."
         case .notFound(let s): return "Not found: \(s)"
         case .invalid(let s): return s
         }
@@ -24,8 +27,12 @@ public final class Store: @unchecked Sendable {
         try migrate()
     }
 
+    /// The schema this build reads and writes (`PRAGMA user_version`).
+    public static let schemaVersion = 1
+
     private func migrate() throws {
         let v = try db.scalarInt("PRAGMA user_version")
+        if v > Self.schemaVersion { throw StoreError.libraryFromNewerVersion(found: Int(v), known: Self.schemaVersion) }
         if v >= 1 { return }
         try db.transaction {
             try db.exec("""

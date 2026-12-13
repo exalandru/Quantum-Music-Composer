@@ -161,8 +161,9 @@ public final class AppModel {
         try? paths.ensureDirectories()
         let loaded = QMCCore.Settings.load(from: paths.settingsURL)
         settings = loaded
-        // A library that cannot be opened is a startup failure the app cannot hide.
-        store = try! Store(paths: paths)
+        // A library that cannot be opened is a startup failure the app cannot hide: the reason (for a library of a newer version,
+        // "...Update the app to open it.") is the message of the stop.
+        do { store = try Store(paths: paths) } catch { preconditionFailure("The library cannot be opened: \(error.localizedDescription)") }
         let prefs = UIPrefs.load(from: paths.root.appendingPathComponent("ui.json"))
         railWidth = Self.clampRail(CGFloat(prefs.railWidth))
         railCollapsed = prefs.railCollapsed
@@ -437,6 +438,8 @@ public final class AppModel {
     public func generate() {
         guard let pid = selectedProjectID else { showToast("Create a project first"); return }
         let d = makeDraftRequest()
+        // A model this Mac cannot run is refused before anything is downloaded or queued.
+        if let p = queue.memoryProblem(family: d.family) { generateProblem = p; return }
         let problems = Catalogue.validate(d, installed: requireInstalledModels ? installedIds : nil)
         // The first thing missing is said; a missing model alone opens the Models sheet on it.
         if let p = problems.first(where: { $0.code != .modelMissing }) {

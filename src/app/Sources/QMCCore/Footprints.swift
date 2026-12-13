@@ -49,10 +49,14 @@ public enum ModelFootprints {
 
     /// MiniMax-Music3 (store `minimax-music3`, engine family `minimax3`, `tools/bench/footprints-minimax.json`, M3 Ultra 96 GB): `ditBytes` = the
     /// variant's own files (`lm/` + `dit/`), `sharedBytes` = the files every variant shares (`depth/`, `cond/`, `vocoder/`, `tokenizer/`);
-    /// `peakGB` = `generate*.peakFootprintGB` of the longest run measured, the process lifetime peak. q4 keeps the DiT at 6 bits.
+    /// `peakGB` = the highest `peakFootprintGB` measured at that precision, the process lifetime peak. q8: 15.82 GB, the longest song
+    /// measured (4039 frames, a 161.76 s song; `tools/bench/footprints-minimax.json` `longestSongMeasured.q8`, line 79), not the 13.34 GB
+    /// of the 120 s run (`generate120s.q8`, line 43). q6 and q4 were only measured at 120 s (11.68 and 9.93 GB, lines 32 and 21): their peak for
+    /// a 161 s song was NOT measured and is not guessed. A 360 s song (the catalogue's maximum) was never measured at any precision:
+    /// the rule applies the highest measured peak to it. q4 keeps the DiT at 6 bits.
     public static let minimax: [String: [Int: AceFootprint]] = [
         "music-3": [
-            8: AceFootprint(bits: 8, ditBytes: 11_784_555_454, sharedBytes: 1_086_126_459, peakGB: 13.34),
+            8: AceFootprint(bits: 8, ditBytes: 11_784_555_454, sharedBytes: 1_086_126_459, peakGB: 15.82),
             6: AceFootprint(bits: 6, ditBytes: 9_444_133_268, sharedBytes: 1_086_126_459, peakGB: 11.68),
             4: AceFootprint(bits: 4, ditBytes: 7_707_691_074, sharedBytes: 1_086_126_459, peakGB: 9.93),
         ],
@@ -80,5 +84,29 @@ public enum ModelFootprints {
             return p4.peakGB + headroomGB <= ram ? .bits(4) : .doesNotFit(peakGB: p4.peakGB)
         }
         return .doesNotFit(peakGB: p6.peakGB)
+    }
+}
+
+/// Whether the Mac can run a model at all: the pre-flight of Generate. Pure: the physical memory is a parameter.
+/// Only MiniMax-Music3 is checked (the family whose peak is measured up to a 2:41 song and that the audit found marked as
+/// recommended on a 16 GB Mac); the other families keep their behaviour.
+public enum MemoryFit {
+    /// True when not even the smallest precision of the family's model leaves the headroom (the 360 s maximum is unmeasured, see
+    /// `ModelFootprints.minimax`: the highest measured peak stands in for it).
+    public static func doesNotFit(family: Family, ramBytes: UInt64) -> Bool {
+        guard family == .minimax3 else { return false }
+        if case .doesNotFit? = ModelFootprints.recommendation(variant: "music-3", ramBytes: ramBytes) { return true }
+        return false
+    }
+
+    /// "Needs more memory than this Mac has (16 GB)." The size is the Mac's physical memory, whole gigabytes.
+    public static func message(ramBytes: UInt64) -> String {
+        "Needs more memory than this Mac has (\(Int((Double(ramBytes) / 1_073_741_824).rounded())) GB)."
+    }
+
+    /// The problem that stops Generate before the engine starts; nil when the model fits (or is not checked).
+    public static func problem(family: Family, ramBytes: UInt64) -> Problem? {
+        doesNotFit(family: family, ramBytes: ramBytes)
+            ? Problem(code: .notEnoughMemory, field: "model", message: message(ramBytes: ramBytes)) : nil
     }
 }

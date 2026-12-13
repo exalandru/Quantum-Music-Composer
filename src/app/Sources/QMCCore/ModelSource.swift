@@ -250,16 +250,18 @@ public final class ModelSource {
     }
 
     /// The precision this Mac should use (QMC's RAM rule, `ModelFootprints.recommendation`): 8 bits when the measured peak plus
-    /// the headroom fits, else 6 (MiniMax-Music3: else 4); nil for models without a measured footprint.
-    nonisolated static func recommendedVariant(_ e: QuantumStore.CatalogueEntry) -> QuantumStore.Variant? {
+    /// the headroom fits, else 6 (MiniMax-Music3: else 4); nil for models without a measured footprint. MiniMax-Music3 on a Mac
+    /// where no precision fits gets NO recommendation (a marker there would send the user to download what cannot run).
+    nonisolated static func recommendedVariant(_ e: QuantumStore.CatalogueEntry,
+                                               ramBytes: UInt64 = ProcessInfo.processInfo.physicalMemory) -> QuantumStore.Variant? {
         guard let v = StoreModels.footprintVariant(e.modelId),
-              let rec = ModelFootprints.recommendation(variant: v, ramBytes: ProcessInfo.processInfo.physicalMemory) else { return nil }
+              let rec = ModelFootprints.recommendation(variant: v, ramBytes: ramBytes) else { return nil }
         switch rec {
         case .bits(8): return .q8
         case .bits(6): return .q6
         case .bits(4): return .q4
         case .bits: return .q8
-        case .doesNotFit: return v == "music-3" ? .q4 : .q6
+        case .doesNotFit: return v == "music-3" ? nil : .q6
         }
     }
 

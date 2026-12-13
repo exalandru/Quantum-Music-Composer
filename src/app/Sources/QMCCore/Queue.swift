@@ -53,11 +53,15 @@ public final class Queue: @unchecked Sendable {
     private var userCancelled = false
     /// Other users of the one engine (Enhance): while any holds it, no request is started (a request that is running finishes first).
     private var holds = 0
+    /// The Mac's physical memory (injectable): the pre-flight of `enqueue`.
+    private let physicalMemory: UInt64
     public var onEvent: (@Sendable (QueueEvent) -> Void)?
 
     /// - Parameter models: resolves the model files of a request under store leases (`StoreJobModels`); throws when the model is not
     ///   installed (the request then fails with that message). `nil` = a development engine that needs no weights (the stub).
-    public init(store: Store, runner: EngineRunner, models: JobModels? = nil) throws {
+    public init(store: Store, runner: EngineRunner, models: JobModels? = nil,
+                physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory) throws {
+        self.physicalMemory = physicalMemory
         self.store = store
         self.runner = runner
         self.models = models
@@ -67,6 +71,10 @@ public final class Queue: @unchecked Sendable {
 
     // MARK: Submitting
 
+    /// Pre-flight: the model of `family` cannot run on this Mac (not even its smallest precision leaves the headroom). Checked before
+    /// anything is queued, so the engine never starts for it.
+    public func memoryProblem(family: Family) -> Problem? { MemoryFit.problem(family: family, ramBytes: physicalMemory) }
+
     /// Creates the request with its takes (seeds drawn here, so they are recorded) and queues it at the back.
     @discardableResult
     public func enqueue(projectID: String, draft: DraftRequest, format: AudioFormat = .wav,
@@ -74,6 +82,7 @@ public final class Queue: @unchecked Sendable {
         guard try store.project(id: projectID) != nil else { throw QueueError.unknownProject(projectID) }
         let problems = Catalogue.validate(draft)
         guard problems.isEmpty else { throw QueueError.invalid(problems) }
+        if let p = memoryProblem(family: draft.family) { throw QueueError.invalid([p]) }
         let info = Catalogue.info(draft.family)
         let variant = draft.variant ?? info.defaultVariant.id
         let defaults = Catalogue.variant(draft.family, variant)?.defaults ?? [:]

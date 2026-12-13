@@ -155,6 +155,10 @@ final class MiniMaxServeTests: XCTestCase {
             XCTAssertEqual(h.channels, 2); XCTAssertEqual(h.rate, 44100); XCTAssertEqual(h.bits, 24)
             let seconds = Double(h.dataBytes / 6) / 44100
             XCTAssertEqual(seconds, 10.0, accuracy: 0.1)
+            // it is audio: finite samples, not silent, inside [-1, 1], not a constant (AudioSanity; its own tests need no weights)
+            let samples = try XCTUnwrap(AudioSanity.decodePCMWAV(d), "m-\(i).wav is not a 24-bit PCM WAV")
+            XCTAssertEqual(samples.count, h.dataBytes / 3, "every sample was decoded")
+            XCTAssertEqual(AudioSanity.problems(samples), [], "m-\(i).wav: \(AudioSanity.measure(samples))")
             let take = ev.first { eventName($0) == "take" && ($0["take"] as? Int) == i }
             XCTAssertEqual(take?["sampleRate"] as? Int, 44100)
             XCTAssertEqual(take?["duration"] as? Double ?? 0, seconds, accuracy: 0.01)
@@ -174,6 +178,8 @@ final class MiniMaxServeTests: XCTestCase {
         XCTAssertEqual(Int(file.fileFormat.sampleRate), 44100)
         XCTAssertEqual(file.fileFormat.channelCount, 2)
         XCTAssertEqual(Double(file.length) / 44100, 10.0, accuracy: 0.1)
+        let flacSamples = try AudioSanity.decodeFile(flac)
+        XCTAssertEqual(AudioSanity.problems(flacSamples), [], "f-0.flac: \(AudioSanity.measure(flacSamples))")
         noPartLeft()
     }
 

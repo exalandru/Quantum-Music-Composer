@@ -254,10 +254,13 @@ final class EnhanceRulesTests: XCTestCase {
 
     func testTheRewriterStaysBesideAMusicModelOnlyWhereBothFitTheBudget() {
         let gb: UInt64 = 1 << 30
-        // largest music peak 14.0 + rewriter + 8 GB kept free
+        // largest music peak 15.82 + rewriter + 8 GB kept free = 33.02 GB
         let need = RewriterResidency.largestMusicPeakGB + RewriterResidency.rewriterPeakGB + RewriterResidency.headroomGB
         XCTAssertTrue(RewriterResidency.coResident(ramBytes: 96 * gb))
-        XCTAssertTrue(RewriterResidency.coResident(ramBytes: 32 * gb))
+        XCTAssertEqual(RewriterResidency.largestMusicPeakGB, 15.82, "the longest MiniMax song measured (tools/bench/footprints-minimax.json)")
+        XCTAssertTrue(RewriterResidency.coResident(ramBytes: 64 * gb))
+        XCTAssertTrue(RewriterResidency.coResident(ramBytes: 48 * gb))
+        XCTAssertFalse(RewriterResidency.coResident(ramBytes: 32 * gb), "32 GB < \(need)")
         XCTAssertFalse(RewriterResidency.coResident(ramBytes: 24 * gb), "24 GB < \(need)")
         XCTAssertFalse(RewriterResidency.coResident(ramBytes: 16 * gb))
         XCTAssertTrue(RewriterResidency.coResident(ramBytes: UInt64((need + 0.01) * Double(gb))))

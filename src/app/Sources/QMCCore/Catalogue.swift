@@ -87,7 +87,7 @@ public struct Problem: Equatable, Sendable {
     public enum Code: String, Sendable {
         case unknownVariant, emptyPrompt, promptTooLong, lyricsTooLong, bpmOutOfRange, badKey,
              badTimeSignature, durationTooShort, durationTooLong, badTakes, unknownParam, paramOutOfRange,
-             modelMissing, badSeed, queueRefused
+             modelMissing, badSeed, queueRefused, notEnoughMemory
     }
     public var code: Code
     public var field: String
@@ -168,7 +168,7 @@ public enum Catalogue {
                                    control("ditCfg", "Synthesis guidance", .float, 1, 4, 0.1, ""),
                                    control("topK", "Planner top-k", .int, 1, 200, 1, "")], maxDuration: 360,
                         speedNote: "slow (~4.5× real time)",
-                        memoryGB: [8: 13.34, 6: 11.68, 4: 9.93], memoryMeasured: true),
+                        memoryGB: [8: 15.82, 6: 11.68, 4: 9.93], memoryMeasured: true),
             ], defaultVariantID: "music-3"),
         FamilyInfo(
             family: .stableaudio3, label: "Stable Audio 3",
