@@ -3,7 +3,7 @@ DIST := $(ROOT)/dist
 APP := $(DIST)/Quantum Music Composer.app
 INSTALL := /Applications/Quantum Music Composer.app
 
-.PHONY: help app dmg install run test test-app test-engine dmg-background dmg-preview app-icon clean
+.PHONY: release help app dmg install run test test-app test-engine dmg-background dmg-preview app-icon clean
 
 help:
 	@printf '%s\n' \
@@ -57,6 +57,12 @@ dmg-preview:
 # Pack assets/icons/png/*.png into assets/icons/icon.icns. NOT part of any build: the .icns is committed.
 app-icon:
 	node "$(ROOT)/scripts/pack-app-icon.mjs"
+
+# The only way to build what gets published: the kind of release is explicit (PRERELEASE=rc.N, or PRERELEASE= for a final), the tree is
+# committed, and ../QuantumKit sits on the tag of QUANTUMKIT_VERSION (scripts/release-guard.sh).
+release:
+	@scripts/release-guard.sh "$(origin PRERELEASE)"
+	$(MAKE) dmg
 
 clean:
 	rm -rf "$(DIST)" "$(ROOT)/src/app/.build" "$(ROOT)/src/engine/.build"
