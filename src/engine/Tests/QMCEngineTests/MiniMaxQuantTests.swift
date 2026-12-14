@@ -13,7 +13,7 @@ import XCTest
 /// folder (QMC_MINIMAX_REF) and the goldens (QMC_MINIMAX_GOLDENS). Absent inputs skip with the reason.
 final class MiniMaxQuantTests: XCTestCase {
     static let converted = URL(
-        fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_CONVERTED"] ?? "$QUANTUM_DEV_DATA/QMC/converted/minimax3", isDirectory: true)
+        fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_CONVERTED"] ?? DevData.path("QMC/converted/minimax3"), isDirectory: true)
 
     override class func setUp() { Memory.cacheLimit = 2 << 30 }
     override func setUpWithError() throws {

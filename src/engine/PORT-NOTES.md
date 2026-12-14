@@ -27,11 +27,11 @@ fixed random code array (seeded, 150 codes -> 750 frames) plus one DiT velocity 
 | APG projection | Double on the host (torch runs it in float64) |
 | VAE | fp32, weight-norm fused in fp32 from the bf16 checkpoint |
 
-**Finding (premise differs from the brief).** The shipping MLX-py DiT is *not* bf16: `dit_convert.convert_decoder_weights` does `value.float().numpy()`,
+**Finding (the premise was wrong).** The shipping MLX-py DiT is *not* bf16: `dit_convert.convert_decoder_weights` does `value.float().numpy()`,
 so QMC runs fp32 activations on bf16-rounded weights (about 17 GB resident, not 10 GB). The engine keeps bf16 weights and offers both compute modes.
 
 **Finding: bf16 compute is chaotic for turbo.** In the Python bf16 DiT a 1e-7 relative perturbation of the input moves the velocity by 5.6 % relL2
-(`build/agents/p1a/exp_rope.py`); bf16 vs fp32 compute is 13.7 % relL2 (turbo) and 2.6 % (SFT) for one velocity, 5.5 % / 9.3 % for the final latents of a full solve.
+bf16 vs fp32 compute is 13.7 % relL2 (turbo) and 2.6 % (SFT) for one velocity, 5.5 % / 9.3 % for the final latents of a full solve.
 Two bf16 implementations therefore cannot agree bit-for-bit. The parity contract is: per-block parity in `.fp32` (~1e-5), `.bf16` asserted against the fp32 reference with the
 Python bf16 path's own distance as the yardstick (Swift bf16 12.3 % vs Python 13.7 % turbo velocity; 5.1 % vs 5.5 % turbo final latents; 2.5 % vs 2.6 % / 8.9 % vs 9.3 % SFT).
 Rounding fp32 checkpoint weights to bf16 alone moves a turbo velocity by 3.7 % (SFT 0.7 %): torch fp32 with the original weights vs MLX fp32 with bf16 weights.
@@ -80,11 +80,9 @@ The encoders skip the mask when L <= 129 (every pair is inside the window) and b
 - Cross-attention K/V are computed once per solve (`DiTCondition`), also with CFG (batch 2: cond ‖ `null_condition_emb`); identical numerics.
 - Turbo and SFT share the condition side: encoder outputs, FSQ/detokenizer outputs and `null_condition_emb` are bit-identical between the two checkpoints (max abs difference 0.0); only the DiT differs.
 - PCM16 hides the model's >10 kHz content: libsndfile's 16-bit path vs `(x*32767).rounded()` differ by 1-5 dB in the >10 kHz band on the same float audio. Band levels are therefore compared on float32 WAVs (`*.f32.wav`).
-- Chaos check scripts: `build/agents/p1a/exp_dtype.py`, `exp_rope.py` (not part of the package).
 
 ## Timings and memory (qmc-bench, release build, 30 s of audio, M-series 96 GB, weights in the page cache, SwiftPM metallib)
 
-See `build/agents/p1a/bench.txt` for the raw lines.
 
 | Run | wall | text | condition | DiT load | solve | VAE | MLX peak | RTF |
 |---|---|---|---|---|---|---|---|---|
@@ -99,7 +97,7 @@ The product converter should write bf16 (or quantised) weights once, which remov
 
 ## Spectral comparison (float32 renders, same request and noise, mean dB per band)
 
-See `build/agents/p1a/bands.txt`. Swift minus Python reference: turbo bf16 -0.1 / -0.1 / -0.2 / -0.2 / -0.2 dB (<1k, 1-4k, 4-10k, 10-16k, >16k), SFT bf16 -0.1 / -0.1 / 0.0 / +0.2 / -0.2,
+Swift minus Python reference: turbo bf16 -0.1 / -0.1 / -0.2 / -0.2 / -0.2 dB (<1k, 1-4k, 4-10k, 10-16k, >16k), SFT bf16 -0.1 / -0.1 / 0.0 / +0.2 / -0.2,
 fp32 compute 0.0 everywhere. No band above 16 kHz is louder than the reference.
 
 ## Not done in this step (P1a, superseded by the P1b section below for the planner)
@@ -136,7 +134,7 @@ size is read from the table. With the non-fast-math metallib the Swift bf16 logi
   mappings (implicit resolver, `analyze_scalar`, plain / single / double quoted writers, 80-column folding).
 - `Pipeline`: the planner fills what the user left empty (`_update_metadata_from_lm`): bpm, key, time signature, duration (<= 0), and the CoT caption replaces the
   caption (`use_cot_caption`). The user's bpm, key, duration, time signature and **language** are forced into the CoT. (The pinned `inference.py` only
-  passes bpm/keyscale/timesignature/duration as `user_metadata`; forcing language follows the P1b brief. `ACERequest.language == nil` lets the planner decide and the DiT lyric header reads "en".)
+  passes bpm/keyscale/timesignature/duration as `user_metadata`; forcing the language is a decision of the port. `ACERequest.language == nil` lets the planner decide and the DiT lyric header reads "en".)
   With bpm + key + time signature + duration all given the pinned flow skips phase 1 (`has_all_metas`); so does ours.
 
 ## Sampling RNG
@@ -167,7 +165,7 @@ reorders near-ties). That is the bf16 numerics of the shipping Python path too (
 
 `PlannerVocab.bpmRange` `30 ... 300` -> `30 ... 301`: `testFSMAllowedSetsEqualPythonProcessor` fails with 2 mismatches (`edge_max` and `edge_min` step 8, state BPM_VALUE,
 Swift allows token 16 = digit `1` after the prefix `3,0`); the four sampled CoTs do not visit that prefix (bpm 90-120), so the scripted walks are the part of the witness
-that proves the bound. Reverted by restoring the saved file (`diff` clean). Log: `build/agents/p1b/mutation.log`.
+that proves the bound. Reverted by restoring the saved file (`diff` clean).
 
 ## Findings worth keeping
 
@@ -178,12 +176,12 @@ that proves the bound. Reverted by restoring the saved file (`diff` clean). Log:
 - Host-side `arange(217204)` per step in the top-p inverse permutation cost 17 ms/token; `MLXArray.arange(n, dtype:)` on the device brings the loop to the network floor (forward 14.9 ms,
   forward + sampler 16.6 ms, two CFG forwards 20.4 ms per step, bf16 4B).
 - Planner speed (release, bf16, 30 s request, 147 + 151 tokens): phase 1 2.7 s (55 tok/s; the Python bridge path: 59), phase 2 3.7 s (41 tok/s with CFG; Python: 47.6), load 0.8-2.0 s.
-- The planner CoT for the French track at bpm 115 / C major / 30 s / fr is the same for turbo and SFT (planner seed 1234); see `build/agents/p1b/bench-planner-*.txt`.
+- The planner CoT for the French track at bpm 115 / C major / 30 s / fr is the same for turbo and SFT (planner seed 1234).
 
 ## Activation dtype default (DiT)
 
 fp32 compute costs 1.15x (turbo) and 1.10x (SFT) the bf16 wall time for 30 s (diffuse alone 1.27x / 1.12x; release, warm, one run each: turbo 3.4 s -> 3.9 s, SFT 15.5 s -> 17.1 s,
-`build/agents/p1b/dtype-bench.txt`), under the 1.35x limit, so **`.fp32` is the default** (`ACEPipeline`, `ACEDiT`, `qmc-bench`); `.bf16` stays selectable (`--precision bf16`).
+measured with `qmc-bench`), under the 1.35x limit, so **`.fp32` is the default** (`ACEPipeline`, `ACEDiT`, `qmc-bench`); `.bf16` stays selectable (`--precision bf16`).
 
 ## Not done
 
@@ -212,13 +210,13 @@ A tensor is quantized when it is a 2-D `.weight` whose input dimension is a mult
 | `silence_latent.pt` -> `silence_latent.safetensors` | - | fp32 `[1, 15000, 64]` (the `.pt` stores `[1, 64, 15000]`; the converter reads the torch zip without torch and transposes) |
 
 Not written: `tokenizer.attention_pooler.*`, `tokenizer.audio_acoustic_proj.*` (the audio tokenizer, unused by text2music).
-Deviation from the brief's "everything else bf16": the condition side keeps its fp32 source dtype (the reference computes it in fp32 and the tensors are tiny).
+Deviation from "everything else bf16": the condition side keeps its fp32 source dtype (the reference computes it in fp32 and the tensors are tiny).
 Streaming: each tensor is `pread` from the shard, cast, quantized, evaluated and parked in a ~1 GB output buffer written as one shard; the MLX buffer cache is capped at 256 MB
 during a conversion. Peak footprint 1.9 GB (DiT) / 4.6 GB (shared, the 1.1 GB embedding table dominates) against 20 GB of fp32 input.
 Two things found on the way: `FileHandle.read` returns autoreleased NSData that piled up to 17.9 GB footprint in one loop (`pread` into an own buffer: 1.9 GB), and an HF snapshot's
 shards are symlinks, so `attributesOfItem` reports the link's 76 bytes (truncation check resolves symlinks first).
 
-## Quantized parity (fixtures: `$QUANTUM_DEV_DATA/QMC/converted/fixtures/<variant><bits>/{dit,shared}`; test `QuantParityTests`, lines in `build/agents/p4/qparity.log`)
+## Quantized parity (fixtures: `$QUANTUM_DEV_DATA/QMC/converted/fixtures/<variant><bits>/{dit,shared}`; test `QuantParityTests`)
 
 DiT: reference = the raw checkpoint at bf16 weights and fp32 compute (what P1a asserted against the goldens), same golden inputs; one velocity (cond, T=750) and the full golden solve
 (turbo 8 steps; SFT 32 steps, CFG 4 + APG). relL2:
@@ -238,7 +236,7 @@ Planner (bf16 compute as shipped; 5 teacher-forced blocks x 64 x 217204, torch f
 Argmax agreement on the three peaked blocks (phase-1 rows, phase-2 head): 186/192 (8) / 179/192 (6) against 191/192 unquantized bf16; bound 180 / 172. On the phase-2 code rows (flat over 64000 codes) agreement is 20/64, 17/64 (8) and 16/64, 16/64 (6) vs 28/64, 13/64 for the unquantized bf16 network: near-ties, reported, not asserted.
 
 Mutation: `bits: r.bits` -> `bits: r.bits == 6 ? 5 : r.bits` in the converter's `quantized(...)` call (6-bit files written with 5 bits; the loader infers the width from the shapes, so everything loads): `testDiTTurbo` fails,
-6-bit velocity relL2 0.471 > 0.33 (the solve, 0.264 < 0.49, would not have caught it: chaos swallows the difference, so the velocity check is the sharp one). Reverted by restoring the saved file (`diff` clean). Log `build/agents/p4/mutation.log`.
+6-bit velocity relL2 0.471 > 0.33 (the solve, 0.264 < 0.49, would not have caught it: chaos swallows the difference, so the velocity check is the sharp one). Reverted by restoring the saved file (`diff` clean).
 
 ## Serving
 
@@ -276,7 +274,7 @@ Reference: Stability-AI/stable-audio-3 @ `3a82c807b69cf4b7c5c05270011a5d5e47abac
 - Schedule: `linspace(1, 0, steps+1)` through LogSNRShift (logsnr -6.2..2.0 over the effective sequence length, endpoints exact), ping-pong sampler `denoised = x - t * v`, `x = (1 - t') * denoised + t' * noise`; Medium has no CFG, no APG, no negative prompt (QMC 0.3 learned that a non-empty one turns the base model's output into loud noise).
 - The reference runs the T5Gemma encoder in bf16 (transformers keeps the checkpoint dtype); the engine computes it in fp32 by default (`SA3Pipeline.precision`), so end-to-end goldens are checked against a reference run with its T5 upcast to fp32 (`t5fp32`), and the reference's own bf16-vs-fp32 distance is the yardstick for bf16 compute.
 
-## Parity (fp32 compute, raw checkpoint; `build/agents/p6a/parity*.tsv`)
+## Parity (fp32 compute, raw checkpoint)
 | block | relL2 | bound |
 |---|---|---|
 | schedule | 0 (exact) | 0 |
@@ -311,7 +309,7 @@ Decisions: **DiT**: Linears of the 24 blocks and the condition embedders quantiz
 Also: the converted 8-bit DiT equals quantizing the raw checkpoint at load, bit for bit (0.0); the stored T5Gemma (bf16) is 3.3e-6 from torch fp32; the stored SAME-L chunk 1.9e-3 (bound 2.9e-3). The solve is chaotic (the velocity check is the sharp one; 6-bit must sit further than 8-bit).
 
 ## Mutation
-`let sa3Pi = Float(Double.pi)` -> `Float.pi` in `SA3Common.swift:97` (the bug the first golden found): `testConditionerPaddingAndSeconds` fails for all three durations (2.5e-5, 1.08e-3, 1.6e-4 against 2e-6) and `testExpoFrequencyTable` fails on the π bit pattern. Reverted by restoring the saved copy (`diff` empty). Log `build/agents/p6a/mutation.log`.
+`let sa3Pi = Float(Double.pi)` -> `Float.pi` in `SA3Common.swift:97` (the bug the first golden found): `testConditionerPaddingAndSeconds` fails for all three durations (2.5e-5, 1.08e-3, 1.6e-4 against 2e-6) and `testExpoFrequencyTable` fails on the π bit pattern. Reverted by restoring the saved copy (`diff` empty).
 
 ## Serving, footprints
 Protocol in PROTOCOL.md (change 9). Footprints: `tools/bench/footprints-stableaudio3.json` (release build, M3 Ultra 96 GB, fresh engine process, weights page-cache warm, 8 steps, 1 take; written by `tools/bench/footprints.sh --family stableaudio3`):
@@ -368,7 +366,7 @@ f889dab...; these are the heads of the Hub today.) Goldens: `tools/goldens/heart
 | Codec timestep sinusoid, Euler time arithmetic, crossfade | host fp32 / fp32 / float64 |
 | MLX TF32 | `MLX_ENABLE_TF32` only matters on GPUs with the NAX matmul (M5); this M3 Ultra has none, so the fp32 codec ran without TF32 here whatever the variable says. **Not verified on NAX hardware**: xocialize found the fp32 codec needs `MLX_ENABLE_TF32=0` there. The engine does not set it (it would change the other families' numerics on M5, a decision this step does not take): open item for the app step / an M5 run. |
 
-## Parity (fp32 compute unless noted; `HeartParityTests`, `HeartCodecParityTests`; lines in `build/agents/p7a/parity*.tsv`)
+## Parity (fp32 compute unless noted; `HeartParityTests`, `HeartCodecParityTests`)
 | Block | Reference | relL2 | Tolerance |
 |---|---|---|---|
 | Prompt ids, 4 prompts (+ MuQ index, length) | tokenizers | equal | exact |
@@ -390,7 +388,7 @@ f889dab...; these are the heads of the Hub today.) Goldens: `tools/goldens/heart
 | Codec cancel: boundary of window 1 (window 0 = 10 Euler steps, window 1 none), mid-window (before step 4) | | as expected | exact |
 Not asserted: token-level reproduction of a *torch* song from a seed (torch's `exponential_` stream is not MLX's; the draws are injected in the tests), audio quality.
 
-## Convert rules, measured (`HeartQuantMeasureTests`, opt-in `QMC_HEART_MEASURE=1`; `build/agents/p7a/measure.tsv`)
+## Convert rules, measured (`HeartQuantMeasureTests`, opt-in `QMC_HEART_MEASURE=1`)
 Affine, group 64, 8 or 6 bits (4 accepted, never a default); weights are cast to bf16 first, `scales` / `biases` stored bf16.
 
 | LM candidate (teacher-forced 24 frames, bf16 compute, vs fp32 goldens) | GB | guided | c0 | cb 1-7 | last hidden |
@@ -414,7 +412,7 @@ Embeddings (text 0.79 GB, audio 0.40 GB), norms, `unconditional_text_embedding` 
 | bf16 stored, bf16 compute | 3.32 | 2.8e-3 / 3.3e-3, 2.8e-3 / 3.2e-3 | 4.71e-3, 4.36e-3 | 3,573 |
 | 8 bit Linears | 2.04 | 2.3e-3 / 2.9e-3, 2.4e-3 / 2.9e-3 | 6.76e-3, 6.52e-3 | 5,121 |
 | 6 bit Linears | 1.71 | 2.8e-3 / 5.8e-3, 3.5e-3 / 6.1e-3 | 1.76e-2, 1.76e-2 | 12,964 |
-Decision: **the codec stays fp32 on disk and in compute** (6.29 GB; the encoder's 0.34 GB is dropped). The brief's bar ("bf16 only if equal within the reference's own bf16 distance") is met by bf16 storage (latents 14x inside the reference's bf16, 0.8 % of the grid values
+Decision: **the codec stays fp32 on disk and in compute** (6.29 GB; the encoder's 0.34 GB is dropped). The bar ("bf16 only if equal within the reference's own bf16 distance") is met by bf16 storage (latents 14x inside the reference's bf16, 0.8 % of the grid values
 flipped against the reference's 9.4 %, about the reference's fp16 level), but that bar only says it is not worse than torch bf16, which the authors call audibly degraded (README) and which this step cannot judge by ear or claim anything about. The saving it would
 buy is 3 GB of disk and of codec-stage memory. The measurement is kept so the owner can take it: converting the estimator Linears to bf16 is `HeartRules.estimatorBF16` (one flag, plus the `weightDType` the layout reports), the loader and every test already handle it.
 Nothing is quantized in the codec (8 bit moves the latents 1.7x more than bf16 storage, 6 bit 4.4x).
@@ -439,7 +437,7 @@ The footprint is the codec stage's (weights + SQ-Codec activations over a whole 
 The 8-bit LM ended the 120 s request at 70.9 s by itself; the 6-bit one ran to the cap: whether 8 bit ends songs early more often than 6 bit is not something one seed can say (the research inventory quotes xocialize on the 8-bit LM overrunning the length cap about twice as often, unverified here; one seed, one prompt: the opposite). Not claimed.
 
 ## Mutation
-`HeartFlavor.scaleFactor` 32 -> 8 (Llama-3 RoPE scaling): `testLMFP32TeacherForcedSamplerAndEOS` fails (guided logits 5.17e-4, c0 2.11e-4, last hidden 2.97e-4 against 1.5e-5); the cb1-7 logits and the bf16 test do not see it (the local decoder only sees positions 0..7; the bf16 bound is 2e-2). Reverted by restoring the saved copy, `diff` empty (`build/agents/p7a/mutation.log`).
+`HeartFlavor.scaleFactor` 32 -> 8 (Llama-3 RoPE scaling): `testLMFP32TeacherForcedSamplerAndEOS` fails (guided logits 5.17e-4, c0 2.11e-4, last hidden 2.97e-4 against 1.5e-5); the cb1-7 logits and the bf16 test do not see it (the local decoder only sees positions 0..7; the bf16 bound is 2e-2). Reverted by restoring the saved copy, `diff` empty.
 
 ## Not done
 Reference-audio (MuQ) conditioning, 3B-RL (dropped by plan D9), the codec encoder, an SQ-Codec time-chunked decode (memory), `MLX_ENABLE_TF32` on NAX GPUs (unverifiable here), a seed-compatible RNG with torch (impossible: different streams).
@@ -459,7 +457,7 @@ The app's recommendation (`ModelSource.recommendedVariant`, `Footprints.swift`; 
 
 # MiniMax Music 3 (B1-B9)
 
-Reference: diffusers modular pipeline @ dafe3733 (`.hermes/plans/research-minimax-mlx.md`); goldens `$QUANTUM_DEV_DATA/QMC/goldens/minimax3` (CPU fp32, `tools/goldens/minimax_capture.py`). Per-lot reports: `build/agents/minimax-{b1b2,b3b4,b5b6,b7b9}/REPORT.md`.
+Reference: diffusers modular pipeline @ dafe3733; goldens `$QUANTUM_DEV_DATA/QMC/goldens/minimax3` (CPU fp32, `tools/goldens/minimax_capture.py`).
 
 ## Pipeline and precisions
 - Stages never overlap: LM + depth decoder (plan) -> condition encoder + DiT (diffuse) -> vocoder (decode); only the frame hiddens and the latents cross a boundary. Product compute is bf16 for LM, depth decoder and DiT; the condition encoder, the Euler arithmetic and the vocoder are fp32.

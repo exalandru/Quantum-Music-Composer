@@ -5,7 +5,7 @@ import XCTest
 
 /// The Enhance rules (QMC 0.3 `qmc/enhance/{profiles,prompt,__init__}.py`) ported to Swift: no model, no weights.
 /// `Fixtures/enhance-rules.json` and `enhance-prompts.json` are what 0.3's own Python answered for the same inputs
-/// (`build/agents/p9/rules_fixture.py`); the tests after the differential ones are 0.3's own `tests/test_enhance.py`, ported.
+/// (a one-off script run against 0.3); the tests after the differential ones are 0.3's own `tests/test_enhance.py`, ported.
 final class EnhanceRulesTests: XCTestCase {
     static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
 

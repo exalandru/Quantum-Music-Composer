@@ -12,7 +12,7 @@ import QMCEngine
 // chain of thought and the semantic codes first; caption/lyrics/bpm/key/language default to the request in the track.json given by
 // --track (required, read-only) when not passed on the command line.
 //
-// Environment: QMC_HF_HOME (default $QUANTUM_DEV_DATA/QMC/hf), QMC_MLX_METALLIB (optional non-fast-math metallib).
+// Environment: QMC_HF_HOME (default $QUANTUM_DEV_DATA/QMC/hf; one of the two is required), QMC_MLX_METALLIB (optional non-fast-math metallib).
 
 func arg(_ name: String) -> String? {
     guard let i = CommandLine.arguments.firstIndex(of: name), i + 1 < CommandLine.arguments.count else { return nil }
@@ -33,7 +33,11 @@ struct Bench {
         configureMetalLibrary()
         let variantName = arg("--variant") ?? "turbo"
         guard let variant = ACEVariant(rawValue: variantName) else { fatalError("--variant turbo|sft") }
-        let hub = URL(fileURLWithPath: (ProcessInfo.processInfo.environment["QMC_HF_HOME"] ?? "$QUANTUM_DEV_DATA/QMC/hf") + "/hub")
+        let env = ProcessInfo.processInfo.environment
+        guard let hfHome = env["QMC_HF_HOME"] ?? env["QUANTUM_DEV_DATA"].map({ $0 + "/QMC/hf" }) else {
+            fatalError("set QMC_HF_HOME, or QUANTUM_DEV_DATA (the folder that holds QMC/hf)")
+        }
+        let hub = URL(fileURLWithPath: hfHome + "/hub")
         guard let bundle = snapshot("ACE-Step/Ace-Step1.5", hub: hub),
               let vdir = snapshot(variant == .turbo ? "ACE-Step/acestep-v15-xl-turbo" : "ACE-Step/acestep-v15-xl-sft", hub: hub)
         else { fatalError("weights not found under \(hub.path)") }
@@ -71,7 +75,7 @@ struct Bench {
         req.steps = arg("--steps").flatMap { Int($0) }
         req.guidance = arg("--guidance").flatMap { Float($0) }
         let precision: DiTPrecision = (arg("--precision") ?? "fp32") == "bf16" ? .bf16 : .fp32
-        let out = URL(fileURLWithPath: arg("--out") ?? "build/agents/p1a/bench-\(variantName).wav")
+        let out = URL(fileURLWithPath: arg("--out") ?? "build/bench-\(variantName).wav")
 
         let pipe = ACEPipeline(bundle: bundle, variantDirectory: vdir, variant: variant, precision: precision)
         if usePlanner {

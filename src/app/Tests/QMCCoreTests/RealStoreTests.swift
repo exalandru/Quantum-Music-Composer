@@ -7,7 +7,7 @@ import XCTest
 /// OPT-IN, real network, real GPU: QMC's own `ModelSource` / `AppModels` install the real models into a scratch store, and the real
 /// `qmc-engine --serve` renders through QMC's `Queue` + `StoreJobModels` (the job the app builds). Every test skips unless
 /// `QMC_REAL_STORE=1`. Env: `QP_STORE_ROOT` (scratch store, required, never the dev store), `QMC_ENGINE_PATH` (release engine),
-/// `QMC_REAL_OUT` (output folder, default `build/agents/a3/renders`).
+/// `QMC_REAL_OUT` (output folder, default `build/real-store/renders`).
 /// Run one test at a time through `scripts/swift-test-guarded.sh --filter RealStoreTests/<name>`.
 @MainActor
 final class RealStoreTests: XCTestCase {
@@ -17,14 +17,15 @@ final class RealStoreTests: XCTestCase {
         try XCTSkipUnless(env["QMC_REAL_STORE"] == "1", "set QMC_REAL_STORE=1 (real downloads and GPU)")
         let root = try XCTUnwrap(env[StoreLocation.environmentKey], "QP_STORE_ROOT must name the scratch store")
         let path = URL(fileURLWithPath: root).standardized.path
-        // Safety guard: the legacy development store literal stays here on purpose; the scratch root must never be it,
-        // nor the resolved per-user default.
-        XCTAssertNotEqual(path, "$QUANTUM_DEV_DATA/QuantumStore", "never the dev store")
+        // Safety guard: the scratch root must never be the developer's own store, nor the resolved per-user default.
+        if let dev = env["QUANTUM_DEV_DATA"], !dev.isEmpty {
+            XCTAssertNotEqual(path, URL(fileURLWithPath: dev).appendingPathComponent("QuantumStore").standardized.path, "never the dev store")
+        }
         XCTAssertNotEqual(path, StoreLocation.resolve(environment: [:]).standardized.path, "never the per-user store")
     }
 
     private var outDir: URL {
-        URL(fileURLWithPath: env["QMC_REAL_OUT"] ?? FileManager.default.currentDirectoryPath + "/../../build/agents/a3/renders", isDirectory: true).standardized
+        URL(fileURLWithPath: env["QMC_REAL_OUT"] ?? FileManager.default.currentDirectoryPath + "/../../build/real-store/renders", isDirectory: true).standardized
     }
     private func log(_ s: String) {
         print("A3| " + s)

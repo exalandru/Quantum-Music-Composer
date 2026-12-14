@@ -6,7 +6,7 @@ import XCTest
 
 /// Locations and helpers of the HeartMuLa tests (goldens from tools/goldens/heartmula_capture.py).
 enum HeartSupport {
-    static let goldens = URL(fileURLWithPath: TestSupport.env["QMC_HEART_GOLDENS"] ?? "$QUANTUM_DEV_DATA/QMC/goldens/heartmula", isDirectory: true)
+    static let goldens = URL(fileURLWithPath: TestSupport.env["QMC_HEART_GOLDENS"] ?? DevData.path("QMC/goldens/heartmula"), isDirectory: true)
 
     static func golden(_ name: String) throws -> [String: MLXArray] {
         let url = goldens.appendingPathComponent(name)
@@ -46,7 +46,7 @@ enum HeartSupport {
     /// Converted fixtures (`QMC_CONVERTED` or $QUANTUM_DEV_DATA/QMC/converted): `fixtures/heart-<bits>/{lm,codec}`, converted once from the
     /// raw snapshots and reused by every test (and the next run).
     static func fixture(bits: Int) throws -> (lm: URL, codec: URL) {
-        let root = URL(fileURLWithPath: TestSupport.env["QMC_CONVERTED"] ?? "$QUANTUM_DEV_DATA/QMC/converted", isDirectory: true)
+        let root = URL(fileURLWithPath: TestSupport.env["QMC_CONVERTED"] ?? DevData.path("QMC/converted"), isDirectory: true)
         let dir = root.appendingPathComponent("fixtures/heart-\(bits)")
         let (l, c) = (dir.appendingPathComponent("lm"), dir.appendingPathComponent("codec"))
         if !FileManager.default.fileExists(atPath: l.appendingPathComponent(QMCModelManifest.fileName).path) {

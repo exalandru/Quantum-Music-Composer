@@ -25,9 +25,19 @@ import numpy as np
 import torch
 from safetensors.torch import save_file
 
+
+def dev_data(subtree, override=None):
+    """`override` (an environment variable's value) or $QUANTUM_DEV_DATA/<subtree>; no default location."""
+    if override:
+        return override
+    root = os.environ.get("QUANTUM_DEV_DATA")
+    if not root:
+        sys.exit("set QUANTUM_DEV_DATA to the folder that holds the developer data (this script needs %s)" % subtree)
+    return os.path.join(root, subtree)
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.environ.get("QMC_HEART_GOLDENS", "$QUANTUM_DEV_DATA/QMC/goldens/heartmula")
-HUB = os.environ.get("HF_HOME", "$QUANTUM_DEV_DATA/QMC/hf") + "/hub"
+OUT = dev_data("QMC/goldens/heartmula", os.environ.get("QMC_HEART_GOLDENS"))
+HUB = dev_data("QMC/hf", os.environ.get("HF_HOME")) + "/hub"
 
 MULA = "HeartMuLa--HeartMuLa-oss-3B-happy-new-year"
 CODEC = "HeartMuLa--HeartCodec-oss-20260123"

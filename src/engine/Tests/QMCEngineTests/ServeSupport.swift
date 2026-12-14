@@ -68,7 +68,7 @@ enum JobFixtures {
 extension TestSupport {
     /// Where converted fixtures live (scratch; the owner deletes it later). `QMC_CONVERTED_ROOT` overrides.
     static var convertedRoot: URL {
-        URL(fileURLWithPath: env["QMC_CONVERTED_ROOT"] ?? "$QUANTUM_DEV_DATA/QMC/converted/fixtures", isDirectory: true)
+        URL(fileURLWithPath: env["QMC_CONVERTED_ROOT"] ?? DevData.path("QMC/converted/fixtures"), isDirectory: true)
     }
 
     static func sources(_ variant: String) throws -> ConvertSources {

@@ -3,9 +3,9 @@ import XCTest
 
 final class PathsSettingsCatalogueTests: XCTestCase {
     func testStandardPathAndOverride() {
-        let home = URL(fileURLWithPath: "/Users/someone")
+        let home = URL(fileURLWithPath: "/home/someone")
         XCTAssertEqual(Paths.standard(homeDirectory: home, environment: [:]).root.path,
-                       "/Users/someone/Library/Application Support/com.exalandru.qmc")
+                       "/home/someone/Library/Application Support/com.exalandru.qmc")
         let p = Paths.standard(homeDirectory: home, environment: ["QMC_DATA_ROOT": "/tmp/qmc-x"])
         XCTAssertEqual(p.root.path, "/tmp/qmc-x")
         XCTAssertEqual(p.databaseURL.path, "/tmp/qmc-x/library.sqlite")

@@ -1,4 +1,4 @@
-"""MiniMax Music 3 goldens for the MLX Swift engine (lot B1).
+"""MiniMax Music 3 goldens for the MLX Swift engine.
 
 Reference: HF diffusers modular pipeline @ dafe3733fcfdbf3c48915fe77be3aef65b5d6a2d (PR #14456), torch fp32 on CPU (never MPS), run through the
 UNMODIFIED reference blocks (text_encoder, semantic_generator, prepare_chunks, denoise, decode as separate sub-pipelines, so only one stage's
@@ -38,8 +38,18 @@ import torch
 import torch.nn.functional as F
 from safetensors.torch import load_file, save_file
 
-REF = os.environ.get("QMC_MINIMAX_REF", "$QUANTUM_DEV_DATA/QMC/models/minimax-music3-ref")
-OUT = os.environ.get("QMC_MINIMAX_GOLDENS", "$QUANTUM_DEV_DATA/QMC/goldens/minimax3")
+
+def dev_data(subtree, override=None):
+    """`override` (an environment variable's value) or $QUANTUM_DEV_DATA/<subtree>; no default location."""
+    if override:
+        return override
+    root = os.environ.get("QUANTUM_DEV_DATA")
+    if not root:
+        sys.exit("set QUANTUM_DEV_DATA to the folder that holds the developer data (this script needs %s)" % subtree)
+    return os.path.join(root, subtree)
+
+REF = dev_data("QMC/models/minimax-music3-ref", os.environ.get("QMC_MINIMAX_REF"))
+OUT = dev_data("QMC/goldens/minimax3", os.environ.get("QMC_MINIMAX_GOLDENS"))
 PRODUCER = "qmc-minimax-capture-1"
 DIFFUSERS_COMMIT = "dafe3733fcfdbf3c48915fe77be3aef65b5d6a2d"
 RSS_LIMIT_GB = float(os.environ.get("QMC_CAPTURE_RSS_GB", "70"))

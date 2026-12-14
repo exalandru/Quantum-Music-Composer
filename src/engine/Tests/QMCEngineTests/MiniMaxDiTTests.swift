@@ -6,8 +6,8 @@ import XCTest
 
 /// Shared inputs of the MiniMax B5/B6 parity tests: the goldens (`tools/goldens/minimax_capture.py`) and the reference weights.
 enum MiniMaxSupport {
-    static let goldens = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_GOLDENS"] ?? "$QUANTUM_DEV_DATA/QMC/goldens/minimax3", isDirectory: true)
-    static let ref = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_REF"] ?? "$QUANTUM_DEV_DATA/QMC/models/minimax-music3-ref", isDirectory: true)
+    static let goldens = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_GOLDENS"] ?? DevData.path("QMC/goldens/minimax3"), isDirectory: true)
+    static let ref = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_REF"] ?? DevData.path("QMC/models/minimax-music3-ref"), isDirectory: true)
 
     static func golden(_ name: String) throws -> [String: MLXArray] {
         let u = goldens.appendingPathComponent(name)

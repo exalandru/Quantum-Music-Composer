@@ -138,3 +138,5 @@ make help      # every target
 
 The app lives in `src/app` and the engine that runs every model in `src/engine`. The real-weight engine tests read the
 models QMC installed into a model store: set `QP_STORE_ROOT` (see `src/engine/PROTOCOL.md`).
+
+Parity tests and golden captures need upstream checkpoints: set `QUANTUM_DEV_DATA` to the folder that holds them; without it those tests skip.

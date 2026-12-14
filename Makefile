@@ -40,7 +40,7 @@ test: test-app test-engine
 test-app:
 	cd "$(ROOT)/src/app" && TEST_TIMEOUT_S=$${TEST_TIMEOUT_S:-900} TEST_MEM_LIMIT_GB=$${TEST_MEM_LIMIT_GB:-8} "$(ROOT)/scripts/swift-test-guarded.sh"
 
-# The MLX Swift engine (parity against goldens in $QUANTUM_DEV_DATA/QMC/goldens, see tools/goldens). Winograd off: the goldens
+# The MLX Swift engine (parity against goldens in $$QUANTUM_DEV_DATA/QMC/goldens, see tools/goldens; without QUANTUM_DEV_DATA those tests skip). Winograd off: the goldens
 # were captured without it. Never run `swift test` under `timeout` or `&`: the guard kills the whole process tree.
 test-engine:
 	cd "$(ROOT)/src/engine" && swift build --product qmc-engine && MLX_CONV_WINOGRAD=0 TEST_TIMEOUT_S=$${TEST_TIMEOUT_S:-3000} TEST_MEM_LIMIT_GB=$${TEST_MEM_LIMIT_GB:-60} "$(ROOT)/scripts/swift-test-guarded.sh"

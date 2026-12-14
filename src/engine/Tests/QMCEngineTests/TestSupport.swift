@@ -4,8 +4,17 @@ import XCTest
 
 @testable import QMCEngine
 
+/// Root of the developer data (golden references, real-weight checkpoints, scratch outputs): `QUANTUM_DEV_DATA`.
+/// Unset, every path below points at a folder that does not exist, so the tests that need it skip with the reason.
+enum DevData {
+    static func path(_ subtree: String) -> String {
+        let root = ProcessInfo.processInfo.environment["QUANTUM_DEV_DATA"].flatMap { $0.isEmpty ? nil : $0 } ?? "/QUANTUM_DEV_DATA-not-set"
+        return root + "/" + subtree
+    }
+}
+
 /// Locations and helpers shared by the parity tests. Everything outside the repo (goldens, weights) is addressed
-/// through environment variables with the dev defaults of this machine; absent, the tests skip with the reason.
+/// through environment variables, each defaulting to its place under `QUANTUM_DEV_DATA`; absent, the tests skip with the reason.
 enum TestSupport {
     static let repoRoot: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()  // QMCEngineTests
@@ -16,8 +25,8 @@ enum TestSupport {
 
     static var env: [String: String] { ProcessInfo.processInfo.environment }
 
-    static let goldens = URL(fileURLWithPath: env["QMC_GOLDENS"] ?? "$QUANTUM_DEV_DATA/QMC/goldens/acestep-xl", isDirectory: true)
-    static let hub = URL(fileURLWithPath: (env["QMC_HF_HOME"] ?? "$QUANTUM_DEV_DATA/QMC/hf") + "/hub", isDirectory: true)
+    static let goldens = URL(fileURLWithPath: env["QMC_GOLDENS"] ?? DevData.path("QMC/goldens/acestep-xl"), isDirectory: true)
+    static let hub = URL(fileURLWithPath: (env["QMC_HF_HOME"] ?? DevData.path("QMC/hf")) + "/hub", isDirectory: true)
 
     /// Upstream MLX's `-fno-fast-math` metallib (SwiftPM builds mlx-swift's with fast math).
     static func configureMetal() {
@@ -64,7 +73,7 @@ enum TestSupport {
         return ((num / max(den, 1e-30)).squareRoot(), mx)
     }
 
-    /// Records one line of the parity table (appended to build/agents/p1a/parity.tsv when QMC_PARITY_LOG is set).
+    /// Records one line of the parity table (appended to a file when QMC_PARITY_LOG is set).
     static func log(_ block: String, _ r: (relL2: Double, maxAbs: Double), tolRel: Double) {
         let line = String(format: "%@\trelL2=%.3e\tmaxAbs=%.3e\ttol(relL2)=%.1e", block, r.relL2, r.maxAbs, tolRel)
         print("PARITY " + line)

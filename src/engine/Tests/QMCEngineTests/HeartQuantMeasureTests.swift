@@ -13,12 +13,12 @@ final class HeartQuantMeasureTests: XCTestCase {
     }
 
     static var scratch: URL {
-        URL(fileURLWithPath: TestSupport.env["QMC_HEART_SCRATCH"] ?? "$QUANTUM_DEV_DATA/QMC/converted/scratch", isDirectory: true)
+        URL(fileURLWithPath: TestSupport.env["QMC_HEART_SCRATCH"] ?? DevData.path("QMC/converted/scratch"), isDirectory: true)
     }
 
     static func log(_ line: String) {
         print("MEASURE " + line)
-        let path = TestSupport.repoRoot.appendingPathComponent("build/agents/p7a/measure.tsv").path
+        let path = TestSupport.repoRoot.appendingPathComponent("build/heart-measure.tsv").path
         if let h = FileHandle(forWritingAtPath: path) ?? { FileManager.default.createFile(atPath: path, contents: nil); return FileHandle(forWritingAtPath: path) }() {
             h.seekToEndOfFile()
             h.write((line + "\n").data(using: .utf8)!)

@@ -6,7 +6,7 @@ import XCTest
 
 /// Locations and helpers of the Stable Audio 3 tests (goldens from tools/goldens/sa3_medium_capture.py).
 enum SA3Support {
-    static let goldens = URL(fileURLWithPath: TestSupport.env["QMC_SA3_GOLDENS"] ?? "$QUANTUM_DEV_DATA/QMC/goldens/sa3-medium", isDirectory: true)
+    static let goldens = URL(fileURLWithPath: TestSupport.env["QMC_SA3_GOLDENS"] ?? DevData.path("QMC/goldens/sa3-medium"), isDirectory: true)
 
     static func golden(_ name: String) throws -> [String: MLXArray] {
         let url = goldens.appendingPathComponent(name)
@@ -27,7 +27,7 @@ enum SA3Support {
 
     /// Converted fixtures (`QMC_CONVERTED` or $QUANTUM_DEV_DATA/QMC/converted): `fixtures/sa3-<bits>/{dit,shared}`.
     static func fixture(bits: Int) throws -> (dit: URL, shared: URL) {
-        let root = URL(fileURLWithPath: TestSupport.env["QMC_CONVERTED"] ?? "$QUANTUM_DEV_DATA/QMC/converted", isDirectory: true)
+        let root = URL(fileURLWithPath: TestSupport.env["QMC_CONVERTED"] ?? DevData.path("QMC/converted"), isDirectory: true)
         let dir = root.appendingPathComponent("fixtures/sa3-\(bits)")
         let (d, s) = (dir.appendingPathComponent("dit"), dir.appendingPathComponent("shared"))
         guard FileManager.default.fileExists(atPath: d.appendingPathComponent(QMCModelManifest.fileName).path) else {

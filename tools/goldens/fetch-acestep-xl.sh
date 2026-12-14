@@ -3,10 +3,11 @@
 # Planner (acestep-5Hz-lm-4B) and the base variant are NOT downloaded at this step.
 # Disk floor: stops if fewer than 40 GB would remain.
 set -eu
-export HF_HOME=$QUANTUM_DEV_DATA/QMC/hf
+: "${QUANTUM_DEV_DATA:?set QUANTUM_DEV_DATA to the folder that holds the developer data (QMC/hf, QMC/goldens, ...)}"
+export HF_HOME="$QUANTUM_DEV_DATA/QMC/hf"
 fetch() { # repo rev needed_gb [include...]
   repo=$1; rev=$2; need=$3; shift 3
-  free=$(df -g $QUANTUM_DEV_DATA | awk 'NR==2{print $4}')
+  free=$(df -g "$QUANTUM_DEV_DATA" | awk 'NR==2{print $4}')
   if [ $((free - need)) -lt 40 ]; then echo "STOP: $free GB free, need $need, floor 40"; exit 3; fi
   inc=""; for p in "$@"; do inc="$inc --include $p"; done
   # shellcheck disable=SC2086

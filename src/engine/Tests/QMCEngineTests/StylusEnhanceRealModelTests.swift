@@ -10,7 +10,7 @@ import XCTest
 /// every family (MiniMax Music 3 sung and instrumental, ACE-Step sung, Stable Audio 3 and HeartMuLa instrumental), each reply passing
 /// `EnhanceRules.check` in the Stylus format. Skips without the folder.
 final class StylusEnhanceRealModelTests: XCTestCase {
-    static let folder = URL(fileURLWithPath: "$QUANTUM_DEV_DATA/QuantumStylus/quants/Stylus-4B-q8", isDirectory: true)
+    static let folder = URL(fileURLWithPath: DevData.path("QuantumStylus/quants/Stylus-4B-q8"), isDirectory: true)
 
     override func setUpWithError() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent("stylus.json").path),

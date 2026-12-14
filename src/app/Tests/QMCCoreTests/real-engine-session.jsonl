@@ -51,7 +51,7 @@
 {"event":"progress","id":"cap-gen","stage":"diffuse","step":8,"steps":8,"take":0}
 {"event":"stage","id":"cap-gen","stage":"decode","take":0}
 {"event":"progress","id":"cap-gen","stage":"decode","step":0,"steps":1,"take":0}
-{"duration":10,"event":"take","id":"cap-gen","out":"$QUANTUM_DEV_DATA/QMC/models-p5/_capture/t0.wav","sampleRate":48000,"seconds":2.3146439790725708,"seed":11,"take":0}
+{"duration":10,"event":"take","id":"cap-gen","out":"/capture/t0.wav","sampleRate":48000,"seconds":2.3146439790725708,"seed":11,"take":0}
 {"event":"stage","id":"cap-gen","stage":"diffuse","take":1}
 {"event":"progress","id":"cap-gen","stage":"diffuse","step":1,"steps":8,"take":1}
 {"event":"progress","id":"cap-gen","stage":"diffuse","step":2,"steps":8,"take":1}
@@ -63,7 +63,7 @@
 {"event":"progress","id":"cap-gen","stage":"diffuse","step":8,"steps":8,"take":1}
 {"event":"stage","id":"cap-gen","stage":"decode","take":1}
 {"event":"progress","id":"cap-gen","stage":"decode","step":0,"steps":1,"take":1}
-{"duration":10,"event":"take","id":"cap-gen","out":"$QUANTUM_DEV_DATA/QMC/models-p5/_capture/t1.wav","sampleRate":48000,"seconds":1.0362460613250732,"seed":12,"take":1}
+{"duration":10,"event":"take","id":"cap-gen","out":"/capture/t1.wav","sampleRate":48000,"seconds":1.0362460613250732,"seed":12,"take":1}
 {"event":"done","id":"cap-gen","peakFootprintGB":9.9574472719999996,"peakMemoryGB":10.308291252,"seconds":8.3364990949630737}
 {"event":"stage","id":"cap-cancel","stage":"plan"}
 {"component":"planner","event":"loading","id":"cap-cancel"}
@@ -724,4 +724,4 @@
 {"bytesWritten":4547680358,"component":"dit","event":"convert_progress","id":"cap-conv","tensor":626,"tensors":628}
 {"bytesWritten":4547741798,"component":"dit","event":"convert_progress","id":"cap-conv","tensor":627,"tensors":628}
 {"bytesWritten":4705028198,"component":"dit","event":"convert_progress","id":"cap-conv","tensor":628,"tensors":628}
-{"bytes":4705040019,"event":"converted","id":"cap-conv","out":"$QUANTUM_DEV_DATA/QMC/models-p5/_capture/conv-dit","peakFootprintGB":9.9574472719999996,"peakMemoryGB":1.1556664480000001,"seconds":6.026636004447937}
+{"bytes":4705040019,"event":"converted","id":"cap-conv","out":"/capture/conv-dit","peakFootprintGB":9.9574472719999996,"peakMemoryGB":1.1556664480000001,"seconds":6.026636004447937}

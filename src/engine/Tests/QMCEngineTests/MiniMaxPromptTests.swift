@@ -7,8 +7,8 @@ import XCTest
 /// The in-repo fixture (`Fixtures/minimax3-prompt.json`) carries the text rewrites and the arithmetic; the goldens volume adds the ids, the
 /// Python character-class tables and the fuzz rows, the reference tokenizer folder adds the tokenizer itself. Absent inputs skip with the reason.
 final class MiniMaxPromptTests: XCTestCase {
-    static let goldens = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_GOLDENS"] ?? "$QUANTUM_DEV_DATA/QMC/goldens/minimax3", isDirectory: true)
-    static let ref = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_REF"] ?? "$QUANTUM_DEV_DATA/QMC/models/minimax-music3-ref", isDirectory: true)
+    static let goldens = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_GOLDENS"] ?? DevData.path("QMC/goldens/minimax3"), isDirectory: true)
+    static let ref = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_REF"] ?? DevData.path("QMC/models/minimax-music3-ref"), isDirectory: true)
 
     static func json(_ url: URL) throws -> [String: Any] {
         guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("\(url.path) missing; run tools/goldens/minimax_capture.py") }

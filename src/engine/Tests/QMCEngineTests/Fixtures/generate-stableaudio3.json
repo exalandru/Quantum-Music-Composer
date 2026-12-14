@@ -21,17 +21,17 @@
       {
         "bits": 8,
         "files": {
-          "decoder/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/7d/7dd8ce093b1544a1cfaea8cbbcd960a16d2524ec3094d24fa7f54ff90ac53b5e",
-          "dit/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/ff/ffae3ab0292e1b78ac07ea4997073519c3bfdbd9441d15e83e43792f195d6b1d",
-          "dit/model-00002.safetensors": "/Volumes/QuantumStore/blobs/sha256/03/03f32b52ccafadf82359cef3331484fddce07d2d04b6d1f34bfd5c38cd384d85",
-          "dit/model_config.json": "/Volumes/QuantumStore/blobs/sha256/b4/b4bb4b83fabefc82d613cde6c125d51b5435b428af38be680cd94f80fff29440",
-          "dit/qmc-model.json": "/Volumes/QuantumStore/blobs/sha256/e8/e84769c09556b25e7dd56e0e21e567efce64ba3e678cd0ed522401eee7c70851",
-          "shared/qmc-model.json": "/Volumes/QuantumStore/blobs/sha256/ee/ee27e1716aa786ce5b294534b2280d95c9f0d9ac1021c276f63e3cd0fddfd3c1",
-          "text_encoder/config.json": "/Volumes/QuantumStore/blobs/sha256/bc/bcfd37e83e34ac4b7c0da174dac95abd84f48654b38589e4ad3d97390c61bb3f",
-          "text_encoder/model-00001.safetensors": "/Volumes/QuantumStore/blobs/sha256/89/89ed964e30ccc8e0d3c2dee9534a3cafbadbdf9f96c62a19f85349d84815c9d2",
-          "text_encoder/special_tokens_map.json": "/Volumes/QuantumStore/blobs/sha256/f2/f25da47047478fb35a695ed5ebab959cac97ebedab0de511f01416f1afb7e1a2",
-          "text_encoder/tokenizer.json": "/Volumes/QuantumStore/blobs/sha256/9b/9b5d4488eb21387345625a68a603ce7417a16163f7d846708e129bd839697779",
-          "text_encoder/tokenizer_config.json": "/Volumes/QuantumStore/blobs/sha256/68/683269f7c696758d828c754a9269b699188cd573077203bab330aae4c9fb270c"
+          "decoder/model-00001.safetensors": "/store/blobs/sha256/7d/7dd8ce093b1544a1cfaea8cbbcd960a16d2524ec3094d24fa7f54ff90ac53b5e",
+          "dit/model-00001.safetensors": "/store/blobs/sha256/ff/ffae3ab0292e1b78ac07ea4997073519c3bfdbd9441d15e83e43792f195d6b1d",
+          "dit/model-00002.safetensors": "/store/blobs/sha256/03/03f32b52ccafadf82359cef3331484fddce07d2d04b6d1f34bfd5c38cd384d85",
+          "dit/model_config.json": "/store/blobs/sha256/b4/b4bb4b83fabefc82d613cde6c125d51b5435b428af38be680cd94f80fff29440",
+          "dit/qmc-model.json": "/store/blobs/sha256/e8/e84769c09556b25e7dd56e0e21e567efce64ba3e678cd0ed522401eee7c70851",
+          "shared/qmc-model.json": "/store/blobs/sha256/ee/ee27e1716aa786ce5b294534b2280d95c9f0d9ac1021c276f63e3cd0fddfd3c1",
+          "text_encoder/config.json": "/store/blobs/sha256/bc/bcfd37e83e34ac4b7c0da174dac95abd84f48654b38589e4ad3d97390c61bb3f",
+          "text_encoder/model-00001.safetensors": "/store/blobs/sha256/89/89ed964e30ccc8e0d3c2dee9534a3cafbadbdf9f96c62a19f85349d84815c9d2",
+          "text_encoder/special_tokens_map.json": "/store/blobs/sha256/f2/f25da47047478fb35a695ed5ebab959cac97ebedab0de511f01416f1afb7e1a2",
+          "text_encoder/tokenizer.json": "/store/blobs/sha256/9b/9b5d4488eb21387345625a68a603ce7417a16163f7d846708e129bd839697779",
+          "text_encoder/tokenizer_config.json": "/store/blobs/sha256/68/683269f7c696758d828c754a9269b699188cd573077203bab330aae4c9fb270c"
         },
         "groupSize": 64,
         "modelId": "sa3-medium",

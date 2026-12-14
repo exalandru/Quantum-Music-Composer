@@ -4,7 +4,7 @@ import XCTest
 @testable import QMCEngine
 
 /// The Stylus MiniMax Music 3 caption shape (`StylusPrompts.miniMaxShape`) and its check, against captions the real Stylus 4B q8 wrote
-/// (`Fixtures/stylus-minimax3-*.txt`, `build/venvs/mlx/bin/python` + mlx_lm, greedy, `enable_thinking` off, the verbatim system prompt).
+/// (`Fixtures/stylus-minimax3-*.txt`, Python mlx_lm, greedy, `enable_thinking` off, the verbatim system prompt).
 final class StylusMiniMaxShapeTests: XCTestCase {
     static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
     static let sungIdea = "une ballade mélancolique au piano, voix féminine douce"

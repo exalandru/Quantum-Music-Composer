@@ -128,11 +128,11 @@ final class CustomRewriterTests: XCTestCase {
         XCTAssertNil(Settings.load(from: url).customRewriterFolder)
 
         var s = Settings()
-        s.customRewriterFolder = "/Volumes/Models/stylus"   // remembered while the toggle is off
+        s.customRewriterFolder = "/models/stylus"   // remembered while the toggle is off
         try s.save(to: url)
         var loaded = Settings.load(from: url)
         XCTAssertFalse(loaded.customRewriterEnabled)
-        XCTAssertEqual(loaded.customRewriterFolder, "/Volumes/Models/stylus")
+        XCTAssertEqual(loaded.customRewriterFolder, "/models/stylus")
 
         loaded.customRewriterEnabled = true
         try loaded.save(to: url)

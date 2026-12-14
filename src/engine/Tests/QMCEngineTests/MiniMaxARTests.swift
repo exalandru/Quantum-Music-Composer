@@ -9,10 +9,10 @@ import XCTest
 /// fp32 compute on the bf16 checkpoint bytes (weights are cast at use, bit-identical to the reference's fp32 pipeline). Real-weight tests need
 /// QMC_MINIMAX_REF (the raw reference folder) and QMC_MINIMAX_GOLDENS; absent inputs skip with the reason. Each test scopes its weights.
 final class MiniMaxARTests: XCTestCase {
-    static let goldens = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_GOLDENS"] ?? "$QUANTUM_DEV_DATA/QMC/goldens/minimax3", isDirectory: true)
-    static let ref = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_REF"] ?? "$QUANTUM_DEV_DATA/QMC/models/minimax-music3-ref", isDirectory: true)
+    static let goldens = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_GOLDENS"] ?? DevData.path("QMC/goldens/minimax3"), isDirectory: true)
+    static let ref = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QMC_MINIMAX_REF"] ?? DevData.path("QMC/models/minimax-music3-ref"), isDirectory: true)
 
-    /// Measured on the first GPU run (fp32 compute vs the CPU fp32 reference), see build/agents/minimax-b3b4/REPORT.md.
+    /// Measured on the first GPU run (fp32 compute vs the CPU fp32 reference).
     static let tolLayer = 1e-5, tolHidden = 1e-5, tolLogits = 1e-5, tolPerVector = 3e-5, tolFrameHiddens = 3e-5, tolDepth = 1e-5
 
     override func setUpWithError() throws {

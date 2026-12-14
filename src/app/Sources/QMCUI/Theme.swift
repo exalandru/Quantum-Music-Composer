@@ -122,7 +122,7 @@ extension ButtonStyle where Self == QMCPlainButtonStyle {
 
 // MARK: - Tokens
 
-/// Tokens from `.hermes/mockups/qmc-main.html` `:root` and `UI-DIRECTION.md`.
+/// Design tokens of the main window.
 enum Theme {
     static let bg = Color(hex: 0x0d1117)
     static let panel = Color(hex: 0x151b24)

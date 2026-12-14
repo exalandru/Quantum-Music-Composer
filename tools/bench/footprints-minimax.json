@@ -13,7 +13,7 @@
       "shared": 1086126459
     }
   },
-  "engine": "qmc-engine --serve (release build), native MLX pipeline `minimax3` (MiniMaxPipeline); B7-B9 lot, build/agents/minimax-b7b9/REPORT.md",
+  "engine": "qmc-engine --serve (release build), native MLX pipeline `minimax3` (MiniMaxPipeline)",
   "family": "minimax3",
   "generate120s": {
     "note": "a 120 s request = the 3000-frame cap (long lyrics, the song did not end by itself); peakFootprintGB = lifetime peak phys_footprint of the engine process (done event), peakMemoryGB = the largest MLX stage peak",

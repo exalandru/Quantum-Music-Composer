@@ -2,7 +2,7 @@
 # Install-sheet footprints for ACE-Step XL (turbo, sft) at 8 and 6 bits: converted size on disk (dit, shared), conversion wall
 # time and peak footprint, and a 30 s generation with the planner (wall time, peak footprint). One GPU job at a time.
 #
-#   tools/bench/footprints.sh [--out tools/bench/footprints-acestep.json] [--root $QUANTUM_DEV_DATA/QMC/converted/footprints] [--keep]
+#   tools/bench/footprints.sh [--out tools/bench/footprints-acestep.json] [--root <scratch folder>]  (default $QUANTUM_DEV_DATA/QMC/converted/footprints) [--keep]
 #   tools/bench/footprints.sh --family stableaudio3 [--out tools/bench/footprints-stableaudio3.json]   (8 and 6 bits: disk per part,
 #                             convert time and peak, generate 30 s and 180 s: wall and peak footprint)
 #   tools/bench/footprints.sh --family heartmula [--out tools/bench/footprints-heartmula.json]   (8 and 6 bits: disk per part (lm, codec),
@@ -16,11 +16,12 @@
 # as a cross-check, the `/usr/bin/time -l` figure of the whole engine process (`processPeakFootprintGB`, read at exit). Both are
 # kernel lifetime peaks of phys_footprint, not MLX's allocator peak (`peakMemoryGB`). Fresh engine process per measurement,
 # converted weights just written (page cache warm), so `wallSeconds` includes the loads but not a cold disk.
-# Environment: HF_HOME (default $QUANTUM_DEV_DATA/QMC/hf), QMC_MLX_METALLIB (optional).
+# Environment: QUANTUM_DEV_DATA (required unless --root is given and HF_HOME is set), HF_HOME (default $QUANTUM_DEV_DATA/QMC/hf),
+# QMC_MLX_METALLIB (optional).
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT_DIR/tools/bench/footprints-acestep.json"
-WORK="$QUANTUM_DEV_DATA/QMC/converted/footprints"
+WORK=""
 KEEP=0
 FAMILY=acestep
 MODE=full
@@ -35,7 +36,15 @@ while [[ $# -gt 0 ]]; do
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
 done
-export HF_HOME="${HF_HOME:-$QUANTUM_DEV_DATA/QMC/hf}" QMC_HF_HOME="${HF_HOME:-$QUANTUM_DEV_DATA/QMC/hf}"
+if [[ -z "$WORK" ]]; then
+  : "${QUANTUM_DEV_DATA:?set QUANTUM_DEV_DATA (or pass --root)}"
+  WORK="$QUANTUM_DEV_DATA/QMC/converted/footprints"
+fi
+if [[ -z "${HF_HOME:-}" ]]; then
+  : "${QUANTUM_DEV_DATA:?set QUANTUM_DEV_DATA (or HF_HOME)}"
+  HF_HOME="$QUANTUM_DEV_DATA/QMC/hf"
+fi
+export HF_HOME QMC_HF_HOME="$HF_HOME"
 FREE_FLOOR_GB=60
 
 free_gb() { df -g "$WORK/.." 2>/dev/null | awk 'NR==2 {print $4}'; }

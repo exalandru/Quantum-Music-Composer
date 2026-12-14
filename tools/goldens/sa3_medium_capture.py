@@ -17,7 +17,19 @@ import os
 import sys
 import time
 
-os.environ.setdefault("HF_HOME", "$QUANTUM_DEV_DATA/QMC/hf")
+
+def dev_data(subtree, override=None):
+    """`override` (an environment variable's value) or $QUANTUM_DEV_DATA/<subtree>; no default location."""
+    if override:
+        return override
+    root = os.environ.get("QUANTUM_DEV_DATA")
+    if not root:
+        sys.exit("set QUANTUM_DEV_DATA to the folder that holds the developer data (this script needs %s)" % subtree)
+    return os.path.join(root, subtree)
+
+
+if "HF_HOME" not in os.environ:
+    os.environ["HF_HOME"] = dev_data("QMC/hf")
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")  # the sliding-window flex path only logs failures, then falls back
 
@@ -28,7 +40,8 @@ from safetensors.numpy import save_file
 import stable_audio_3.inference.sampling as sampling
 from stable_audio_3.model import StableAudioModel
 
-OUT = "$QUANTUM_DEV_DATA/QMC/goldens/sa3-medium"
+
+OUT = dev_data("QMC/goldens/sa3-medium", os.environ.get("QMC_SA3_GOLDENS"))
 os.makedirs(OUT, exist_ok=True)
 
 CASES = {

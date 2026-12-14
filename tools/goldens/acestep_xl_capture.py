@@ -34,9 +34,19 @@ import time
 
 import numpy as np
 
+
+def dev_data(subtree, override=None):
+    """`override` (an environment variable's value) or $QUANTUM_DEV_DATA/<subtree>; no default location."""
+    if override:
+        return override
+    root = os.environ.get("QUANTUM_DEV_DATA")
+    if not root:
+        sys.exit("set QUANTUM_DEV_DATA to the folder that holds the developer data (this script needs %s)" % subtree)
+    return os.path.join(root, subtree)
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-GOLD = os.environ.get("QMC_GOLDENS", "$QUANTUM_DEV_DATA/QMC/goldens/acestep-xl")
-HF = os.environ.get("HF_HOME", "$QUANTUM_DEV_DATA/QMC/hf")
+GOLD = dev_data("QMC/goldens/acestep-xl", os.environ.get("QMC_GOLDENS"))
+HF = dev_data("QMC/hf", os.environ.get("HF_HOME"))
 os.environ["HF_HOME"] = HF
 os.environ.setdefault("MLX_CONV_WINOGRAD", "0")
 
