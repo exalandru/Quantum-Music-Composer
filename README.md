@@ -69,8 +69,7 @@ ACE-Step, Stable Audio and HeartMuLa models are smaller; the Models sheet lists 
 ## Install
 
 1. Download `Quantum-Music-Composer-1.1.0.dmg`, open it and drag **Quantum Music Composer** onto **Applications**.
-2. The app is not notarized yet. The first time, macOS will refuse to open it: go to **System Settings › Privacy & Security** and click **Open Anyway** (shown after the first launch attempt), or clear the quarantine flag once
-   with `xattr -dr com.apple.quarantine "/Applications/Quantum Music Composer.app"`.
+2. The app is signed with a Developer ID and notarized by Apple: it opens like any other app.
 3. Launch it.
 
 Everything QMC needs to run the models is inside the app; there is nothing else to install.
